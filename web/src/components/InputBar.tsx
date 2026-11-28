@@ -45,6 +45,7 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
   const imageInputRef = useRef<HTMLInputElement>(null);
   const documentInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const transferStatusRef = useRef<HTMLDivElement>(null);
   const { t } = useTranslation();
 
   const supportedImageMimeTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'image/gif']);
@@ -83,6 +84,13 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
     drafts.set(scope, field.value, field.selectionStart, field.selectionEnd, field.selectionDirection);
   };
 
+  const keepAttachmentFocus = () => {
+    const active = document.activeElement;
+    if (active === imageInputRef.current || active === documentInputRef.current || transferStatusRef.current?.contains(active)) {
+      textareaRef.current?.focus({ preventScroll: true });
+    }
+  };
+
   const handleSendText = async () => {
     const trimmed = text.trim();
     if (!trimmed || isSending || overLimit) return;
@@ -115,6 +123,7 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
     }
     const controller = new AbortController();
     uploadController.current = controller;
+    keepAttachmentFocus();
     setRetryAttachment(null);
     setProgress(0);
     setIsSending(true);
@@ -133,6 +142,7 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
       }
     } finally {
       uploadController.current = null;
+      keepAttachmentFocus();
       setProgress(null);
       setIsSending(false);
       if (imageInputRef.current) imageInputRef.current.value = '';
@@ -278,7 +288,7 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
 
       {overLimit && <p id="message-input-limit" className="message-input-limit" role="status">{t('message_list.text_limit')} ({characterCount} / {MESSAGE_TEXT_LIMIT})</p>}
 
-      {(progress !== null || (retryAttachment && !isSending)) && <div className="transfer-status" aria-live="polite">
+      {(progress !== null || (retryAttachment && !isSending)) && <div className="transfer-status" ref={transferStatusRef} aria-live="polite">
         {progress !== null && <div className="transfer-progress">
           <progress value={progress} max={1} aria-label={t('storage.uploading')} />
           <span>{Math.round(progress * 100)}%</span>
@@ -287,7 +297,7 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
         {retryAttachment && !isSending && <div className="transfer-progress">
           <span>{t('storage.retry_hint')}</span>
           <button onClick={() => void sendAttachment(retryAttachment.file, retryAttachment.image, retryAttachment.categoryId, retryAttachment.isCollected)}>{t('storage.retry')}</button>
-          <button onClick={() => setRetryAttachment(null)}>{t('common.cancel')}</button>
+          <button onClick={() => { keepAttachmentFocus(); setRetryAttachment(null); }}>{t('common.cancel')}</button>
         </div>}
       </div>}
       <Toast variant="error" duration={6000} message={toastMsg} visible={showToast} onClose={() => setShowToast(false)} />
