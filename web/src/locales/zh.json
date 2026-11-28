@@ -552,17 +552,16 @@
     "failed": "暂时无法加载连接信息，请重试。"
   },
   "collections": {
-    "title": "收藏",
-    "category": "分类",
+    "title": "资料库",
+    "category": "资料库分类",
     "all": "全部分类",
-    "save_to": "存入 {{name}}",
-    "move": "移入收藏",
-    "moved": "已移入收藏",
-    "empty": "还没有收藏",
+    "move": "移入资料库",
+    "moved": "已移入资料库",
+    "empty": "资料库暂无记录",
     "empty_detail": "保存常用资料，随时查找。"
   },
   "scratch": {
-    "title": "草稿本",
+    "title": "便笺",
     "edit": "编辑",
     "preview": "预览",
     "image": "插入图片",
@@ -579,14 +578,14 @@
     "local_error": "本机保存失败，请复制内容备份后重试。",
     "offline": "暂未同步，内容已留在本机，将自动重试。",
     "upload_error": "图片上传失败，请检查网络、容量和图片大小后重试。",
-    "finish_current": "请先完成当前草稿的同步或冲突处理。",
+    "finish_current": "请先完成当前便笺的同步或冲突处理。",
     "no_copies": "没有冲突副本",
-    "restore": "恢复到草稿",
+    "restore": "恢复到便笺",
     "delete_copy": "删除这份冲突副本？此操作不能撤销。",
     "insert": "插入",
-    "delete_image": "删除这张未使用图片？其他设备离线草稿可能仍需它，请先确认。",
-    "image_in_use": "图片仍被记录、草稿或冲突副本引用，或删除暂时失败。",
-    "editor": "Markdown 草稿",
+    "delete_image": "删除这张未使用图片？其他设备的离线便笺可能仍需它，请先确认。",
+    "image_in_use": "图片仍被记录、便笺或冲突副本引用，或删除暂时失败。",
+    "editor": "Markdown 便笺",
     "placeholder": "在这里随时接着写…\n支持 Markdown，也可以粘贴或插入图片。"
   },
   "updates": {

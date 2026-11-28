@@ -1,5 +1,4 @@
 import { UpdateNotice } from './UpdateNotice';
-import { FileText } from 'lucide-react';
 import { Scratchpad } from './Scratchpad';
 import { createChangeNotifications } from '../utils/changeNotifications';
 import type { SyncState } from '../api/client';
@@ -9,10 +8,11 @@ import { desktopClearShortcut } from '../utils/desktopShortcuts';
 import { MobileCategoryDrawer } from './MobileCategoryDrawer';
 import { SettingsSurface } from './SettingsSurface';
 import { recordsInArea, taskCounts } from '../utils/collections';
-import { PanelLeft, X, Tags, Bookmark } from 'lucide-react';
+import { Check, PanelLeft, X, Tags, LockKeyhole, NotebookPen } from 'lucide-react';
 import { categoryEditPatch } from '../utils/categoryEdit';
 import { AppLoading } from './AppLoading';
 import { CategoryContextMenu, type CategoryMenuAnchor } from './CategoryContextMenu';
+import { CategoryAssignmentMenu } from './CategoryAssignmentMenu';
 import { SidebarFrame } from './SidebarFrame';
 import { AIPage } from './AIPage';
 import { moveItem, usePointerSort } from '../hooks/usePointerSort';
@@ -618,9 +618,11 @@ export const MessageListView: React.FC = () => {
   }, []);
   useLayoutEffect(() => {
     if (!searchTarget || !listRef.current) return;
+    const release = () => setSearchTarget(current => current === searchTarget ? null : current);
     return revealSearchTarget(listRef.current, searchTarget.id, () => {
+      release();
       setToastMsg(t('search.unavailable')); setShowToast(true);
-    }, searchTarget.matchedText);
+    }, searchTarget.matchedText, release);
   }, [searchTarget, t]);
   const selectSearchResult = (id: string, matchedText?: string) => {
     const live = messages.find(message => message.id === id && !message.isDeleted);
@@ -699,12 +701,19 @@ export const MessageListView: React.FC = () => {
 
         <div className="category-toolbar">
           <div className="category-switcher" ref={sidebarSort.containerRef}>
-            <button className={`category-chip has-badge ${selectedScopeIsAll ? 'active' : ''} category-all`} aria-pressed={selectedScopeIsAll} data-category-id={ALL_CATEGORY_ID} onKeyDown={navigateCategories} onClick={() => activateCategory(ALL_CATEGORY_ID)}>
+            <button className={`category-chip category-top-level has-badge ${selectedScopeIsAll ? 'active' : ''} category-all`} aria-pressed={selectedScopeIsAll} data-category-id={ALL_CATEGORY_ID} onKeyDown={navigateCategories} onClick={() => activateCategory(ALL_CATEGORY_ID)}>
               <LayoutGrid size={16} aria-hidden="true" />{t('common.all', 'All')}
               <CategoryTodoBadge count={allTodoCount} />
+              <Check className="category-selection-check" size={13} aria-hidden="true" />
             </button>
-            <button className={`category-chip ${showScratchpad ? 'active' : ''}`} aria-pressed={showScratchpad} onClick={()=>{setShowScratchpad(true);setDrawerOpen(false);setSearchTarget(null);}}><FileText size={16} aria-hidden="true"/>{t('scratch.title')}</button>
-            <button className={`category-chip ${!showScratchpad && showCollections ? 'active' : ''}`} aria-pressed={!showScratchpad && showCollections} onClick={() => { setShowScratchpad(false); setShowCollections(true); setDrawerOpen(false); setSearchTarget(null); }}><Bookmark size={16} aria-hidden="true"/>{t('collections.title')}</button>
+            <button className={`category-chip category-top-level ${showScratchpad ? 'active' : ''}`} aria-pressed={showScratchpad} onClick={()=>{setShowScratchpad(true);setDrawerOpen(false);setSearchTarget(null);}}>
+              <NotebookPen size={16} aria-hidden="true"/>{t('scratch.title')}
+              <Check className="category-selection-check" size={13} aria-hidden="true" />
+            </button>
+            <button className={`category-chip category-top-level ${!showScratchpad && showCollections ? 'active' : ''}`} aria-pressed={!showScratchpad && showCollections} onClick={() => { setShowScratchpad(false); setShowCollections(true); setDrawerOpen(false); setSearchTarget(null); }}>
+              <LockKeyhole size={16} aria-hidden="true"/>{t('collections.title')}
+              <Check className="category-selection-check" size={13} aria-hidden="true" />
+            </button>
             <div className="category-section-heading">
               <span>{t('message_category.section_title')}</span>
               <button type="button" onClick={()=>{setDrawerOpen(false);openSettings('categories')}} aria-label={t('message_list.manage_categories')} title={t('message_list.manage_categories')}>
@@ -758,25 +767,36 @@ export const MessageListView: React.FC = () => {
         <UpdateNotice/>
         <header className="header">
           {!compact && <SyncFeedback sequence={syncSequence} label={t('message_list.sync_success', 'Synced')}/>}
-          {compact ? <button type="button" className="mobile-category-trigger" onClick={()=>setDrawerOpen(true)} aria-haspopup="dialog" aria-expanded={drawerOpen} aria-label={t('message_category.section_title')+' · '+heading+(showScratchpad || showCollections ? '' : ' · '+pending.length)}>
-            <PanelLeft size={19}/>{selectedCategory && <i style={categoryStyle(selectedCategory.colorHex,selectedCategory.color)} />}<strong>{heading}</strong>{!showScratchpad && !showCollections && <span>{pending.length}</span>}
-          </button> : <div className="stream-heading"><h1 title={heading}>{heading}</h1>
-          {!showScratchpad && !showCollections && <p>{t('preferences.pending_count', { count: pending.length })}<span aria-hidden="true"> · </span>{t('preferences.completed_count', { count: completed.length })}</p>}</div>}
+          <div className={`stream-heading${showCollections && !showScratchpad ? ' collection-heading' : ''}`}>
+            <h1 title={heading} aria-label={compact ? heading : undefined}>
+              {compact ? <button type="button" className="mobile-category-trigger" onClick={()=>setDrawerOpen(true)} aria-haspopup="dialog" aria-expanded={drawerOpen} aria-label={t('message_category.section_title')+' · '+heading}>
+                <PanelLeft size={19} aria-hidden="true"/>{!showScratchpad && selectedCategory && <i style={categoryStyle(selectedCategory.colorHex,selectedCategory.color)} aria-hidden="true" />}<strong>{heading}</strong>
+              </button> : heading}
+            </h1>
+            {!showScratchpad && (showCollections ? (
+              <CategoryAssignmentMenu categories={categories} categoryId={collectionCategory} allCategoryId={ALL_CATEGORY_ID}
+                onChange={id => { setCollectionCategory(id); setSearchTarget(null); }} />
+            ) : (
+              <p className="stream-summary">
+                <span>{t('preferences.pending_count', { count: pending.length })}</span>
+                <span aria-hidden="true">·</span>
+                <span>{t('preferences.completed_count', { count: completed.length })}</span>
+              </p>
+            ))}
+          </div>
           <div className="header-actions">
+            {showScratchpad && <span id="scratch-header-tools" className="scratch-header-tools" />}
             <button className="header-btn search-trigger" data-pointer-opened={searchPointerOpened} onPointerDown={() => setSearchPointerOpened(true)} onKeyDown={() => setSearchPointerOpened(false)} onClick={() => setShowSearch(true)} aria-label={t('search.title')} title={t('search.title')} aria-keyshortcuts="Meta+f Control+f"><Search size={18} strokeWidth={1.7} /></button>
             <button className="header-btn" onClick={() => void handleRefresh()} aria-label={t('navigation.sync')} title={t('navigation.sync')} aria-keyshortcuts="Meta+r Control+r"><RotateCw size={18} strokeWidth={1.7} /></button>
             {!showScratchpad && !showCollections && <button className="header-btn" disabled={!completed.length || clearing} onClick={requestClearCompleted} aria-label={t('message_list.clear_completed')} aria-keyshortcuts={desktopClearShortcut(window.syncaDesktop?.platform)?.aria} title={t('message_list.clear_completed') + (desktopClearShortcut(window.syncaDesktop?.platform) ? ` · ${desktopClearShortcut(window.syncaDesktop?.platform)!.keys.join(' ')}` : '')}><BroomIcon size={18} /></button>}
           </div>
         </header>
         {showScratchpad ? (userId ? <Scratchpad key={userId} account={userId}/> : <AppLoading/>) : <>
-        {showCollections && <div className="collection-filter"><label>{t('collections.category')} <select value={collectionCategory} onChange={e=>{setCollectionCategory(e.target.value);setSearchTarget(null);}}>
-          <option value={ALL_CATEGORY_ID}>{t('collections.all')}</option>{categories.map(category=><option key={category.id} value={category.id}>{category.isDefault?t('message_category.default_badge'):category.name}</option>)}
-        </select></label><span>{t('collections.save_to', {name: categories.find(c=>c.id===activeSendCategoryId)?.isDefault ? t('message_category.default_badge') : categories.find(c=>c.id===activeSendCategoryId)?.name})}</span></div>}
           <div className="message-list" ref={listRef} onScroll={recordScroll}>
             {isLoading && messages.length === 0 && <AppLoading overlay />}
             <div className="message-list-content" ref={contentRef}>
             {!isLoading && filteredMessages.length === 0 && (
-              showCollections ? <div className="empty-state"><Bookmark size={48} aria-hidden="true"/><h2>{t('collections.empty')}</h2><p>{t('collections.empty_detail')}</p></div> : <EmptyMessageState />
+              showCollections ? <div className="empty-state"><LockKeyhole size={48} aria-hidden="true"/><h2>{t('collections.empty')}</h2><p>{t('collections.empty_detail')}</p></div> : <EmptyMessageState />
             )}
 
             {showCollections ? filteredMessages.map(renderMessage) : (

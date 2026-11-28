@@ -552,17 +552,16 @@
     "failed": "暫時無法載入連接資訊，請重試。"
   },
   "collections": {
-    "title": "收藏",
-    "category": "分類",
+    "title": "資料庫",
+    "category": "資料庫分類",
     "all": "全部分類",
-    "save_to": "存入 {{name}}",
-    "move": "移入收藏",
-    "moved": "已移入收藏",
-    "empty": "還沒有收藏",
+    "move": "移入資料庫",
+    "moved": "已移入資料庫",
+    "empty": "資料庫暫無記錄",
     "empty_detail": "儲存常用資料，隨時查找。"
   },
   "scratch": {
-    "title": "草稿本",
+    "title": "便箋",
     "edit": "編輯",
     "preview": "預覽",
     "image": "插入圖片",
@@ -579,14 +578,14 @@
     "local_error": "本機儲存失敗，請複製內容備份後重試。",
     "offline": "暫未同步，內容已留在本機，將自動重試。",
     "upload_error": "圖片上傳失敗，請檢查網路、容量和圖片大小後重試。",
-    "finish_current": "請先完成目前草稿的同步或衝突處理。",
+    "finish_current": "請先完成目前便箋的同步或衝突處理。",
     "no_copies": "沒有衝突副本",
-    "restore": "恢復到草稿",
+    "restore": "恢復到便箋",
     "delete_copy": "刪除這份衝突副本？此操作不能撤銷。",
     "insert": "插入",
-    "delete_image": "刪除這張未使用圖片？其他裝置離線草稿可能仍需它，請先確認。",
-    "image_in_use": "圖片仍被記錄、草稿或衝突副本引用，或刪除暫時失敗。",
-    "editor": "Markdown 草稿",
+    "delete_image": "刪除這張未使用圖片？其他裝置的離線便箋可能仍需它，請先確認。",
+    "image_in_use": "圖片仍被記錄、便箋或衝突副本引用，或刪除暫時失敗。",
+    "editor": "Markdown 便箋",
     "placeholder": "在這裡隨時接著寫…\n支援 Markdown，也可以貼上或插入圖片。"
   },
   "updates": {

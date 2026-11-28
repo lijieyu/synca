@@ -60,7 +60,6 @@ export const MessageTextEditor: React.FC<Props> = ({ message, onCancel, onSaved 
       confirmText={t(isSaving ? 'message_edit.saving' : 'common.save')} cancelText={t('common.cancel')}
       onConfirm={() => void save()} onCancel={cancel} confirmDisabled={!canSave} cancelDisabled={isSaving}
       className="message-text-editor" closeDisabled={isSaving}>
-      <label className="message-editor-label" htmlFor={inputId}>{t('message_edit.content')}</label>
       <textarea ref={inputRef} id={inputId} className="message-editor-input" value={draft} disabled={isSaving}
         onFocus={event => {
           if (didPositionInitialCaret.current) return;
@@ -71,7 +70,7 @@ export const MessageTextEditor: React.FC<Props> = ({ message, onCancel, onSaved 
         }}
         onPaste={event => pasteRichList(event, setDraft)}
         onChange={event => setDraft(event.target.value)} data-initial-focus
-        aria-invalid={characterCount > MESSAGE_TEXT_LIMIT || undefined} aria-describedby={`${inputId}-count`}
+        aria-label={t('message_edit.content')} aria-invalid={characterCount > MESSAGE_TEXT_LIMIT || undefined} aria-describedby={`${inputId}-count`}
         onKeyDown={event => {
           if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !event.nativeEvent.isComposing) {
             event.preventDefault(); void save();

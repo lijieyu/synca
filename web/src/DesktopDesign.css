@@ -17,13 +17,13 @@
   }
   .calm-sidebar .sidebar-brand { font-size:22px; padding-bottom:26px; }
   .calm-sidebar .category-chip { background:transparent; box-shadow:none; padding-inline:12px; gap:10px; }
-  .calm-sidebar .category-chip.active:not(.category-all) {
+  .calm-sidebar .category-chip.active:not(.category-top-level) {
     background:color-mix(in srgb, var(--category-accent) 13%, var(--sidebar-bg));
     color:var(--text-main); box-shadow:none;
   }
   .calm-sidebar .category-chip:not(.active):hover { background:var(--desktop-hover); }
   .calm-sidebar .category-all { border:0; margin-bottom:4px; color:var(--text-main); background:transparent; box-shadow:none; }
-  .calm-sidebar .category-all.active { background:var(--desktop-hover); color:var(--text-main); box-shadow:none; }
+  .calm-sidebar .category-top-level.active { background:var(--desktop-hover); color:var(--text-main); box-shadow:none; }
   .calm-sidebar .category-todo-badge,
   .calm-sidebar .category-all .category-todo-badge,
   .calm-sidebar .category-all.active .category-todo-badge {

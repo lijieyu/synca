@@ -5,8 +5,8 @@ import { useTranslation } from 'react-i18next';
 import { categoryStyle } from './CategoryPalette';
 import type { MessageCategory } from '../api/client';
 
-export function CategoryAssignmentMenu({ categories, categoryId, disabled, onChange }: {
-  categories: MessageCategory[]; categoryId: string | null; disabled: boolean; onChange: (id: string) => void;
+export function CategoryAssignmentMenu({ categories, categoryId, allCategoryId, disabled, onChange }: {
+  categories: MessageCategory[]; categoryId: string | null; allCategoryId?: string; disabled?: boolean; onChange: (id: string) => void;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -19,17 +19,29 @@ export function CategoryAssignmentMenu({ categories, categoryId, disabled, onCha
     if (!open || !trigger.current || !menu.current) return;
     const anchor = trigger.current.getBoundingClientRect();
     const bounds = menu.current.getBoundingClientRect();
-    const top = anchor.top >= bounds.height + 8 ? anchor.top - bounds.height - 4 : anchor.bottom + 4;
+    const fitsAbove = anchor.top >= bounds.height + 12;
+    const fitsBelow = anchor.bottom + bounds.height + 12 <= window.innerHeight;
+    const top = fitsAbove && (!allCategoryId || !fitsBelow) ? anchor.top - bounds.height - 4 : anchor.bottom + 4;
     setPosition({ top: Math.max(8, Math.min(top, window.innerHeight - bounds.height - 8)), left: Math.max(8, Math.min(anchor.left, window.innerWidth - bounds.width - 8)) });
-  }, [open]);
-  const selected = categories.find(category => category.id === categoryId);
+  }, [allCategoryId, open, categories.length]);
   const label = (category: MessageCategory) => category.isDefault ? t('message_category.default_badge') : category.name;
-  const close = () => { setOpen(false); trigger.current?.focus(); };
+  const options: { id: string; label: string; category?: MessageCategory }[] =
+    categories.map(category => ({ id: category.id, label: label(category), category }));
+  if (allCategoryId) options.unshift({ id: allCategoryId, label: t('collections.all') });
+  const selected = options.find(option => option.id === categoryId);
+  const menuLabel = t(allCategoryId ? 'collections.category' : 'storage.message_category');
+  const categoryDot = (category: MessageCategory) => <span className={`category-color-dot color-${category.color}`}
+    style={categoryStyle(category.colorHex, category.color)} aria-hidden="true" />;
+  const close = () => { setOpen(false); trigger.current?.focus({ preventScroll: true }); };
   useEffect(() => {
     if (!open) return;
     (menu.current?.querySelector<HTMLElement>('[aria-checked=true]') ?? menu.current?.querySelector<HTMLElement>('[role=menuitemradio]'))?.focus({ preventScroll: true });
     const dismiss = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node) && !menu.current?.contains(event.target as Node)) setOpen(false); };
-    const reposition = (event: Event) => { if (!menu.current?.contains(event.target as Node)) setOpen(false); };
+    const reposition = (event: Event) => {
+      if (event.target instanceof Node && menu.current?.contains(event.target)) return;
+      if (menu.current?.contains(document.activeElement)) trigger.current?.focus({ preventScroll: true });
+      setOpen(false);
+    };
     document.addEventListener('scroll', reposition, true);
     window.addEventListener('resize', reposition);
     document.addEventListener('pointerdown', dismiss);
@@ -38,12 +50,13 @@ export function CategoryAssignmentMenu({ categories, categoryId, disabled, onCha
   return <div className="category-assignment" ref={root} onBlur={event => {
     if (!event.currentTarget.contains(event.relatedTarget) && !menu.current?.contains(event.relatedTarget)) setOpen(false);
   }}>
-    <button ref={trigger} className="category-assignment-trigger" disabled={disabled} aria-label={`${t('storage.message_category')}: ${selected ? label(selected) : ''}`}
+    <button type="button" ref={trigger} className="category-assignment-trigger" disabled={disabled} aria-label={selected ? `${menuLabel} · ${selected.label}` : menuLabel}
+      title={selected?.label}
       aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined} onClick={() => setOpen(!open)}
       onKeyDown={event => { if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setOpen(true); } }}>
-      {selected && <><span className={`category-color-dot color-${selected.color}`} style={categoryStyle(selected.colorHex, selected.color)} aria-hidden="true" /><span>{label(selected)}</span></>}<ChevronDown size={10} aria-hidden="true" />
+      {selected?.category && categoryDot(selected.category)}{selected && <span>{selected.label}</span>}<ChevronDown size={12} aria-hidden="true" />
     </button>
-    {open && createPortal(<div ref={menu} style={position} className="category-assignment-menu" id={menuId} role="menu" aria-label={t('storage.message_category')} onKeyDown={event => {
+    {open && createPortal(<div ref={menu} style={position} className="category-assignment-menu" id={menuId} role="menu" aria-label={menuLabel} onKeyDown={event => {
       const nodes = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role=menuitemradio]')];
       const index = nodes.indexOf(document.activeElement as HTMLButtonElement);
       // Return the tab origin to the trigger before the browser advances focus.
@@ -53,10 +66,10 @@ export function CategoryAssignmentMenu({ categories, categoryId, disabled, onCha
         event.preventDefault(); nodes[event.key === 'Home' ? 0 : event.key === 'End' ? nodes.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + nodes.length) % nodes.length]?.focus();
       }
     }}>
-      {categories.map(category => <button key={category.id} role="menuitemradio" aria-checked={category.id === categoryId} tabIndex={-1} disabled={disabled}
-        onClick={() => { close(); onChange(category.id); }}>
-        <span className={`category-color-dot color-${category.color}`} style={categoryStyle(category.colorHex, category.color)} aria-hidden="true" /><span>{label(category)}</span>
-        {category.id === categoryId && <Check size={15} aria-hidden="true" />}
+      {options.map(option => <button type="button" key={option.id} role="menuitemradio" aria-checked={option.id === categoryId} tabIndex={-1} disabled={disabled}
+        onClick={() => { close(); onChange(option.id); }}>
+        {option.category && categoryDot(option.category)}<span>{option.label}</span>
+        {option.id === categoryId && <Check size={15} aria-hidden="true" />}
       </button>)}
     </div>, document.body)}
   </div>;

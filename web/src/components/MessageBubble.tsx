@@ -1,5 +1,5 @@
 import { formatMessageTime } from '../utils/messageTime';
-import { Bookmark } from 'lucide-react';
+import { LockKeyhole } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api, MessageEditError, StorageError, type MessageCategory, type SyncaMessage } from '../api/client';
 import { Check, Copy, Download, FileArchive, FileSpreadsheet, FileText, FileType2, Presentation, Pencil, Trash2 } from 'lucide-react';
@@ -246,10 +246,11 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
     event.stopPropagation();
     const selection = window.getSelection();
     const hasSelection = Boolean(selection && !selection.isCollapsed && selection.rangeCount && selection.getRangeAt(0).intersectsNode(row));
-    const link = target.closest<HTMLAnchorElement>('a[href]')?.href;
+    const href = target.closest<HTMLAnchorElement>('a[href]')?.href;
+    const link = href && /^(?:https?:\/\/|mailto:|tel:)/i.test(href) ? href : undefined;
     const items: (RecordMenuItem | null)[] = [];
     if (hasSelection) items.push({id: 'copySelection', label: t('desktop_menu.copy_selection')});
-    if (link && /^https?:\/\//i.test(link)) items.push({id: 'openLink', label: t('desktop_menu.open_link')}, {id: 'copyLink', label: t('desktop_menu.copy_link')});
+    if (link) items.push({id: 'openLink', label: t('desktop_menu.open_link')}, {id: 'copyLink', label: t('desktop_menu.copy_link')});
     if (items.length) items.push(null);
     const url = message.type === 'image' ? message.imageUrl : message.fileUrl;
     const attachment = !expired && url && message.type !== 'text' ? {
@@ -402,7 +403,7 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
             <button className="action-btn" onClick={() => setShowDeleteModal(true)} disabled={isProcessing} title={t('common.delete', 'Delete')}>
               <Trash2 size={16} />
             </button>
-            {!message.collectedAt && <button className="action-btn" onClick={handleCollect} disabled={isProcessing || expired} title={t('collections.move')} aria-label={t('collections.move')}><Bookmark size={16}/></button>}
+            {!message.collectedAt && <button className="action-btn" onClick={handleCollect} disabled={isProcessing || expired} title={t('collections.move')} aria-label={t('collections.move')}><LockKeyhole size={16} aria-hidden="true"/></button>}
             {!message.collectedAt && <button
               className={`action-btn ${message.isCleared ? 'cleared-icon' : ''}`} 
               aria-label={t(message.isCleared ? 'storage.mark_incomplete' : 'storage.mark_complete')}
