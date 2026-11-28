@@ -50,11 +50,8 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
   const supportedImageMimeTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'image/gif']);
   const maxDocumentSize = 200 * 1024 * 1024;
   useEffect(() => {
-    // Focus when not sending (initial mount and after message sent)
-    if (!isSending) {
-      textareaRef.current?.focus();
-    }
-  }, [isSending]);
+    textareaRef.current?.focus({ preventScroll: true });
+  }, []);
 
   useEffect(() => {
     if (focusRequest > 0) textareaRef.current?.focus({ preventScroll: true });
@@ -89,7 +86,10 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
   const handleSendText = async () => {
     const trimmed = text.trim();
     if (!trimmed || isSending || overLimit) return;
-    
+
+    // Move focus before disabling the send button. The read-only editor can keep it
+    // during the request, leaving subsequent navigation in control.
+    textareaRef.current?.focus({ preventScroll: true });
     setIsSending(true);
     try {
       await api.sendTextMessage(trimmed, categoryId, isCollected);
@@ -163,6 +163,7 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
   };
 
   const handlePaste = async (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    if (isSending) return;
     const items = e.clipboardData.items;
     for (let i = 0; i < items.length; i++) {
       if (supportedImageMimeTypes.has(items[i].type)) {
@@ -191,7 +192,7 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     // Do not send while Enter is confirming Chinese/Japanese input (Safari also uses keyCode 229).
-    if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+    if (isSending || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
     // Enter alone (no meta, no shift) = send
     if (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
       e.preventDefault();
@@ -257,7 +258,7 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
             onChange={e => rememberDraft(e.currentTarget)}
             onKeyDown={handleKeyDown}
             onPaste={handlePaste}
-            disabled={isSending}
+            readOnly={isSending}
             aria-label={t('message_list.input_placeholder', 'Capture your thoughts...')}
             aria-invalid={overLimit || undefined}
             aria-describedby={overLimit ? "message-input-limit" : undefined}

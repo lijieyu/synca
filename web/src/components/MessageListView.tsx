@@ -116,6 +116,7 @@ export const MessageListView: React.FC = () => {
   }, []);
   const [searchPointerOpened, setSearchPointerOpened] = useState(false);
   const [searchTarget, setSearchTarget] = useState<{id: string; nonce: number; matchedText?: string} | null>(null);
+  const [searchSequence, setSearchSequence] = useState(0);
   const [categoryMenu, setCategoryMenu] = useState<CategoryMenuAnchor | null>(null);
   const [editingMessage, setEditingMessage] = useState<SyncaMessage | null>(null);
   const [panel, setPanel] = useState<'account' | 'feedback' | 'about' | null>(null);
@@ -294,8 +295,8 @@ export const MessageListView: React.FC = () => {
   const composerScope = showCollections ? `collection:${collectionCategory}` : selectedCategoryId;
   const listScope = showScratchpad ? null : JSON.stringify([token, composerScope]);
   const { listRef, contentRef, recordScroll } = useRecordBottom(listScope, sendScrollRequest, Boolean(searchTarget));
-  const activeList = useRef({ listScope, searchTarget });
-  useLayoutEffect(() => { activeList.current = { listScope, searchTarget }; });
+  const activeList = useRef({ listScope, searchSequence, showSearch });
+  useLayoutEffect(() => { activeList.current = { listScope, searchSequence, showSearch }; });
 
   const filteredMessages = useMemo(() => recordsInArea(messages, showCollections,
     (showCollections ? collectionCategory : selectedCategoryId) === ALL_CATEGORY_ID ? undefined : (showCollections ? collectionCategory : selectedCategoryId)),
@@ -592,6 +593,14 @@ export const MessageListView: React.FC = () => {
   const fetchDataRef = useRef(fetchData);
   useLayoutEffect(() => { fetchDataRef.current = fetchData; });
   const updateMessageList = useCallback(() => { void fetchDataRef.current(); }, []);
+  const moveFocusBeforeRemoval = useCallback((row: HTMLElement) => {
+    const list = listRef.current;
+    if (!list?.contains(row) || !row.contains(document.activeElement)) return;
+    const rows = [...list.querySelectorAll<HTMLElement>('[data-message-id]')];
+    const index = rows.indexOf(row);
+    const target = rows[index + 1] ?? rows[index - 1] ?? list;
+    target.focus({ preventScroll: true });
+  }, [listRef]);
   const applySavedText = useCallback((updated: SyncaMessage) => {
     ++fetchRevision.current;
     setMessages(current => sortMessages(current.map(item => item.id === updated.id && Date.parse(updated.updatedAt) >= Date.parse(item.updatedAt) ? updated : item)));
@@ -618,12 +627,16 @@ export const MessageListView: React.FC = () => {
   }, []);
   useLayoutEffect(() => {
     if (!searchTarget || !listRef.current) return;
-    const release = () => setSearchTarget(current => current === searchTarget ? null : current);
+    const release = () => {
+      // The queued scroll event may not yet reflect the position set by the reveal.
+      recordScroll();
+      setSearchTarget(current => current === searchTarget ? null : current);
+    };
     return revealSearchTarget(listRef.current, searchTarget.id, () => {
       release();
       setToastMsg(t('search.unavailable')); setShowToast(true);
     }, searchTarget.matchedText, release);
-  }, [searchTarget, t]);
+  }, [listRef, recordScroll, searchTarget, t]);
   const selectSearchResult = (id: string, matchedText?: string) => {
     const live = messages.find(message => message.id === id && !message.isDeleted);
     if (!live) { setToastMsg(t('search.unavailable')); setShowToast(true); return false; }
@@ -631,6 +644,7 @@ export const MessageListView: React.FC = () => {
     setShowCollections(Boolean(live.collectedAt));
     if (live.collectedAt) setCollectionCategory(ALL_CATEGORY_ID);
     setSelectedCategoryId(categories.some(category => category.id === live.categoryId) ? live.categoryId! : ALL_CATEGORY_ID);
+    setSearchSequence(value => value + 1);
     setShowSearch(false); setSearchTarget({ id, matchedText, nonce: Date.now() });
     return true;
   };
@@ -644,11 +658,12 @@ export const MessageListView: React.FC = () => {
   const lastMessageId = showCollections ? filteredMessages.at(-1)?.id : pending.at(-1)?.id ?? completed.at(-1)?.id;
   const renderMessage = (message: SyncaMessage) => (
     <MessageBubble key={message.id} showsSeparator={message.id !== lastMessageId} message={message}
-      categories={categories} onEdit={editMessage} onTextSaved={applySavedText} onCollected={onCollected} onUpdate={updateMessageList} />
+      categories={categories} onEdit={editMessage} onTextSaved={applySavedText} onCollected={onCollected}
+      onRemoveFocus={moveFocusBeforeRemoval} onUpdate={updateMessageList} />
   );
   const onSent = () => {
     // A send may finish after navigating elsewhere or picking a newer search result.
-    if (activeList.current.listScope === listScope && activeList.current.searchTarget === searchTarget) {
+    if (activeList.current.listScope === listScope && activeList.current.searchSequence === searchSequence && !activeList.current.showSearch) {
       setSearchTarget(null);
       setSendScrollRequest(value => value + 1);
     }
@@ -792,7 +807,7 @@ export const MessageListView: React.FC = () => {
           </div>
         </header>
         {showScratchpad ? (userId ? <Scratchpad key={userId} account={userId}/> : <AppLoading/>) : <>
-          <div className="message-list" ref={listRef} onScroll={recordScroll}>
+          <div className="message-list" ref={listRef} onScroll={recordScroll} tabIndex={-1} role="region" aria-label={heading}>
             {isLoading && messages.length === 0 && <AppLoading overlay />}
             <div className="message-list-content" ref={contentRef}>
             {!isLoading && filteredMessages.length === 0 && (

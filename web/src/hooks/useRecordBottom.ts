@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useCallback, useLayoutEffect, useRef } from 'react';
 import { shouldFollowRecordBottom } from '../utils/recordScroll';
 
 const BOTTOM_TOLERANCE = 4;
@@ -9,10 +9,10 @@ export function useRecordBottom(scope: string | null, sendRequest: number, revea
   const atBottom = useRef(true);
   const previous = useRef({ scope: null as string | null, sendRequest, revealingSearch });
 
-  const recordScroll = () => {
+  const recordScroll = useCallback(() => {
     const list = listRef.current;
     if (list) atBottom.current = list.scrollHeight - list.scrollTop - list.clientHeight <= BOTTOM_TOLERANCE;
-  };
+  }, []);
 
   useLayoutEffect(() => {
     const update = previous.current.scope !== scope ? 'scope' : previous.current.sendRequest !== sendRequest ? 'send' : 'layout';

@@ -5,6 +5,16 @@ import { useTranslation } from 'react-i18next';
 import { categoryStyle } from './CategoryPalette';
 import type { MessageCategory } from '../api/client';
 
+function focusCategoryOption(menu: HTMLDivElement, option: HTMLElement | undefined | null) {
+  if (!option) return;
+  option.focus({ preventScroll: true });
+  const menuTop = menu.getBoundingClientRect().top + menu.clientTop;
+  const menuBottom = menuTop + menu.clientHeight;
+  const bounds = option.getBoundingClientRect();
+  if (bounds.top < menuTop) menu.scrollTop += bounds.top - menuTop;
+  else if (bounds.bottom > menuBottom) menu.scrollTop += bounds.bottom - menuBottom;
+}
+
 export function CategoryAssignmentMenu({ categories, categoryId, allCategoryId, disabled, onChange }: {
   categories: MessageCategory[]; categoryId: string | null; allCategoryId?: string; disabled?: boolean; onChange: (id: string) => void;
 }) {
@@ -34,8 +44,8 @@ export function CategoryAssignmentMenu({ categories, categoryId, allCategoryId, 
     style={categoryStyle(category.colorHex, category.color)} aria-hidden="true" />;
   const close = () => { setOpen(false); trigger.current?.focus({ preventScroll: true }); };
   useEffect(() => {
-    if (!open) return;
-    (menu.current?.querySelector<HTMLElement>('[aria-checked=true]') ?? menu.current?.querySelector<HTMLElement>('[role=menuitemradio]'))?.focus({ preventScroll: true });
+    if (!open || !menu.current) return;
+    focusCategoryOption(menu.current, menu.current.querySelector<HTMLElement>('[aria-checked=true]') ?? menu.current.querySelector<HTMLElement>('[role=menuitemradio]'));
     const dismiss = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node) && !menu.current?.contains(event.target as Node)) setOpen(false); };
     const reposition = (event: Event) => {
       if (event.target instanceof Node && menu.current?.contains(event.target)) return;
@@ -63,7 +73,9 @@ export function CategoryAssignmentMenu({ categories, categoryId, allCategoryId, 
       if (event.key === 'Tab') close();
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
       if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
-        event.preventDefault(); nodes[event.key === 'Home' ? 0 : event.key === 'End' ? nodes.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + nodes.length) % nodes.length]?.focus();
+        event.preventDefault();
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? nodes.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + nodes.length) % nodes.length;
+        focusCategoryOption(event.currentTarget, nodes[next]);
       }
     }}>
       {options.map(option => <button type="button" key={option.id} role="menuitemradio" aria-checked={option.id === categoryId} tabIndex={-1} disabled={disabled}

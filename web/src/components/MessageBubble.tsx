@@ -23,6 +23,7 @@ interface Props {
   onUpdate: () => void;
   onTextSaved: (message: SyncaMessage) => void;
   onCollected: (message: SyncaMessage) => void;
+  onRemoveFocus: (row: HTMLDivElement) => void;
   onEdit: (message: SyncaMessage) => void;
 }
 
@@ -40,7 +41,8 @@ const CheckCircleOutline = ({ size = 20, color = 'currentColor' }: { size?: numb
   </svg>
 );
 
-export const MessageBubble: React.FC<Props> = React.memo(({ message, categories, onUpdate, onEdit, onTextSaved, onCollected, showsSeparator = true }) => {
+export const MessageBubble: React.FC<Props> = React.memo(({ message, categories, onUpdate, onEdit, onTextSaved, onCollected, onRemoveFocus, showsSeparator = true }) => {
+  const rowRef = useRef<HTMLDivElement>(null);
   const [actionError, setActionError] = useState('');
   const canEditText = message.type === 'text' && !message.isDeleted && !message.imagePath && !message.imageUrl && !message.filePath && !message.fileUrl;
   const [copied, setCopied] = useState(false);
@@ -110,9 +112,15 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
 
   const handleCollect = async () => {
     if (isProcessing || expired || message.collectedAt) return;
+    const row = rowRef.current;
+    if (row?.contains(document.activeElement)) row.focus({ preventScroll: true });
     setActionError('');
     setIsProcessing(true);
-    try { onCollected(await api.collectMessage(message.id, message.updatedAt)); }
+    try {
+      const updated = await api.collectMessage(message.id, message.updatedAt);
+      if (row) onRemoveFocus(row);
+      onCollected(updated);
+    }
     catch (error) {
       if (error instanceof MessageEditError) {
         setActionError(t(error.code === 'message_edit_conflict' ? 'message_task.conflict' : 'message_task.unavailable'));
@@ -150,10 +158,13 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
   };
 
   const handleDelete = async () => {
+    const row = rowRef.current;
+    row?.focus({ preventScroll: true });
     setShowDeleteModal(false);
     setIsProcessing(true);
     try {
       await api.deleteMessage(message.id);
+      if (row) onRemoveFocus(row);
       onUpdate();
     } catch (e) {
       reportError(e);
@@ -331,7 +342,7 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
 
   return (
     <>
-      <div data-message-id={message.id} tabIndex={-1}
+      <div ref={rowRef} data-message-id={message.id} tabIndex={-1}
         onContextMenu={openRecordMenu}
         onKeyDown={event => { if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) void openRecordMenu(event); }}
         className={`message-bubble ${message.isCleared && !message.collectedAt ? 'cleared' : ''} ${showsSeparator ? '' : 'message-bubble-last'}`}>
