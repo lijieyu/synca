@@ -16,3 +16,5 @@ trigger rules without evidence of a configuration fault.
 
 The November 29 trigger diagnosis changes this documentation only; it does not
 change application code, archive settings, signing, or the distributed version.
+Trigger experiment results are tracked in
+`docs/verification/2026-11-29-tf-trigger-comparison.md`.
