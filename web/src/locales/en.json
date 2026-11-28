@@ -53,6 +53,8 @@
   "desktop_menu.show_folder": "Show in Folder",
   "desktop_menu.open_link": "Open Link",
   "desktop_menu.copy_link": "Copy Link",
+  "desktop_menu.record_actions": "Record actions",
+  "desktop_menu.open_attachment": "Open attachment",
   "common.copy": "Copy",
   "common.save": "Save",
   "message.date.yesterday": "Yesterday %@",
@@ -555,6 +557,7 @@
     "all": "All categories",
     "save_to": "Save to {{name}}",
     "move": "Move to Collections",
+    "moved": "Moved to Collections",
     "empty": "No collections yet",
     "empty_detail": "Keep useful information close at hand."
   },

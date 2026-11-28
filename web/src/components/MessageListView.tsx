@@ -597,6 +597,11 @@ export const MessageListView: React.FC = () => {
     setMessages(current => sortMessages(current.map(item => item.id === updated.id && Date.parse(updated.updatedAt) >= Date.parse(item.updatedAt) ? updated : item)));
     void fetchDataRef.current();
   }, []);
+  const onCollected = useCallback((updated: SyncaMessage) => {
+    applySavedText(updated);
+    setToastMsg(t('collections.moved'));
+    setShowToast(true);
+  }, [applySavedText, t]);
   const editMessage = useCallback((message: SyncaMessage) => setEditingMessage({ ...message }), []);
 
   useEffect(() => {
@@ -637,7 +642,7 @@ export const MessageListView: React.FC = () => {
   const lastMessageId = showCollections ? filteredMessages.at(-1)?.id : pending.at(-1)?.id ?? completed.at(-1)?.id;
   const renderMessage = (message: SyncaMessage) => (
     <MessageBubble key={message.id} showsSeparator={message.id !== lastMessageId} message={message}
-      categories={categories} onEdit={editMessage} onTextSaved={applySavedText} onUpdate={updateMessageList} />
+      categories={categories} onEdit={editMessage} onTextSaved={applySavedText} onCollected={onCollected} onUpdate={updateMessageList} />
   );
   const onSent = () => {
     // A send may finish after navigating elsewhere or picking a newer search result.

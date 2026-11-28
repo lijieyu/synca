@@ -53,6 +53,8 @@
   "desktop_menu.show_folder": "在資料夾中顯示",
   "desktop_menu.open_link": "打開連結",
   "desktop_menu.copy_link": "拷貝連結",
+  "desktop_menu.record_actions": "記錄操作",
+  "desktop_menu.open_attachment": "打開附件",
   "common.copy": "拷貝",
   "common.save": "儲存",
   "message.date.yesterday": "昨天 %@",
@@ -555,6 +557,7 @@
     "all": "全部分類",
     "save_to": "存入 {{name}}",
     "move": "移入收藏",
+    "moved": "已移入收藏",
     "empty": "還沒有收藏",
     "empty_detail": "儲存常用資料，隨時查找。"
   },

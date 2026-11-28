@@ -1,0 +1,36 @@
+.record-context-menu {
+  position: fixed;
+  z-index: 100;
+  right: auto;
+  box-sizing: border-box;
+  width: min(224px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  outline: none;
+}
+
+.record-context-menu button {
+  min-height: 36px;
+  padding: 7px 10px;
+  gap: 8px;
+  text-align: start;
+}
+
+.record-context-menu button > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.record-context-menu button > svg { flex: none; }
+.record-context-menu button:disabled { opacity: .45; background: transparent; cursor: default; }
+.record-context-menu button:enabled:focus-visible {
+  background: color-mix(in srgb, var(--text-main) 14%, transparent);
+  outline: none;
+}
+.record-context-menu [data-destructive] { color: light-dark(#b4232b, #ff878e); }
+.record-context-menu [role=separator] { height: 1px; margin: 4px; background: var(--border-color); }
+
+@media (pointer: coarse) {
+  .record-context-menu button { min-height: 44px; }
+}
+
+@media (forced-colors: active) {
+  .record-context-menu button:enabled:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
+}
