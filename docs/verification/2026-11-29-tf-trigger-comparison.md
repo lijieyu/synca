@@ -37,3 +37,24 @@ A successful probe would show the configuration can still auto-trigger and narro
 the incident to an event-specific failure; it would not alone prove why #134 was
 missed. A missing probe would support a persistent integration fault and justify
 deeper delivery/authorization inspection. Do not present either as a proven fix.
+
+## Probe A result
+
+PR #135 merged at November 29 00:29:57 +08:00 as
+`faace1c19f372b7dd19b4c5d4b441ec0016ef91c`, using the same connector and a custom
+merge title, with two commits/five files. No Cloud settings were changed.
+Dev synchronization was intentionally delayed.
+
+- iOS 111 (`d3a1ffec-696e-4ca7-9937-bdf3a83e5580`) started automatically at
+  00:30:12; Mac 110 (`c4e580af-f2b7-4155-8e3d-932f8e0ad55e`) at 00:30:13.
+- Both diagnostic runs were cancelled, confirmed by completed/cancelled GitHub
+  archive checks, without distributing another TestFlight package.
+- This disproves a persistent broken integration and shows the connector/custom
+  title can trigger both workflows. It does not explain the earlier missing event.
+
+## Probe B
+
+Keep the same small documentation-only change and unchanged Cloud settings, but
+synchronize dev immediately after the merge, before waiting for any build receipt.
+This tests whether quick successive pushes of the same merge SHA are sufficient
+to cause the missing trigger. Do not infer causality unless that failure reproduces.
