@@ -1,4 +1,24 @@
-# Xcode Cloud missing automatic triggers — support draft (not sent)
+# Xcode Cloud missing automatic triggers — submitted support case
+
+## Submission receipt
+
+- Apple Developer Support case ID: **103027412918**.
+- Submitted November 29, 2026, approximately 00:49 Asia/Shanghai, after the
+  user's explicit approval. The web confirmation displayed the exact case ID
+  and stated that Apple would review the information and reply.
+- Route: Developer Support → Development & Technical → Xcode Cloud → Email.
+- Submission page: https://developer.apple.com/contact/topic/SC1102/subtopic/30068/solution/CONTACT.EML.GEN/submit
+- Follow-up: https://developer.apple.com/contact/recent-cases
+- Submitted content includes the incident identifiers, both control results,
+  recovery builds, and four investigation questions below. It additionally asks
+  Apple to preserve event logs and escalate to the Cloud integration team.
+- No credentials or end-user records were sent. No root-cause response yet.
+- Daily 10:00 Asia/Shanghai follow-up created in this conversation: automation
+  `synca-2`, active. Check the exact case, continue relevant technical responses,
+  avoid duplicate builds/cases, and stop when the investigation concludes.
+- User preference: report a substantive conclusion, not routine waiting updates.
+
+## Submitted investigation content
 
 Subject: Both enabled Synca workflows missed one main push; later controlled pushes succeeded unchanged
 
@@ -59,5 +79,5 @@ the cause of the missed event.
 4. Identify a supported corrective action and how we can verify it. Manual
    rebuilding and checking for missing receipts are recovery/detection only.
 
-This draft contains repository/build/workflow identifiers and event times only;
-it includes no credentials or end-user records. It has not been submitted.
+The submitted request contains repository/build/workflow identifiers and event
+times only; it includes no credentials or end-user records.

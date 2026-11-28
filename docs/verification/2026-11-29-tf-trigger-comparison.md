@@ -92,8 +92,10 @@ To distinguish missing webhook delivery from trigger evaluation/deduplication,
 Apple must correlate the original main transition with its integration logs.
 GitHub exposes GitHub App webhook deliveries to the app owner/managers, not merely
 the repository owner. The existing repository credential cannot supply Apple's
-delivery log. No support request has been sent; the prepared request is in
-`2026-11-29-xcode-cloud-support-draft.md`.
+delivery log. After the user's approval, Apple Developer Support accepted case
+**103027412918** on November 29. The submission receipt and follow-up plan are in
+`2026-11-29-xcode-cloud-support-draft.md`. Root cause remains unresolved pending
+Apple's event-level investigation.
 
 References:
 - https://docs.github.com/en/webhooks/testing-and-troubleshooting-webhooks/viewing-webhook-deliveries
