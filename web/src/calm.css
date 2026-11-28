@@ -266,9 +266,10 @@ body.sidebar-resizing,body.sidebar-resizing * { cursor:col-resize!important; use
 .calm-shell .account-entry[data-pointer-opened=true]:focus-visible { outline:none; }
 
 /* The empty group is centered in the visible space between header and composer. */
-.calm-main .message-list:has(> .empty-state) { scrollbar-gutter: auto; }
-.calm-main .message-list > .empty-state { padding-bottom: 0; }
-.calm-main .message-list:has(> .empty-state) + .input-bar { margin-top: 0; }
+.message-list-content { display:flex; flex:1 0 auto; flex-direction:column; }
+.calm-main .message-list:has(.message-list-content > .empty-state) { scrollbar-gutter:auto; }
+.calm-main .message-list-content > .empty-state { padding-bottom:0; }
+.calm-main .message-list:has(.message-list-content > .empty-state) + .input-bar { margin-top:0; }
 
 /* Align rows with the account card. The scroll rail occupies the outer inset. */
 @media(min-width:640px) {
