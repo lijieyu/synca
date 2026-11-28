@@ -58,3 +58,43 @@ Keep the same small documentation-only change and unchanged Cloud settings, but
 synchronize dev immediately after the merge, before waiting for any build receipt.
 This tests whether quick successive pushes of the same merge SHA are sufficient
 to cause the missing trigger. Do not infer causality unless that failure reproduces.
+
+### Probe B result
+
+PR #136 merged at November 29 00:36:10 +08:00 as
+`06c54ebee85d866e7cc0fd8cf996216428f7bda7`. The immediate fetch/fast-forward/push
+sequence completed at 00:36:20, ten seconds after the merge and before archive
+checks started. GitHub's Xcode Cloud suite `124888130001` was created at 00:36:12
+on main with the correct before/after revisions.
+
+- Mac 112 (`dbfcb1ef-8148-4bcb-8520-d89ceefc07b1`) started at 00:36:24.
+- iOS 113 (`f1f21c35-a8c2-462f-9bc4-c431aaf1498f`) started at 00:36:28.
+- GitHub confirmed Mac cancelled at 00:37:06 and iOS cancelled at 00:38:11.
+- Both probes were automatic starts, without manual build requests or workflow
+  edits. The diagnostic runs were cancelled before TestFlight distribution.
+- Fast consecutive main/dev pushes did not reproduce the issue. This rejects
+  the simple claim that this sequence always suppresses a trigger; it does not
+  exclude an intermittent timing-dependent fault.
+
+## Conclusion and remaining evidence boundary
+
+The original event failed before either archive run existed. No persistent
+configuration failure or deterministic dev synchronization fault was reproduced.
+The batch-size difference remains unproven. Do not rewrite main, generate dummy
+commit batches, disconnect source access, or change filters without evidence.
+
+The earlier November 24 incident had different causes: rejected iOS launch-screen
+metadata and an Electron workflow still targeting an old manual branch without
+internal distribution. See `2026-11-24-tf-release-repair.md`. These must not be
+misreported as repeated instances of the November 28 missing-trigger fault.
+
+To distinguish missing webhook delivery from trigger evaluation/deduplication,
+Apple must correlate the original main transition with its integration logs.
+GitHub exposes GitHub App webhook deliveries to the app owner/managers, not merely
+the repository owner. The existing repository credential cannot supply Apple's
+delivery log. No support request has been sent; the prepared request is in
+`2026-11-29-xcode-cloud-support-draft.md`.
+
+References:
+- https://docs.github.com/en/webhooks/testing-and-troubleshooting-webhooks/viewing-webhook-deliveries
+- https://developer.apple.com/documentation/xcode/configuring-start-conditions

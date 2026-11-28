@@ -1,0 +1,63 @@
+# Xcode Cloud missing automatic triggers — support draft (not sent)
+
+Subject: Both enabled Synca workflows missed one main push; later controlled pushes succeeded unchanged
+
+Please investigate event delivery and trigger evaluation for this specific GitHub
+main transition. Manual recovery restored TestFlight availability, but does not
+explain or repair the missing automatic trigger.
+
+## Affected event
+
+- Repository: https://github.com/lijieyu/synca
+- App: Synca, App Store Connect app ID 6761647007.
+- Product: 4E7EC9E3-950A-47C6-8378-DDF754EB39A4.
+- PR: https://github.com/lijieyu/synca/pull/134
+- Merge time: 2026-11-28 14:53:06 UTC (22:53:06 Asia/Shanghai).
+- Ref: refs/heads/main.
+- Before: 494837bfd8c74c2946b1e7d382ff041a6256968c.
+- After: 5a1eb789172e9e4e08e283b2a7fef13ea28edd80.
+- Xcode Cloud GitHub check suite: 124863848391, created 14:53:08 UTC with
+  the correct main/before/after values. This is not evidence that Apple
+  successfully received or processed the event.
+- No archive runs appeared before manual recovery approximately 75 minutes later.
+- Enabled iOS workflow: F3051258-AD4D-4D3D-B7F8-50BD1C3CCBA9,
+  main branch changes, files under ios/, auto-cancel enabled.
+- Enabled Mac workflow: 1f227670-c7fb-4d98-b988-611edb8c9db0,
+  main branch changes, any file, auto-cancel disabled.
+- GitHub compare succeeds and returns 196 changed files, including 35 under ios/.
+  No skip-CI directive was found in the merge or included commit messages.
+
+## Recovery and controls
+
+Manual runs on the exact affected revision succeeded and became available to the
+existing internal testing group:
+- iOS 108: 37937e15-fb82-4d96-8160-8a3ef93d5a0d.
+- Mac 109: e4648cae-98bb-4498-9334-8184417c0eb2.
+
+Without changing Cloud settings or app code, two small documentation merges
+automatically triggered both workflows. Diagnostic builds were then cancelled:
+
+| Control | Merge UTC | Revision | Mac / iOS build | Dev synchronization |
+| --- | --- | --- | --- | --- |
+| PR #135 | Nov 28 16:29:57 | faace1c19f372b7dd19b4c5d4b441ec0016ef91c | 110 / 111 | Delayed until after trigger receipt |
+| PR #136 | Nov 28 16:36:10 | 06c54ebee85d866e7cc0fd8cf996216428f7bda7 | 112 / 113 | Completed 16:36:20, before both archive starts |
+
+Another app under the same developer team/GitHub owner, EverBond, successfully
+triggered during the affected period with the same main + ios/ start conditions.
+The controls make a persistent configuration failure unlikely, but do not prove
+the cause of the missed event.
+
+## Requested investigation
+
+1. Locate the GitHub delivery ID(s), delivery attempts and response status for
+   the affected main transition. Was the event received by Xcode Cloud?
+2. If received, provide the trigger evaluation decision for each workflow,
+   including any deduplication, filtering, cancellation or ingestion error.
+3. Check whether a subsequent push of the same merge revision to dev roughly
+   23 seconds later, or the larger batch of commits, affected that decision.
+   These are unproven hypotheses, not an asserted cause.
+4. Identify a supported corrective action and how we can verify it. Manual
+   rebuilding and checking for missing receipts are recovery/detection only.
+
+This draft contains repository/build/workflow identifiers and event times only;
+it includes no credentials or end-user records. It has not been submitted.
