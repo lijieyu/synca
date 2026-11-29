@@ -14,8 +14,8 @@ export async function syncCompositionReferences(trx: Transaction<Database>, owne
     // registered before releasing the previous main document.
     if (ids !== '[]') {
         // A newly saved reference cancels even an explicitly requested cleanup, including a later undo.
-        await sql`UPDATE messages SET scratch_cleanup_after=NULL WHERE user_id=${owner}
-            AND scratch_cleanup_after IS NOT NULL AND id IN (SELECT value FROM json_each(${ids}))`.execute(trx);
+        await sql`UPDATE messages SET scratch_cleanup_after=NULL,scratch_unreferenced_since=NULL WHERE user_id=${owner} AND is_deleted=0
+            AND (scratch_cleanup_after IS NOT NULL OR scratch_unreferenced_since IS NOT NULL) AND id IN (SELECT value FROM json_each(${ids}))`.execute(trx);
         await sql`INSERT OR IGNORE INTO composition_references(user_id,kind,source_id,asset_id)
             SELECT ${owner},${kind},${source},id FROM messages
             WHERE user_id=${owner} AND composition_parent_id IS NOT NULL AND is_deleted=0 AND attachment_purged=0
@@ -33,4 +33,19 @@ export async function hasExpiredCompositionImage(trx: Transaction<Database>, par
         AND (attachment_purged != 0 OR is_deleted=1 OR attachment_expires_at<=${now})
         AND id IN (SELECT value FROM json_each(${refs})) LIMIT 1`.execute(trx);
     return result.rows.length > 0;
+}
+
+/** Include encoded destinations, literal examples, collected records and historical recovery copies. */
+export async function referencedImages(trx: Transaction<Database>, userId: string, candidates:string[]) {
+    const wanted=new Set(candidates.map(id=>id.toLowerCase()));
+    const documents = trx.selectFrom('scratchpads').select('content').where('user_id','=',userId)
+        .unionAll(trx.selectFrom('scratchpad_conflicts').select('content').where('user_id','=',userId))
+        .unionAll(trx.selectFrom('messages').select('text_content as content').where('user_id','=',userId)
+            .where('is_deleted','=',0).where('type','=','text').where('text_content','is not',null).$narrowType<{content:string}>()).stream();
+    const references=new Set<string>();
+    for await(const {content} of documents){
+        for(const id of imageIDs(content))if(wanted.has(id))references.add(id);
+        if(references.size===wanted.size)break;
+    }
+    return references;
 }

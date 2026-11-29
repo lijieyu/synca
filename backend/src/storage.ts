@@ -1,4 +1,4 @@
-import {releaseScheduledScratchImages} from './scratchpad.js';
+import {releaseScheduledScratchImages, renewScratchImageUse} from './scratchpad.js';
 import { notifySync } from './syncEvents.js';
 import { sql } from 'kysely';
 import { randomUUID } from 'node:crypto';
@@ -42,6 +42,7 @@ export const prepareUpload = (kind: 'image' | 'file' | 'composition'): RequestHa
                 ? Boolean(previous.composedImageIds?.length)
                 : previous.type === kind;
             if (previous.userId !== userId || !sameRoute) { res.status(409).json({ error: 'invalid_upload_id' }); return; }
+            if (previous.scratchpadAsset) await renewScratchImageUse(userId, uploadID);
             res.status(201).json(previous); return;
         }
         const status = await assertCanCreateMessage(userId);

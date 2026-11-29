@@ -1,4 +1,4 @@
-import { syncCompositionReferences } from './compositionReferences.js';
+import { referencedImages, syncCompositionReferences } from './compositionReferences.js';
 import { categoryColorPatch } from './categoryPalette.js';
 import { nextMessageTimestamp } from './messageRevision.js';
 import { db } from './db.js';
@@ -913,11 +913,25 @@ export async function clearMessage(id: string, userId: string): Promise<boolean>
 // Preserve paths until unlink succeeds; the expiry sweeper retries disk failures.
 export async function purgeMessageMedia(message: Pick<MessagesTable, 'id' | 'image_path' | 'file_path' | 'is_deleted'>,
     uploadsDir: string, filesDir: string, now = new Date().toISOString()): Promise<void> {
-    const claimed = await db.updateTable('messages').set({ attachment_purged: 2 })
-        .where('id', '=', message.id).where('attachment_purged', 'in', [0, 2])
-        .where(eb => eb.or([eb('is_deleted', '=', 1), eb.and([
-            eb('collected_at', 'is', null), eb('attachment_expires_at', '<=', now),
-        ])])).returningAll().executeTakeFirst();
+    const claimed = await db.transaction().execute(async trx => {
+        const current = await trx.selectFrom('messages').selectAll().where('id','=',message.id).executeTakeFirst();
+        // A recovery copy can arrive between expiry release and physical cleanup. The claim is
+        // the final transactional boundary; state 2 retries must never revive partially unlinked media.
+        if (current?.scratchpad_asset && current.scratch_unreferenced_since && current.attachment_purged === 0) {
+            const refs = await referencedImages(trx,current.user_id,[current.id]);
+            if (refs.has(current.id.toLowerCase())) {
+                await trx.updateTable('messages').set({is_deleted:0,attachment_expires_at:null,
+                    scratch_cleanup_after:null,scratch_unreferenced_since:null,updated_at:nextMessageTimestamp(now)})
+                    .where('id','=',current.id).execute();
+                return undefined;
+            }
+        }
+        return await trx.updateTable('messages').set({ attachment_purged: 2 })
+            .where('id', '=', message.id).where('attachment_purged', 'in', [0, 2])
+            .where(eb => eb.or([eb('is_deleted', '=', 1), eb.and([
+                eb('collected_at', 'is', null), eb('attachment_expires_at', '<=', now),
+            ])])).returningAll().executeTakeFirst();
+    });
     if (!claimed) return;
     for (const [directory, filename] of [[uploadsDir, claimed.image_path], [filesDir, claimed.file_path]]) {
         if (!filename) continue;

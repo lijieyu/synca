@@ -1,6 +1,6 @@
 import { receiveComposition } from './compositionUpload.js';
 import { appReleases } from './appReleases.js';
-import {readScratchpad, writeScratchpad, preserveScratchpadCopy, scratchpadImages, deleteScratchpadImage, unusedScratchImages, setScratchCleanup} from './scratchpad.js';
+import {readScratchpad, writeScratchpad, preserveScratchpadCopy, scratchpadImages, deleteScratchpadImage, unusedScratchImages, setScratchCleanup, renewScratchImageUse} from './scratchpad.js';
 import { notifySync, openSyncStream, syncState } from './syncEvents.js';
 import { isEmailAuthConfigured } from './emailAuth.js';
 import { trackActivity } from './activity.js';
@@ -223,7 +223,7 @@ app.get('/api/media/:filename', auth, async (req, res) => {
     const userId = getUserId(req);
     const user = await getUser(userId);
     
-    const attachment = await db.selectFrom('messages').select(['attachment_expires_at', 'attachment_purged', 'user_id'])
+    const attachment = await db.selectFrom('messages').select(['id', 'attachment_expires_at', 'attachment_purged', 'user_id'])
         .where(eb => eb.or([eb('image_path', '=', filename), eb('file_path', '=', filename)])).executeTakeFirst();
     if (attachment && attachment.user_id === userId && (attachment.attachment_purged ||
         (attachment.attachment_expires_at && attachment.attachment_expires_at <= new Date().toISOString()))) {
@@ -248,6 +248,7 @@ app.get('/api/media/:filename', auth, async (req, res) => {
         return res.status(404).json({ error: 'not_found' });
     }
 
+    if (attachment?.user_id === userId) await renewScratchImageUse(userId, attachment.id);
     const contentType = lookupMimeType(filePath);
     if (contentType) {
         res.type(contentType);

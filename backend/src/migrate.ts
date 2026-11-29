@@ -222,7 +222,7 @@ export async function runMigrations() {
     const messageColumns = await sql<{ name: string }>`PRAGMA table_info(messages)`.execute(db);
     for (const [name, definition] of [
         ['scratchpad_asset', 'INTEGER NOT NULL DEFAULT 0'], ['collected_at', 'TEXT'], ['attachment_expires_at', 'TEXT'], ['attachment_purged', 'INTEGER NOT NULL DEFAULT 0'],
-        ['scratch_cleanup_after', 'TEXT'], ['composition_image_ids', 'TEXT'], ['composition_parent_id', 'TEXT'], ['composition_expires_at', 'TEXT'],
+        ['scratch_cleanup_after', 'TEXT'], ['scratch_unreferenced_since', 'TEXT'], ['composition_image_ids', 'TEXT'], ['composition_parent_id', 'TEXT'], ['composition_expires_at', 'TEXT'],
     ]) {
         if (!messageColumns.rows.some(column => column.name === name)) {
             await sql.raw(`ALTER TABLE messages ADD COLUMN ${name} ${definition}`).execute(db);
