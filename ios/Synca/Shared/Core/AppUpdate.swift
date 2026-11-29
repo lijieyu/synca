@@ -101,3 +101,12 @@ struct StoreVersionStatus: View {
     }
 }
 #endif
+
+#if os(iOS)
+struct StoreUpgradeArrow: View {
+    @ObservedObject private var manager = StoreUpdateManager.shared
+    var body: some View {
+        if manager.release != nil { StoreVersionStatus() }
+    }
+}
+#endif

@@ -97,6 +97,7 @@ struct MessageListView: View {
     @State private var drawerWidth: CGFloat = 324
     @GestureState private var drawerGestureActive = false
     @State private var showIOSSettings = false
+    @State private var showIOSUpgrade = false
     private var phoneLayout: Bool { horizontalSize == .compact }
     private let drawerContentInset: CGFloat = 12
     #endif
@@ -114,6 +115,8 @@ struct MessageListView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var showSearch = false
     @State private var searchQuery = ""
+    @State private var noteSearchQuery = ""
+    @State private var noteSearchRequest: UUID?
     @State private var searchAnchorY: CGFloat?
     @State private var searchRowHeight: CGFloat = 0
     @State private var completionScrollTask: Task<Void, Never>?
@@ -298,7 +301,9 @@ struct MessageListView: View {
 
     var body: some View {
         workspaceNavigation
+        #if os(macOS)
         .safeAreaInset(edge: .bottom, spacing: 0) { StoreUpdateNotice() }
+        #endif
         .task {
             do { try await Task.sleep(for: .seconds(15)) } catch { return }
             await StoreUpdateManager.shared.check()
@@ -317,6 +322,7 @@ struct MessageListView: View {
             }
         }
         .onChange(of: horizontalSize) { _ in drawerOpen = false; drawerTranslation = 0 }
+        .sheet(isPresented: $showIOSUpgrade) { AccessCenterView().syncaPreferences() }
         .fullScreenCover(isPresented: Binding(get: { showIOSSettings && phoneLayout }, set: { showIOSSettings = $0 })) {
             iosSettings
         }
@@ -324,7 +330,7 @@ struct MessageListView: View {
             iosSettings.presentationDetents([.large])
         }
         #endif
-        .onChange(of: api.currentUserEmail) { _ in searchQuery = ""; showSearch = false }
+        .onChange(of: api.currentUserEmail) { _ in searchQuery = ""; noteSearchQuery = ""; noteSearchRequest = nil; showSearch = false }
         .overlay(alignment: .top) { syncStatusOverlay }
         .overlay(alignment: .top) { feedbackToastOverlay }
         .overlay { loadingOverlay }
@@ -500,8 +506,8 @@ struct MessageListView: View {
             .help(Text("search.title"))
             #if os(macOS)
             .buttonStyle(.plain)
-            .keyboardShortcut("f", modifiers: .command)
             #endif
+            .keyboardShortcut("f", modifiers: .command)
     }
 
     #if os(iOS)
@@ -523,8 +529,23 @@ struct MessageListView: View {
     }
 
     private var searchSheet: some View {
-        MessageSearchView(currentCategoryID: nil, query: $searchQuery, onSelect: selectSearchResult)
+        MessageSearchView(currentCategoryID: nil, query: $searchQuery, onSelect: selectSearchResult, onSelectNote: nativeNoteSearchSelection)
             .environmentObject(syncManager).syncaPreferences()
+    }
+
+    private var nativeNoteSearchSelection: ((String) -> Void)? {
+        #if os(iOS)
+        return { query in
+            scrollTask?.cancel()
+            searchTarget = nil
+            noteSearchQuery = query
+            noteSearchRequest = UUID()
+            showSearch = false
+            syncManager.selectCategory(syncManager.scratchpadPseudoId)
+        }
+        #else
+        return nil
+        #endif
     }
 
     private func selectSearchResult(_ result: MessageSearchResult) -> Bool {
@@ -639,23 +660,38 @@ struct MessageListView: View {
 
     @ViewBuilder private var singleMessageContent: some View {
         if syncManager.showingScratchpad {
-            ScratchpadView(account: APIClient.shared.currentUserId ?? "signed-in").id(APIClient.shared.currentUserId)
+            ScratchpadView(account: APIClient.shared.currentUserId ?? "signed-in", searchQuery: noteSearchQuery, searchRequest: noteSearchRequest, onDismissSearch: { noteSearchQuery = ""; noteSearchRequest = nil }).id(APIClient.shared.currentUserId)
         } else { messageContent }
+    }
+
+    private var libraryCategoryMenu: some View {
+        Menu {
+            Button { syncManager.selectLibraryCategory(nil) } label: {
+                Label("collections.all", systemImage: syncManager.collectionCategoryId == nil ? "checkmark" : "tray")
+            }
+            ForEach(syncManager.categories) { category in
+                Button { syncManager.selectLibraryCategory(category.id) } label: {
+                    Label {
+                        Text(category.isDefault ? String(syncaLocalized: "message_category.default_badge") : category.name)
+                    } icon: { Image(systemName: "circle.fill").foregroundStyle(categoryDisplayColor(category.color, hex: category.colorHex)) }
+                }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                if let category = syncManager.categories.first(where: { $0.id == syncManager.collectionCategoryId }) {
+                    Circle().fill(categoryDisplayColor(category.color, hex: category.colorHex)).frame(width: 8, height: 8)
+                    Text(category.isDefault ? String(syncaLocalized: "message_category.default_badge") : category.name).lineLimit(1)
+                } else { Text("collections.title").lineLimit(1) }
+                Image(systemName: "chevron.down").font(.caption2)
+            }.font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+        }.accessibilityLabel(Text("collections.category")).accessibilityIdentifier("collection-category")
     }
 
     private var messageContent: some View {
         VStack(spacing: 0) {
-            if syncManager.showingCollections {
-                HStack {
-                    Picker("collections.category", selection: $syncManager.collectionCategoryId) {
-                        Text("collections.all").tag(nil as String?)
-                        ForEach(syncManager.categories) { category in
-                            Text(category.isDefault ? String(syncaLocalized: "message_category.default_badge") : category.name).tag(Optional(category.id))
-                        }
-                    }.pickerStyle(.menu).accessibilityIdentifier("collection-category")
-                    Spacer(minLength: 8)
-                }.padding(.horizontal, 20).padding(.vertical, 8)
-            }
+            #if os(macOS)
+            if syncManager.showingCollections { libraryCategoryMenu.padding(.horizontal, 20).padding(.vertical, 8) }
+            #endif
             messageList
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
@@ -940,13 +976,16 @@ struct MessageListView: View {
     private var titleToolbarItem: some ToolbarContent {
         if phoneLayout {
             ToolbarItem(placement: .topBarLeading) {
+                HStack(spacing: 4) {
                 Button { toggleDrawer(true) } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "sidebar.left")
                             .font(.system(size: 18, weight: .regular)).foregroundStyle(.secondary)
-                        Text(selectedCategoryTitle)
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                            .lineLimit(1).truncationMode(.tail)
+                        if !syncManager.showingCollections {
+                            Text(selectedCategoryTitle)
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                                .lineLimit(1).truncationMode(.tail)
+                        }
                         if !syncManager.showingCollections && !syncManager.showingScratchpad { Text("\(todoCount(for: selectedFilterCategoryId))")
                             .font(.caption.weight(.semibold)).monospacedDigit()
                             .foregroundStyle(Color.primary.opacity(0.85))
@@ -961,12 +1000,14 @@ struct MessageListView: View {
                 .accessibilityIdentifier("phone-categories")
                 .accessibilityLabel(syncManager.showingCollections || syncManager.showingScratchpad ? Text(selectedCategoryTitle) : Text(selectedCategoryTitle) + Text("、") + Text(String(format: String(syncaLocalized: "message_list.pending_count"), todoCount(for: selectedFilterCategoryId))))
                 .accessibilityHint(Text("message_category.section_title"))
+                if syncManager.showingCollections { libraryCategoryMenu }
+                }
             }
-        } else {
+        } else if !syncManager.showingScratchpad {
         ToolbarItem(placement: .principal) {
             HStack(spacing: 8) {
-                Text("Synca")
-                    .font(.system(size: 17, weight: .semibold))
+                if syncManager.showingCollections { libraryCategoryMenu }
+                else { Text("Synca").font(.system(size: 17, weight: .semibold)) }
 
 
             }
@@ -1012,7 +1053,7 @@ struct MessageListView: View {
         } label: {
             HStack(spacing: 10) {
                 if let color { Circle().fill(color).frame(width: 9, height: 9) }
-                else { Image(systemName: id == syncManager.scratchpadPseudoId ? "doc.text" : id == syncManager.collectionsPseudoId ? "bookmark" : "square.grid.2x2") }
+                else { Image(systemName: id == syncManager.scratchpadPseudoId ? "square.and.pencil" : id == syncManager.collectionsPseudoId ? "lock" : "square.grid.2x2") }
                 Text(title).lineLimit(2)
                 Spacer()
                 if count > 0 {
@@ -1039,15 +1080,16 @@ struct MessageListView: View {
                         Image("LoginLogo").resizable().scaledToFit()
                             .frame(width: 32, height: 32).accessibilityHidden(true)
                         Text("Synca").font(.title2.bold())
+                        StoreUpgradeArrow()
                         Spacer()
                         Button { toggleDrawer(false) } label: { Image(systemName: "xmark").frame(width: 44,height: 44) }
                             .accessibilityLabel(Text("common.cancel"))
                     }
                     ScrollView {
                         VStack(spacing: 4) {
+                            drawerRow(id: syncManager.allCategoryPseudoId, title: String(syncaLocalized: "common.all"), color: nil, count: allTodoCount)
                             drawerRow(id: syncManager.scratchpadPseudoId, title: String(syncaLocalized: "scratch.title"), color: nil, count: 0)
                             drawerRow(id: syncManager.collectionsPseudoId, title: String(syncaLocalized: "collections.title"), color: nil, count: 0)
-                            drawerRow(id: syncManager.allCategoryPseudoId, title: String(syncaLocalized: "common.all"), color: nil, count: allTodoCount)
                             HStack {
                                 Text("message_category.section_title").font(.caption).foregroundStyle(.secondary)
                                 Spacer()
@@ -1080,6 +1122,10 @@ struct MessageListView: View {
                     }.accessibilityIdentifier("drawer-settings").keyboardShortcut(",", modifiers:.command)
                      .accessibilityLabel(Text("settings.title") + Text("、" + (api.currentUserEmail ?? String(syncaLocalized: "account.and_plan"))))
                     if let status = accessManager.status {
+                        IOSPlanShortcut(status: status,
+                            onUpgrade: { toggleDrawer(false); showIOSUpgrade = true },
+                            onAccount: { toggleDrawer(false); showAccountInfo = true })
+                            .padding(.horizontal, drawerContentInset)
                         DailyQuotaView(status: status).padding(.horizontal, drawerContentInset)
                             .accessibilityIdentifier("drawer-daily-quota")
                     }
@@ -1578,7 +1624,7 @@ struct MessageListView: View {
     @ViewBuilder
     private var emptyStateView: some View {
         VStack(spacing: 16) {
-            Image(systemName: syncManager.showingCollections ? "bookmark" : "lightbulb.fill")
+            Image(systemName: syncManager.showingCollections ? "lock" : "lightbulb.fill")
                 .font(.system(size: 60))
                 .foregroundStyle(.secondary)
 
@@ -1597,7 +1643,13 @@ struct MessageListView: View {
 
     private var refreshButton: some View {
         Button {
-            Task { await self.syncManager.refresh() }
+            Task {
+                if syncManager.showingScratchpad, let account = api.currentUserId {
+                    let store = ScratchpadStore.shared(account: account)
+                    if await store.saveNow() { syncManager.showSuccessFeedback(String(syncaLocalized: "scratch.saved")) }
+                    else { syncManager.errorMessage = store.error ?? String(syncaLocalized: "scratch.save_failed") }
+                } else { await syncManager.refresh() }
+            }
         } label: {
             Image(systemName: "arrow.clockwise")
                 #if os(macOS)
@@ -1605,9 +1657,7 @@ struct MessageListView: View {
                 #endif
         }
         .buttonStyle(.plain)
-        #if os(macOS)
         .keyboardShortcut("r", modifiers: .command)
-        #endif
         .disabled(self.syncManager.isRefreshing)
     }
 
@@ -1625,6 +1675,7 @@ struct MessageListView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text("message_list.clear_completed"))
+        .keyboardShortcut(.delete, modifiers: [.command, .shift])
         .disabled((isTiledLayout ? syncManager.messages : filteredMessages).allSatisfy { !$0.isCleared })
     }
 
@@ -3619,9 +3670,14 @@ struct AboutSyncaSheet: View {
                     VStack(alignment: .leading, spacing: 5) {
                         Text("Synca").font(.title2.weight(.semibold))
                         Text(versionText).font(.subheadline).foregroundStyle(.secondary)
+                        #if os(iOS)
+                        StoreVersionStatus()
+                        #endif
                     }
                 }.frame(maxWidth: .infinity).padding(.top, 0)
+                #if os(macOS)
                 StoreUpdateNotice(manual: true)
+                #endif
                 Text(String(syncaLocalized: "app.slogan", bundle: .main))
                     .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 VStack(spacing: 12) {

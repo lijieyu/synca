@@ -589,3 +589,11 @@
 "markdown.previous_items" = "上一组";
 
 "markdown.next_items" = "下一组";
+
+"scratch.toggle_task" = "切换完成状态";
+
+"scratch.image_missing" = "图片已失效。请移除该图片后重试同步。";
+
+"composition.total_size" = "图片总大小不能超过 200 MB。";
+
+"scratch.save_failed" = "暂未保存成功，内容已保留在本机。";

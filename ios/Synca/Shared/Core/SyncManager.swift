@@ -725,6 +725,7 @@ final class SyncManager: ObservableObject {
                 unclearedCount = messageIndex.todoCount
                 persistMessages()
             }
+            showSuccessFeedback(String(syncaLocalized: "collections.saved"))
             #if canImport(UIKit)
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             UIAccessibility.post(notification: .announcement, argument: String(syncaLocalized: "collections.saved"))
@@ -1043,6 +1044,11 @@ final class SyncManager: ObservableObject {
         return messageIndex.byCategory[categoryId, default: []]
     }
 
+    func selectLibraryCategory(_ categoryId: String?) {
+        collectionCategoryId = categoryId
+        SettingsManager.shared.setSelectedLibraryCategoryId(categoryId, for: api.currentUserId)
+    }
+
     func selectCategory(_ categoryId: String?) {
         selectedCategoryId = categoryId ?? allCategoryPseudoId
         SettingsManager.shared.setSelectedMessageCategoryId(selectedCategoryId, for: api.currentUserId)
@@ -1076,6 +1082,7 @@ final class SyncManager: ObservableObject {
     }
 
     private func restoreLocalCategorySelections() {
+        collectionCategoryId = SettingsManager.shared.selectedLibraryCategoryId(for: api.currentUserId)
         selectedCategoryId = SettingsManager.shared.selectedMessageCategoryId(for: api.currentUserId)
             ?? allCategoryPseudoId
     }
@@ -1088,7 +1095,7 @@ final class SyncManager: ObservableObject {
         }
 
         let validIds = Set(categories.map(\.id))
-        if let collectionCategoryId, !validIds.contains(collectionCategoryId) { self.collectionCategoryId = nil }
+        if let collectionCategoryId, !validIds.contains(collectionCategoryId) { selectLibraryCategory(nil) }
         if let selectedCategoryId, selectedCategoryId != allCategoryPseudoId, selectedCategoryId != collectionsPseudoId, selectedCategoryId != scratchpadPseudoId, !validIds.contains(selectedCategoryId) {
             self.selectedCategoryId = allCategoryPseudoId
         } else if self.selectedCategoryId == nil {

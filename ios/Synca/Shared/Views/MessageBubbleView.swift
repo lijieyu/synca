@@ -127,7 +127,7 @@ struct MessageBubbleView: View {
                     #endif
                     if message.collectedAt == nil {
                         Button { Task { await SyncManager.shared.collectMessage(message) } } label: {
-                            Image(systemName: "bookmark").frame(width: actionTargetSize, height: actionTargetSize)
+                            Image(systemName: "lock").frame(width: actionTargetSize, height: actionTargetSize)
                         }.buttonStyle(.plain).foregroundStyle(.secondary)
                          .disabled(message.isAttachmentExpired)
                          .accessibilityLabel(Text("collections.move"))
@@ -419,7 +419,7 @@ struct MessageBubbleView: View {
         #else
         if message.collectedAt == nil {
             Button { Task { await SyncManager.shared.collectMessage(message) } } label: {
-                Label("collections.move", systemImage: "bookmark")
+                Label("collections.move", systemImage: "lock")
             }.disabled(message.isAttachmentExpired)
         }
         if message.type == .text {
@@ -526,7 +526,7 @@ struct MessageBubbleView: View {
     private var macMessageMenuActions: [MacMessageMenuAction] {
         var actions: [MacMessageMenuAction] = []
         if message.collectedAt == nil {
-            actions.append(.init(String(syncaLocalized: "collections.move"), symbol: "bookmark", isEnabled: !message.isAttachmentExpired) {
+            actions.append(.init(String(syncaLocalized: "collections.move"), symbol: "lock", isEnabled: !message.isAttachmentExpired) {
                 Task { await SyncManager.shared.collectMessage(message) }
             })
         }

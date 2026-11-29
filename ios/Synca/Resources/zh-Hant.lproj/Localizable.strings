@@ -589,3 +589,11 @@
 "markdown.previous_items" = "上一組";
 
 "markdown.next_items" = "下一組";
+
+"scratch.toggle_task" = "切換完成狀態";
+
+"scratch.image_missing" = "圖片已失效。請移除該圖片後重試同步。";
+
+"composition.total_size" = "圖片總大小不能超過 200 MB。";
+
+"scratch.save_failed" = "暫未儲存成功，內容已保留在本機。";

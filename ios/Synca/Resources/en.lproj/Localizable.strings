@@ -589,3 +589,11 @@
 "markdown.previous_items" = "Previous items";
 
 "markdown.next_items" = "Next items";
+
+"scratch.toggle_task" = "Toggle completion";
+
+"scratch.image_missing" = "This image is no longer available. Remove it and sync again.";
+
+"composition.total_size" = "Images must total 200 MB or less.";
+
+"scratch.save_failed" = "Could not save yet. Your content is kept on this device.";
