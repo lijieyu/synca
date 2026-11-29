@@ -32,6 +32,9 @@ seed='private init() { categories = try! JSONDecoder().decode([SyncaMessageCateg
 if '--feed-layout' in sys.argv[2:]:
  long_msgs=[dict(msgs[0], id=f'{i:02d}', textContent=f'Layout record {i:02d}\nKeep the existing latest-record behavior for a long feed.', categoryId='0') for i in range(50)]
  seed=seed[:-1]+'; if ProcessInfo.processInfo.arguments.contains("-qa-long-feed") { messages = try! JSONDecoder().decode([SyncaMessage].self, from: Data(#"'+json.dumps(long_msgs,ensure_ascii=False)+'"#.utf8)); unclearedCount = 50 } }'
+if '--feed-layout' in sys.argv[2:]:
+ library_msgs=[dict(msgs[0], id=f'{i:02d}', textContent=f'Library record {i:02d}', categoryId='0', collectedAt=f'2026-11-24T05:{i:02d}:00.000Z') for i in range(50)]
+ seed=seed[:-1]+'; if ProcessInfo.processInfo.arguments.contains("-qa-library-feed") { messages = try! JSONDecoder().decode([SyncaMessage].self, from: Data(#"'+json.dumps(library_msgs,ensure_ascii=False)+'"#.utf8)); unclearedCount = 0 } }'
 edit('Shared/Core/SyncManager.swift','private init() {}',seed)
 edit('Shared/Core/SyncManager.swift','func fullSync(manual: Bool = false, showSuccessStatus: Bool = true) async -> Bool {','func fullSync(manual: Bool = false, showSuccessStatus: Bool = true) async -> Bool { return true;')
 edit('Shared/Core/SyncManager.swift','func startPolling() {','func startPolling() { return;')
@@ -75,5 +78,10 @@ if '--appearance' in sys.argv[2:]:
   f.write('\nstruct AppearanceProbe: View { @Environment(\\.colorScheme) private var scheme; let identifier: String; var body: some View { Text(scheme == .dark ? "dark" : "light").font(.system(size: 8)).accessibilityIdentifier(identifier).allowsHitTesting(false) } }\n')
 if '--feed-layout' in sys.argv[2:]:
  shutil.copy(tests/'FeedLayoutTests.swift',dst/'UITests/FeedLayoutTests.swift')
+ if '--drawer' not in sys.argv[2:]:
+  edit('Shared/Views/MessageListView.swift', 'onCompletion: { completePreservingViewport(message, proxy: proxy) })', 'onCompletion: { completePreservingViewport(message, proxy: proxy) }).accessibilityElement(children: .contain).accessibilityIdentifier("qa-record-" + message.id)')
+ edit('Shared/Views/MessageListView.swift', 'struct MessageListView: View {', 'struct MessageListView: View {\n    @State private var qaLateHeight: CGFloat = 0')
+ edit('Shared/Views/MessageListView.swift', '                        Color.clear\n                            .frame(height: 1 + completionBottomSpace)', '                        if ProcessInfo.processInfo.arguments.contains("-qa-late-layout") {\n                            Color.clear.frame(height: qaLateHeight).onAppear {\n                                DispatchQueue.main.asyncAfter(deadline: .now() + 4) { qaLateHeight = 600 }\n                            }\n                            Text("End of feed").font(.system(size: 2)).accessibilityIdentifier("qa-feed-end")\n                        }\n                        Color.clear\n                            .frame(height: 1 + completionBottomSpace)')
+
 (dst/'fixture-records.json').write_text(json.dumps(msgs,ensure_ascii=False))
 subprocess.run(['xcodegen','generate'],cwd=dst,check=True)

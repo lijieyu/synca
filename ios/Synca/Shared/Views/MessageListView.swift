@@ -90,6 +90,7 @@ struct MessageListView: View {
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSize
     @State private var feedViewport = FeedViewportReference()
+    @State private var followsFeedBottom = true
     @ScaledMetric(relativeTo: .caption) private var categoryBadgeDiameter: CGFloat = 22
     @State private var drawerOpen = false
     @State private var drawerTranslation: CGFloat = 0
@@ -537,6 +538,10 @@ struct MessageListView: View {
         postSendScrollWindowID = UUID()
         collapsedRowTarget = nil
         searchScrollSuppressed = true
+        #if os(iOS)
+        followsFeedBottom = false
+        feedViewport.stopFollowing()
+        #endif
         searchAnchorY = nil
         searchRowHeight = 0
         searchRowFrame = nil
@@ -1134,7 +1139,7 @@ struct MessageListView: View {
         if syncManager.showingCollections {
             return syncManager.messages.filter {
                 $0.collectedAt != nil && !$0.isDeleted && (syncManager.collectionCategoryId == nil || $0.categoryId == syncManager.collectionCategoryId)
-            }.sorted { ($0.collectedAt ?? "", $0.id) > ($1.collectedAt ?? "", $1.id) }
+            }.sorted { ($0.collectedAt ?? "", $0.id) < ($1.collectedAt ?? "", $1.id) }
         }
         return syncManager.messages(for: selectedFilterCategoryId)
     }
@@ -1308,7 +1313,7 @@ struct MessageListView: View {
                 ScrollView {
                     LazyVStack(spacing: 12) {
                         // One identity domain keeps image/text state while completion moves a row.
-                        ForEach(completed + uncompleted, id: \.listRowID) { message in
+                        ForEach(syncManager.showingCollections ? filteredMessages : completed + uncompleted, id: \.listRowID) { message in
                             if !syncManager.showingCollections && message.id == uncompleted.first?.id {
                                 HStack {
                                     Text("message_list.todo_section", bundle: .main)
@@ -1331,6 +1336,7 @@ struct MessageListView: View {
                     #if os(iOS)
                     .background(FeedViewportReader(reference: feedViewport,
                         edgePanEnabled: phoneLayout && !drawerOpen,
+                        followsBottom: followsFeedBottom && !searchScrollSuppressed && !searchPresentationSuppressesScroll && !showSearch,
                         onEdgePan: handleDrawerEdgePan))
                     #endif
                     .frame(maxWidth: streamMaximumWidth)
@@ -1369,6 +1375,13 @@ struct MessageListView: View {
                         .onChange(of: geometry.size.height) { searchViewportHeight = $0 }
                 })
                 .simultaneousGesture(DragGesture(minimumDistance: 4).onChanged { _ in
+                    #if os(iOS)
+                    followsFeedBottom = false
+                    feedViewport.stopFollowing()
+                    shouldScrollToBottomAfterInitialLoad = false
+                    shouldScrollToBottomAfterSend = false
+                    scrollTask?.cancel()
+                    #endif
                     viewportInteractionRevision += 1
                     completionScrollTask?.cancel()
                     interruptSearchPositioning()
@@ -1465,6 +1478,9 @@ struct MessageListView: View {
                 .onChange(of: syncManager.remoteAppendEvent) { _ in
                     completionBottomSpace = 0
                     guard syncManager.hasCompletedInitialLoad else { return }
+                    #if os(iOS)
+                    guard followsFeedBottom else { return }
+                    #endif
                     scrollToBottomAfterLayoutSettles(proxy: proxy)
                 }
                 .onAppear {
@@ -1920,6 +1936,10 @@ struct MessageListView: View {
     private func restoreCollapsedMessage(_ message: SyncaMessage, proxy: ScrollViewProxy) {
         interruptSearchPositioning()
         scrollTask?.cancel()
+        #if os(iOS)
+        followsFeedBottom = false
+        feedViewport.stopFollowing()
+        #endif
         shouldScrollToBottomAfterInitialLoad = false
         shouldScrollToBottomAfterSend = false
         #if os(iOS)
@@ -1944,10 +1964,6 @@ struct MessageListView: View {
     }
 
     private func scrollToBottomAfterLayoutSettles(proxy: ScrollViewProxy) {
-        if syncManager.showingCollections {
-            if !searchScrollSuppressed, let first = filteredMessages.first { proxy.scrollTo(first.listRowID, anchor: .top) }
-            return
-        }
         guard !searchScrollSuppressed, !searchPresentationSuppressesScroll, !showSearch else { return }
         scrollTask?.cancel()
         let categoryId = syncManager.selectedCategoryId
@@ -1985,6 +2001,9 @@ struct MessageListView: View {
     }
 
     private func beginPostSendScrollWindow() {
+        #if os(iOS)
+        followsFeedBottom = true
+        #endif
         let windowID = UUID()
         postSendScrollWindowID = windowID
 
@@ -1997,6 +2016,9 @@ struct MessageListView: View {
 
     private func beginInitialLoadScrollWindow() {
         guard !searchScrollSuppressed, !searchPresentationSuppressesScroll else { return }
+        #if os(iOS)
+        followsFeedBottom = true
+        #endif
         let windowID = UUID()
         initialLoadScrollWindowID = windowID
         shouldScrollToBottomAfterInitialLoad = true
@@ -2092,6 +2114,10 @@ struct MessageListView: View {
                 // not revive startup/send/search scrolling after the record moves.
                 searchTarget = nil
                 searchHighlight = nil
+                #if os(iOS)
+                followsFeedBottom = false
+                feedViewport.stopFollowing()
+                #endif
                 scrollTask?.cancel()
                 shouldScrollToBottomAfterInitialLoad = false
                 shouldScrollToBottomAfterSend = false
@@ -3866,6 +3892,7 @@ private struct RecordViewportFrames: PreferenceKey {
 #if os(iOS)
 @MainActor private final class FeedViewportReference {
     weak var scrollView: UIScrollView?
+    var stopFollowing: () -> Void = {}
 }
 private enum DrawerEdgePan {
     static let activationWidth: CGFloat = 32
@@ -3876,11 +3903,13 @@ private enum DrawerEdgePan {
 private struct FeedViewportReader: UIViewRepresentable {
     let reference: FeedViewportReference
     let edgePanEnabled: Bool
+    let followsBottom: Bool
     let onEdgePan: (UIGestureRecognizer.State, CGFloat, CGFloat) -> Void
 
     func makeUIView(context: Context) -> Probe { Probe(reference: reference) }
     func updateUIView(_ uiView: Probe, context: Context) {
         uiView.onEdgePan = onEdgePan
+        uiView.followsBottom = followsBottom
         if uiView.edgePan.isEnabled != edgePanEnabled { uiView.edgePan.isEnabled = edgePanEnabled }
         uiView.resolve()
     }
@@ -3889,6 +3918,11 @@ private struct FeedViewportReader: UIViewRepresentable {
     final class Probe: UIView, UIGestureRecognizerDelegate {
         let reference: FeedViewportReference
         private weak var attachedScrollView: UIScrollView?
+        var followsBottom = false { didSet { if followsBottom { scheduleBottomAlignment() } } }
+        private var sizeObservation: NSKeyValueObservation?
+        private var boundsObservation: NSKeyValueObservation?
+        private var insetObservation: NSKeyValueObservation?
+        private var alignmentScheduled = false
         var onEdgePan: ((UIGestureRecognizer.State, CGFloat, CGFloat) -> Void)?
         lazy var edgePan: UIPanGestureRecognizer = {
             let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
@@ -3914,17 +3948,45 @@ private struct FeedViewportReader: UIViewRepresentable {
                     if attachedScrollView !== scrollView {
                         detach()
                         attachedScrollView = scrollView
+                        reference.stopFollowing = { [weak self] in self?.followsBottom = false }
+                        sizeObservation = scrollView.observe(\.contentSize) { [weak self] _, _ in self?.scheduleBottomAlignment() }
+                        boundsObservation = scrollView.observe(\.bounds) { [weak self] _, _ in self?.scheduleBottomAlignment() }
+                        insetObservation = scrollView.observe(\.adjustedContentInset) { [weak self] _, _ in self?.scheduleBottomAlignment() }
+                        scrollView.panGestureRecognizer.addTarget(self, action: #selector(scrollPan(_:)))
                         scrollView.addGestureRecognizer(edgePan)
                         // A vertical edge drag fails our recognizer immediately. A horizontal
                         // one owns the entire gesture, so the feed never moves underneath it.
                         scrollView.panGestureRecognizer.require(toFail: edgePan)
                     }
+                    scheduleBottomAlignment()
                     return
                 }
                 ancestor = view.superview
             }
         }
+        // Follow actual scroll geometry, including late image decoding and safe-area changes.
+        // No timeout: the first deliberate user scroll or explicit row navigation releases it.
+        private func scheduleBottomAlignment() {
+            guard followsBottom, !alignmentScheduled else { return }
+            alignmentScheduled = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                alignmentScheduled = false
+                guard followsBottom, let scroll = attachedScrollView, scroll.window != nil,
+                      !scroll.isTracking, !scroll.isDragging, !scroll.isDecelerating else { return }
+                let bottom = max(-scroll.adjustedContentInset.top,
+                    scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)
+                if abs(scroll.contentOffset.y - bottom) > 0.5 {
+                    scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: bottom), animated: false)
+                }
+            }
+        }
+        @objc private func scrollPan(_ pan: UIPanGestureRecognizer) {
+            if pan.state == .began || pan.state == .changed { followsBottom = false }
+        }
         func detach() {
+            sizeObservation = nil; boundsObservation = nil; insetObservation = nil
+            attachedScrollView?.panGestureRecognizer.removeTarget(self, action: #selector(scrollPan(_:)))
             attachedScrollView?.removeGestureRecognizer(edgePan)
             attachedScrollView = nil
         }

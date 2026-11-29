@@ -30,4 +30,54 @@ import XCTest
   XCTAssertTrue(app.textViews.firstMatch.isHittable)
   let capture = XCTAttachment(screenshot: XCUIScreen.main.screenshot());capture.name="long-feed-latest";capture.lifetime = .keepAlways;add(capture)
  }
+ func testCategorySwitchRevealsEntireNewestRecord() {
+  let app = XCUIApplication()
+  app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-appLanguage", "zh-Hans", "-qa-long-feed"]
+  app.launch()
+  XCTAssertTrue(app.buttons["phone-categories"].waitForExistence(timeout: 10))
+  for _ in 0..<3 {
+   app.buttons["phone-categories"].tap()
+   app.buttons["drawer-category-2"].tap()
+   app.buttons["phone-categories"].tap()
+   app.buttons["drawer-category-0"].tap()
+   let latest = app.buttons["record-completion-49"]
+   let atBottom = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+    let feed = app.scrollViews["record-feed"].frame
+    return latest.exists && latest.isHittable && latest.frame.maxY <= feed.maxY - 4
+   }, object: nil)
+   XCTAssertEqual(XCTWaiter.wait(for: [atBottom], timeout: 6), .completed)
+  }
+  let capture = XCTAttachment(screenshot: XCUIScreen.main.screenshot());capture.name="category-switch-full-bottom";capture.lifetime = .keepAlways;add(capture)
+ }
+ func testLibraryOpensAtNewestAndKeepsUserReadingPosition() {
+  let app = XCUIApplication()
+  app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-appLanguage", "zh-Hans", "-qa-library-feed"]
+  app.launch()
+  XCTAssertTrue(app.buttons["phone-categories"].waitForExistence(timeout: 10))
+  app.buttons["phone-categories"].tap()
+  app.buttons["drawer-category-__collections__"].tap()
+  let newest = app.otherElements["qa-record-49"]
+  let atBottom = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+    newest.exists && newest.isHittable && newest.frame.midY > app.scrollViews["record-feed"].frame.midY && newest.frame.maxY < app.scrollViews["record-feed"].frame.maxY
+  }, object: nil)
+  XCTAssertEqual(XCTWaiter.wait(for: [atBottom], timeout: 6), .completed)
+  app.scrollViews["record-feed"].swipeDown()
+  XCTAssertFalse(newest.isHittable)
+  Thread.sleep(forTimeInterval: 3)
+  XCTAssertFalse(newest.isHittable, "Reading older content must not be interrupted")
+ }
+
+ func testLateLayoutStillKeepsBottomVisible() {
+  let app = XCUIApplication()
+  app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-appLanguage", "zh-Hans", "-qa-long-feed", "-qa-late-layout"]
+  app.launch()
+  XCTAssertTrue(app.buttons["phone-categories"].waitForExistence(timeout: 10))
+  let end = app.staticTexts["qa-feed-end"]
+  XCTAssertTrue(end.waitForExistence(timeout: 6))
+  Thread.sleep(forTimeInterval: 6)
+  let frame = app.scrollViews["record-feed"].frame
+  XCTAssertTrue(end.isHittable, "Delayed content height changes must retain the visible bottom")
+  XCTAssertLessThanOrEqual(end.frame.maxY, frame.maxY)
+ }
+
 }
