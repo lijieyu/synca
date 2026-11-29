@@ -49,10 +49,10 @@ export function createImageDrafts() {
     forgetAttempt(submission: ImageSubmission) {
       if (attempts.get(submission.scope) === submission) attempts.delete(submission.scope);
     },
-    recover(valid: readonly string[], fallback: string) {
+    recover(valid: readonly string[], fallback: string, pending: readonly string[] = []) {
       for (const [scope, images] of [...entries]) {
         const target = scope.startsWith('collection:') ? 'collection:' + fallback : fallback;
-        if (!valid.includes(scope) && valid.includes(target)) {
+        if (!valid.includes(scope) && valid.includes(target) && !pending.includes(scope) && !pending.includes(target)) {
           set(target, [...images, ...files(target)]);
           set(scope, empty);
         }

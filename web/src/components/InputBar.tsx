@@ -84,11 +84,11 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
   React.useLayoutEffect(() => {
     // Let an in-flight send clear its captured draft before recovering deleted scopes.
     if (!isSending && availableScopeIds && fallbackScopeId) {
-      // Keep unresolved sends in their original scope even when another device deletes
-      // that category. Its retry is reachable from the fallback without merging drafts.
-      const recoverable = [...availableScopeIds, ...imageRetries.map(submission => submission.scope)];
-      drafts.recoverScopes(recoverable, fallbackScopeId, previousScope.current);
-      imageDrafts.recover(recoverable,fallbackScopeId);
+      // An unresolved send must keep its original draft, whether its scope was
+      // deleted or is the destination for another deleted category's draft.
+      const pending = imageRetries.map(submission => submission.scope);
+      drafts.recoverScopes(availableScopeIds, fallbackScopeId, previousScope.current, pending);
+      imageDrafts.recover(availableScopeIds, fallbackScopeId, pending);
     }
     previousScope.current = scope;
   }, [drafts, imageDrafts, scope, availableScopeIds, fallbackScopeId, isSending, imageRetries]);

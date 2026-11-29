@@ -30,11 +30,13 @@ export function createComposerDrafts(storage?: DraftStorage, owner?: string, ses
   return {
     get,
     // A deleted category must not strand its draft or overwrite the fallback's draft.
-    recoverScopes(valid: readonly string[], fallback: string, active: string) {
+    recoverScopes(valid: readonly string[], fallback: string, active: string, pending: readonly string[] = []) {
       for (const library of [false, true]) {
         const targetScope = library ? 'collection:'+fallback : fallback;
-        const lost = [...entries].filter(([scope, draft]) => !valid.includes(scope) && draft.text && scope.startsWith('collection:') === library);
-        if (!lost.length || !valid.includes(targetScope)) continue;
+        if (pending.includes(targetScope) || !valid.includes(targetScope)) continue;
+        const lost = [...entries].filter(([scope, draft]) => !valid.includes(scope) && !pending.includes(scope)
+          && draft.text && scope.startsWith('collection:') === library);
+        if (!lost.length) continue;
         lost.sort(([a], [b]) => Number(b === active) - Number(a === active));
         const target = get(targetScope);
         const prefix = lost.map(([, draft]) => draft.text).join('\n\n');

@@ -39,3 +39,43 @@ test('retrying an unchanged overview draft keeps the first destination and key a
   const replacement=drafts.attempt('__all__','caption','category-B',false);
   assert.notEqual(replacement.id,original.id);assert.equal(replacement.categoryId,'category-B');
 });
+
+for (const prefix of ['', 'collection:']) {
+  for (const outcome of ['confirmed', 'cancelled']) {
+    test(`holds recovery into the ${prefix || 'task'} fallback until its send is ${outcome}`, () => {
+      const captions = createComposerDrafts(), images = createImageDrafts();
+      const fallback = prefix + 'inbox', deleted = prefix + 'gone';
+      const other = prefix ? '' : 'collection:';
+      const valid = ['inbox', 'collection:inbox'];
+      const original = new File(['original'], 'original.png'), unsent = new File(['unsent'], 'unsent.png');
+      captions.set(fallback,'original',8,8); images.add(fallback,[original]);
+      captions.set(deleted,'unsent',6,6); images.add(deleted,[unsent]);
+      captions.set(other+'gone','other area',10,10); images.add(other+'gone',[unsent]);
+      const submission = images.attempt(fallback,'original','inbox',Boolean(prefix));
+      const recover = pending => {
+        captions.recoverScopes(valid,'inbox',deleted,pending);
+        images.recover(valid,'inbox',pending);
+      };
+
+      recover([fallback]);
+      assert.equal(captions.get(fallback).text,submission.text);
+      assert.equal(images.files(fallback),submission.files);
+      assert.equal(images.attempt(fallback,'original','inbox',Boolean(prefix)),submission);
+      assert.equal(captions.get(deleted).text,'unsent');
+      assert.deepEqual(images.files(deleted),[unsent]);
+      assert.equal(captions.get(other+'inbox').text,'other area');
+      assert.deepEqual(images.files(other+'inbox'),[unsent]);
+
+      if (outcome === 'confirmed') {
+        captions.set(fallback,'',0,0); images.clear(fallback);
+      } else {
+        images.forgetAttempt(submission);
+      }
+      recover([]);
+      assert.equal(captions.get(fallback).text,outcome === 'confirmed' ? 'unsent' : 'unsent\n\noriginal');
+      assert.deepEqual(images.files(fallback),outcome === 'confirmed' ? [unsent] : [unsent,original]);
+      assert.equal(captions.get(deleted).text,'');
+      assert.equal(images.files(deleted).length,0);
+    });
+  }
+}
