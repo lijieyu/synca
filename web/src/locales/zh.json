@@ -620,6 +620,7 @@
     "image_in_use": "图片仍被记录、便笺或冲突副本引用，或删除暂时失败。",
     "editor": "Markdown 便笺",
     "placeholder": "记下想法，整理思路。\n支持 Markdown，可粘贴或插入图片。",
+    "heading_placeholder": {"1": "一级标题", "2": "二级标题", "3": "三级标题", "4": "四级标题", "5": "五级标题", "6": "六级标题"},
     "concurrent_notice": "另一台设备也修改了这段内容，两个版本均已保留。",
     "resolve": "查看并处理",
     "concurrent_title": "这段内容有两处修改",

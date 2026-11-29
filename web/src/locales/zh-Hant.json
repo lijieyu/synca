@@ -620,6 +620,7 @@
     "image_in_use": "圖片仍被記錄、便箋或衝突副本引用，或刪除暫時失敗。",
     "editor": "Markdown 便箋",
     "placeholder": "記下想法，整理思路。\n支援 Markdown，可貼上或插入圖片。",
+    "heading_placeholder": {"1": "一級標題", "2": "二級標題", "3": "三級標題", "4": "四級標題", "5": "五級標題", "6": "六級標題"},
     "concurrent_notice": "另一部裝置也修改了這段內容，兩個版本均已保留。",
     "resolve": "查看並處理",
     "concurrent_title": "這段內容有兩處修改",

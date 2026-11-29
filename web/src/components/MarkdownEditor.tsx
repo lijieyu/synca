@@ -17,6 +17,7 @@ import {useTranslation} from 'react-i18next';
 import {GripVertical,Trash2} from 'lucide-react';
 import {deleteOwnedImage} from '../utils/editorImageActions';
 import {closeHistory} from '@tiptap/pm/history';
+import {NotePlaceholder} from '../markdown/notePlaceholder';
 
 export interface MarkdownEditorHandle {chooseImages:()=>void;setSearch:(text:string)=>boolean;moveSearch:(delta:number)=>void;clearSearch:()=>void}
 interface Props {
@@ -54,6 +55,8 @@ function imageDropTarget(view:EditorView,event:{clientX:number;clientY:number}):
 
 export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function MarkdownEditor(props,ref){
  const {t}=useTranslation();
+ const headingLabel=useRef((level:number)=>t(`scratch.heading_placeholder.${level}`));
+ headingLabel.current=level=>t(`scratch.heading_placeholder.${level}`);
  const latest=useRef(props);latest.current=props;
  const lastEmitted=useRef(props.value);
  const [compositionEpoch,setCompositionEpoch]=useState(0);
@@ -144,7 +147,7 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
  }
 
  const editor=useEditor({
-  extensions:[...editorExtensions(t('message_task.label')).map(extension=>extension.name==='ownedImage'?OwnedImage.extend({addNodeView(){return ReactNodeViewRenderer(ImageView);}}):extension),NoteSearch],
+  extensions:[...editorExtensions(t('message_task.label')).map(extension=>extension.name==='ownedImage'?OwnedImage.extend({addNodeView(){return ReactNodeViewRenderer(ImageView);}}):extension),NoteSearch,NotePlaceholder.configure({headingLabel:level=>headingLabel.current(level)})],
   content:initialDocument,
   editable:!props.disabled,
   editorProps:{
@@ -201,9 +204,7 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
     if(state)latest.current.onSearchState?.({total:state.matches.length,index:state.index});
    }
   },
-  onCreate:({editor})=>{editor.view.dom.dataset.empty=String(editor.isEmpty);},
   onUpdate:({editor})=>{
-   editor.view.dom.dataset.empty=String(editor.isEmpty);
    try{const value=editorToMarkdown(editor.getJSON() as EditorNode);lastEmitted.current=value;latest.current.onChange(value);}catch(error){latest.current.onError(error);}
   },
  });
@@ -267,7 +268,7 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
   if(editor.view.composing)return;
   // A remote revision must never become the save base for a drag of the previous document.
   if(dragged.current!==null){finishDrag();editor.view.dom.removeAttribute('data-image-dragging');}
-  lastEmitted.current=props.value;editor.chain().setContent(markdownToEditor(props.value),{emitUpdate:false}).setMeta('addToHistory',false).run();editor.view.dom.dataset.empty=String(editor.isEmpty);
+  lastEmitted.current=props.value;editor.chain().setContent(markdownToEditor(props.value),{emitUpdate:false}).setMeta('addToHistory',false).run();
  },[editor,props.value,compositionEpoch]);
  useEffect(()=>{
   const clearDragging=()=>surface.current?.querySelector('[data-image-dragging]')?.removeAttribute('data-image-dragging');
