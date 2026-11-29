@@ -50,3 +50,12 @@ test('unrelated edits retain link definitions, footnotes, unsafe links and code 
  for(const expected of ['[^n]','[^n]: footnote body','[reference][target]','[target]: https://example.org "target"','[standalone]: https://example.net','[bad](javascript:alert%281%29)','title="demo"'])assert.ok(saved.includes(expected),expected+'\n'+saved);
  assert.equal(editorToMarkdown(markdownToEditor(saved)),saved);
 });
+test('linked images and image headings retain their original semantics after editing elsewhere and reopening',()=>{
+ const owned='synca-image:00000000-0000-0000-0000-000000000001';
+ const original=`[![icon](https://example.org/icon.png)](https://example.org/a)\n\n[![owned](${owned})][site]\n\n### Figure ![inline](${owned})\n\n[site]: https://example.org/b\n\nElsewhere`;
+ const doc=markdownToEditor(original);doc.content!.at(-1)!.content![0].text='Changed';
+ const saved=editorToMarkdown(doc),opened=parseMarkdown(editorToMarkdown(markdownToEditor(saved)));
+ const links=flatten(opened.children).filter(n=>n.type==='link');
+ assert.deepEqual(links.map(n=>[n.url,n.children?.[0]?.type,n.children?.[0]?.url]),[['https://example.org/a','image','https://example.org/icon.png'],['https://example.org/b','image',owned]]);
+ const heading=opened.children.find(n=>n.type==='heading');assert.equal(heading?.depth,3);assert.equal(heading?.children?.at(-1)?.url,owned);
+});

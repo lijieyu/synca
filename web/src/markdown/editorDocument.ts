@@ -12,8 +12,12 @@ const markTypes:Record<string,string>={strong:'bold',emphasis:'italic',delete:'s
 
 /** Reuse the reader's safe CommonMark interpretation; never parse saved HTML into DOM. */
 export function markdownToEditor(source:string):EditorNode {
+ const containsImage=(node:MarkdownNode):boolean=>node.type==='image'||Boolean(node.children?.some(containsImage));
  function inline(node:MarkdownNode,marks:EditorMark[]=[]):EditorNode[] {
   if(node.type==='sourceInline'||node.type==='html')return [{type:'rawInline',attrs:{source:node.source??node.value??''},marks}];
+  // Image rows cannot carry outer links or emphasis. Keep the full compound inline source inert.
+  if(node.position && (node.type==='link'||markTypes[node.type]) && containsImage(node))
+   return [{type:'rawInline',attrs:{source:source.slice(node.position.start.offset,node.position.end.offset)}}];
   if(markTypes[node.type])return (node.children??[]).flatMap(n=>inline(n,[...marks,{type:markTypes[node.type]}]));
   if(node.type==='link')return (node.children??[]).flatMap(n=>inline(n,[...marks,{type:'link',attrs:{href:node.url,title:node.title??null,reference:node.reference??null}}]));
   if(node.type==='inlineCode')return node.value?[{type:'text',text:node.value,marks:[...marks,{type:'code'}]}]:[];
@@ -23,7 +27,8 @@ export function markdownToEditor(source:string):EditorNode {
   return (node.children??[]).flatMap(n=>inline(n,marks));
  }
  function textBlocks(node:MarkdownNode):EditorNode[] {
-  const children=(node.children??[]).flatMap(n=>inline(n));
+  const children=(node.children??[]).flatMap(n=>node.type==='heading'&&n.type==='image'
+   ? [{type:'rawInline',attrs:{source:n.source}}] : inline(n));
   if(!children.some(n=>n.type==='ownedImage'))return [{type:node.type==='heading'?'heading':'paragraph',...(node.type==='heading'?{attrs:{level:node.depth??1}}:{}),content:children}];
   const blocks:EditorNode[]=[];let run:EditorNode[]=[];let images=false;
   const flush=()=>{if(run.length&&!( !images&&run.every(n=>n.type==='text'&&!n.text?.trim())))blocks.push({type:images?'imageRow':'paragraph',content:run});run=[];};
