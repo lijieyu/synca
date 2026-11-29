@@ -3,6 +3,7 @@ import shutil, json, subprocess, sys
 root=Path(__file__).resolve().parents[3]; dst=Path(sys.argv[1]).resolve(); src=root/'ios/Synca'
 tests=Path(__file__).resolve().parent
 integration='--integration' in sys.argv[2:]
+compact_assets=[]
 shutil.copytree(src,dst,ignore=shutil.ignore_patterns('*.log','xcuserdata','.DS_Store'))
 def edit(f,a,b):
  p=dst/f;s=p.read_text();assert a in s,(f,a[:80]);p.write_text(s.replace(a,b))
@@ -32,7 +33,13 @@ if '--parity' in sys.argv[2:]:
  asset_ids=['11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222']
  assets=[dict(msgs[0],id=id,type='image',textContent=None,imageUrl=f'http://127.0.0.1:54671/image/{i}.png',isFixtureAsset=True) for i,id in enumerate(asset_ids)]
  msgs=[dict(msgs[0],id='mixed-record',textContent='图文验收：图片应完整显示，可以逐张预览。\n\n'+' '.join('![](synca-image:'+id+')' for id in asset_ids),composedImageIds=asset_ids),dict(msgs[0],id='library-record',textContent='长期保留的资料，不计入待办。',collectedAt=now)]
+if '--compact-images' in sys.argv[2:]:
+ compact_ids=['cccccccc-0000-4000-8000-00000000000'+str(i) for i in range(3)]
+ compact_assets=[dict(msgs[0],id=id,type='image',textContent=None,imageUrl=f'http://127.0.0.1:54671/image/compact-{i}.png',isFixtureAsset=True,isFixtureCompact=True) for i,id in enumerate(compact_ids)]
+ compact_msgs=[dict(msgs[0],id='compact-images',textContent='hi\n\n'+' '.join('![](synca-image:'+id+')' for id in compact_ids),composedImageIds=compact_ids,collectedAt=now)]
 seed='private init() { categories = try! JSONDecoder().decode([SyncaMessageCategory].self, from: Data(#"'+json.dumps(cats,ensure_ascii=False)+'"#.utf8)); messages = try! JSONDecoder().decode([SyncaMessage].self, from: Data(#"'+json.dumps(msgs,ensure_ascii=False)+'"#.utf8)); hasCompletedInitialLoad = true; unclearedCount = '+str(len(msgs))+'; selectedCategoryId = "__all__" }'
+if '--compact-images' in sys.argv[2:]:
+ seed=seed[:-1]+'; if ProcessInfo.processInfo.arguments.contains("-qa-compact-images") { messages = try! JSONDecoder().decode([SyncaMessage].self, from: Data(#"'+json.dumps(compact_msgs,ensure_ascii=False)+'"#.utf8)); unclearedCount = 0; selectedCategoryId = "__collections__" } }'
 if '--feed-layout' in sys.argv[2:]:
  long_msgs=[dict(msgs[0], id=f'{i:02d}', textContent=f'Layout record {i:02d}\nKeep the existing latest-record behavior for a long feed.', categoryId='0') for i in range(50)]
  seed=seed[:-1]+'; if ProcessInfo.processInfo.arguments.contains("-qa-long-feed") { messages = try! JSONDecoder().decode([SyncaMessage].self, from: Data(#"'+json.dumps(long_msgs,ensure_ascii=False)+'"#.utf8)); unclearedCount = 50 } }'
@@ -48,6 +55,12 @@ for p in dst.rglob('*.swift'):
 p=dst/'project.yml';s=p.read_text().replace('org.haerth.synca','org.haerth.synca.iospolishqa');s=s.replace('schemes:\n','  PolishUITests:\n    type: bundle.ui-testing\n    platform: iOS\n    sources: [UITests]\n    dependencies:\n      - target: Synca\n    settings:\n      base:\n        TEST_TARGET_NAME: Synca\n        GENERATE_INFOPLIST_FILE: YES\nschemes:\n');s=s.replace('    test:\n      config: Production','    test:\n      config: Production\n      targets: [PolishUITests]',1);p.write_text(s)
 (dst/'UITests').mkdir();shutil.copy(tests/'PolishTests.swift',dst/'UITests/PolishTests.swift')
 shutil.copy(tests/'UpgradePreview.storekit',dst/'UITests/UpgradePreview.storekit')
+shutil.copy(tests/'IOSAcceptancePolishTests.swift',dst/'UITests/IOSAcceptancePolishTests.swift')
+if '--compact-images' in sys.argv[2:]:
+ shutil.copy(tests/'CompactImageTests.swift',dst/'UITests/CompactImageTests.swift')
+ edit('Shared/Views/MarkdownDocumentView.swift',
+      '.accessibilityLabel(Text("scratch.image")).accessibilityValue',
+      '.accessibilityIdentifier("qa-record-image-" + String(starts[row] + column)).accessibilityLabel(Text("scratch.image")).accessibilityValue')
 if integration:
  for name in ['SyncManager.swift','AccessManager.swift']: shutil.copy(src/'Shared/Core'/name,dst/'Shared/Core'/name)
  (dst/'Shared/App/SyncaApp.swift').write_text('import SwiftUI\n@main struct SyncaApp: App { var body: some Scene { WindowGroup { Text("Isolated sync verification") } } }')
@@ -100,7 +113,7 @@ if '--parity' in sys.argv[2:]:
  edit('Shared/Views/MessageListView.swift', '        workspaceNavigation\n', '        workspaceNavigation\n        .onAppear { if ProcessInfo.processInfo.arguments.contains("-qa-edit-record") { editingMessage = syncManager.messages.first { $0.id == "mixed-record" } } }\n')
  # Isolated fixture only: clear its own note draft before the real store initializes.
  edit('Shared/Core/ScratchpadStore.swift', '        do {\n            try FileManager.default.createDirectory', '        if ProcessInfo.processInfo.arguments.contains("-qa-reset-note") { try? FileManager.default.removeItem(at: file) }\n        do {\n            try FileManager.default.createDirectory')
- (dst/'fixture-records.json').write_text(json.dumps(msgs+assets,ensure_ascii=False))
+ (dst/'fixture-records.json').write_text(json.dumps(msgs+assets+compact_assets,ensure_ascii=False))
 else:
- (dst/'fixture-records.json').write_text(json.dumps(msgs,ensure_ascii=False))
+ (dst/'fixture-records.json').write_text(json.dumps(msgs+compact_assets,ensure_ascii=False))
 subprocess.run(['xcodegen','generate'],cwd=dst,check=True)

@@ -8,14 +8,29 @@ seed=json.loads(Path(sys.argv[1]).read_text())
 records={x['id']:x for x in seed}
 assets=[x for x in seed if x.get('isFixtureAsset')]
 stamp='2026-11-30T01:20:00.000Z'
-note={'content':'# iOS 便笺验收\n\n直接编辑，自动保存。验收支持中文、**粗体**和任务。\n\n- [ ] 核对多端格式\n- [x] 保留图片和文字\n\n| 项目 | 状态 |\n| --- | --- |\n| 搜索验收 | 待检查 |\n\n```swift\nlet sync = true\n```\n\n'+(' '.join('![](synca-image:'+x['id']+')' for x in assets)),'revision':100,'updatedAt':stamp}
+note={'content':'# iOS 便笺验收\n\n直接编辑，自动保存。验收支持中文、**粗体**和任务。\n\n- [ ] 核对多端格式\n- [x] 保留图片和文字\n\n| 项目 | 状态 |\n| --- | --- |\n| 搜索验收 | 待检查 |\n\n```swift\nlet sync = true\n```\n\n'+(' '.join('![](synca-image:'+x['id']+')' for x in assets if not x.get('isFixtureCompact'))),'revision':100,'updatedAt':stamp}
 initial_note=dict(note)
 creates=0
 
-def png(index):
- width,height=(480,320) if index%2==0 else (240,360)
+def png(index,compact=False):
+ width,height=[(480,360),(276,600),(360,480)][index%3] if compact else ((480,320) if index%2==0 else (240,360))
  color=bytes([(174,206,222),(220,198,168),(193,211,182)][index%3])
- raw=b''.join(b'\0'+color*width for _ in range(height))
+ if compact:
+  # Synthetic content with visible borders/corners makes clipping obvious in screenshots.
+  pixels=bytearray(color*width*height)
+  def rect(x,y,w,h,rgb):
+   for row in range(y,min(y+h,height)):
+    start=(row*width+x)*3; pixels[start:start+w*3]=bytes(rgb)*w
+  rect(0,0,width,8,(30,40,45));rect(0,height-8,width,8,(30,40,45))
+  rect(0,0,8,height,(30,40,45));rect(width-8,0,8,height,(30,40,45))
+  if index==1:
+   rect(24,28,width-48,48,(47,61,77))
+   for y in range(104,height-36,44):rect(24,y,width-48,12,(251,248,238))
+  else:
+   rect(28,height//3,width-56,height//3,(81,119,132) if index==0 else (106,137,102))
+  for x,y,rgb in [(8,8,(214,87,76)),(width-28,8,(239,188,71)),(8,height-28,(74,128,196)),(width-28,height-28,(128,87,178))]:rect(x,y,20,20,rgb)
+  raw=b''.join(b'\0'+pixels[y*width*3:(y+1)*width*3] for y in range(height))
+ else:raw=b''.join(b'\0'+color*width for _ in range(height))
  def chunk(kind,data):return struct.pack('>I',len(data))+kind+data+struct.pack('>I',zlib.crc32(kind+data))
  return b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>2I5B',width,height,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(raw))+chunk(b'IEND',b'')
 class Handler(BaseHTTPRequestHandler):
@@ -30,7 +45,8 @@ class Handler(BaseHTTPRequestHandler):
   elif self.path=='/scratchpad/images':self.send(200,{'images':assets})
   elif self.path=='/scratchpad/conflicts':self.send(200,{'conflicts':[]})
   elif self.path.startswith('/image/'):
-   self.send(200,png(int(self.path.split('/')[-1].split('.')[0])),'image/png')
+   name=self.path.split('/')[-1].split('.')[0]
+   self.send(200,png(int(name.removeprefix('compact-')),compact=name.startswith('compact-')),'image/png')
   elif self.path=='/__qa/state':self.send(200,{'creates':creates,'note':note})
   elif self.path=='/app-updates':self.send(200,{'ios':{'version':'1.2.0','storeURL':'https://apps.apple.com/app/id6761647007'},'macos':{'version':'1.2.0','storeURL':'https://apps.apple.com/app/id6761647007'}})
   else:self.send(404,{'error':'fixture_not_implemented','path':self.path})

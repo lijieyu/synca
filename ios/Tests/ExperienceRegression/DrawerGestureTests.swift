@@ -1,6 +1,10 @@
 import XCTest
 
 final class DrawerGestureTests: XCTestCase {
+    func isOpen(_ app: XCUIApplication) -> Bool {
+        let check = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: app.buttons["drawer-settings"])
+        return XCTWaiter.wait(for: [check], timeout: 3) == .completed
+    }
     func drag(_ app: XCUIApplication, from: CGVector, to: CGVector, hold: TimeInterval = 0.4) {
         app.coordinate(withNormalizedOffset: from).press(forDuration: 0.05,
             thenDragTo: app.coordinate(withNormalizedOffset: to), withVelocity: .slow, thenHoldForDuration: hold)
@@ -13,7 +17,7 @@ final class DrawerGestureTests: XCTestCase {
     }
     func testDrawerDragDoesNotScrollFeed() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-appLanguage", "zh-Hans", "-appAppearance", "light"]
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-appLanguage", "zh-Hans", "-appAppearance", "light", "-qa-long-feed"]
         app.launch()
         XCTAssertTrue(app.buttons["phone-categories"].waitForExistence(timeout: 12))
         // Start away from either scroll boundary; otherwise clamping could hide this bug.
@@ -35,7 +39,7 @@ final class DrawerGestureTests: XCTestCase {
     }
     func testScrimDismissesBySwipeAndTapWithoutMovingFeed() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-appLanguage", "zh-Hans", "-appAppearance", "light"]
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-appLanguage", "zh-Hans", "-appAppearance", "light", "-qa-long-feed"]
         app.launch()
         XCTAssertTrue(app.buttons["phone-categories"].waitForExistence(timeout: 12))
         drag(app, from: CGVector(dx: 0.5, dy: 0.4), to: CGVector(dx: 0.5, dy: 0.67))
@@ -47,9 +51,9 @@ final class DrawerGestureTests: XCTestCase {
         XCTAssertEqual(anchor.frame.midY, y, accuracy: 2)
         app.buttons["phone-categories"].tap()
         drag(app, from: CGVector(dx: 0.96, dy: 0.55), to: CGVector(dx: 0.90, dy: 0.55), hold: 1)
-        XCTAssertTrue(app.buttons["drawer-settings"].isHittable, "Short drag must settle open")
+        XCTAssertTrue(isOpen(app), "Short drag must settle open")
         drag(app, from: CGVector(dx: 0.96, dy: 0.40), to: CGVector(dx: 0.94, dy: 0.65))
-        XCTAssertTrue(app.buttons["drawer-settings"].isHittable, "Vertical scrim drag must not dismiss")
+        XCTAssertTrue(isOpen(app), "Vertical scrim drag must not dismiss")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.55)).tap()
         XCTAssertFalse(app.buttons["drawer-settings"].isHittable, "Scrim tap remains supported")
         XCTAssertEqual(anchor.frame.midY, y, accuracy: 2)
