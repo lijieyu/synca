@@ -9,7 +9,7 @@ test('shrinks the entire row proportionally before wrapping',()=>{
 });
 test('wraps only when another image would cross the 128px minimum',()=>{
  const rows=recordImageLayout(Array(6).fill(200),760,8);
- assert.deepEqual(rows.map(r=>r.length),[5,1]);assert.equal(rows[0][0],145.6);assert.equal(rows[1][0],200);
+ assert.deepEqual(rows.map(r=>r.length),[5,1]);assert.equal(rows[0][0],145.6);assert.equal(rows[1][0],145.6);
  assert.deepEqual(recordImageLayout([200,200,200],360,6).map(r=>r.length),[2,1]);
 });
 test('preserves small originals and handles narrow containers and invalid dimensions',()=>{
@@ -17,4 +17,10 @@ test('preserves small originals and handles narrow containers and invalid dimens
  assert.deepEqual(recordImageLayout([200],100,8),[[100]]);
  assert.deepEqual(recordImageLayout([],760,8),[]);
  assert.deepEqual(recordImageLayout([NaN,0],400,8),[[160,160]]);
+});
+
+test("sparse last row keeps the same scale instead of enlarging portraits",()=>{
+ const rows=recordImageLayout(Array(8).fill(207.69),760,8);
+ assert.deepEqual(rows.map(row=>row.length),[5,3]);
+ assert.equal(rows[0][0],rows[1][0]);
 });
