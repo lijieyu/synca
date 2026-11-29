@@ -3,3 +3,13 @@
 .markdown-image-row [data-scratch-image]{position:relative;cursor:grab;line-height:0}
 .markdown-image-row img{display:block;max-width:100%;width:100%;height:auto;max-height:450px;object-fit:contain;border-radius:8px}
 @media(max-width:600px){.markdown-image-row{gap:6px}}
+.owned-image-frame{display:block;position:relative;line-height:0;max-width:100%;width:fit-content}
+.markdown-image-row .owned-image-frame{width:100%}
+.image-copy-button{position:absolute;right:5px;top:5px;display:flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:1px solid var(--border-color);border-radius:6px;background:var(--card-bg-color);color:var(--text-main);opacity:0;cursor:pointer;transition:opacity .12s ease}
+.owned-image-frame:hover>.image-copy-button,.owned-image-frame:focus-within>.image-copy-button{opacity:1}
+.image-copy-button:focus-visible{outline:2px solid var(--accent-color);outline-offset:2px}
+.message-bubble .markdown-image-row{flex-wrap:wrap}
+.message-bubble .markdown-image-row>*{flex-basis:calc(var(--image-width,160px)*.8);min-width:min(100%,min(var(--image-width,160px),128px));max-width:100%}
+@media(hover:none){.image-copy-button{opacity:1}}
+
+.message-bubble .markdown-image-row>*:only-child{flex-basis:var(--image-width,160px)}

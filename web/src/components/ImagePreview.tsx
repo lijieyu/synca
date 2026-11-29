@@ -1,9 +1,10 @@
 import {useEffect,useRef,useState} from 'react';
-import {ChevronLeft,ChevronRight,Download,Minus,Plus,RotateCcw,X} from 'lucide-react';
+import {Check,Copy,ChevronLeft,ChevronRight,Download,Minus,Plus,RotateCcw,X} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
 import {api,StorageError} from '../api/client';
 import type {PreviewImage} from '../utils/imagePreview';
 import {loadPreviewImage} from '../utils/imagePreviewResource';
+import {copyProtectedImage} from '../utils/clipboard';
 import './ImagePreview.css';
 
 
@@ -11,6 +12,10 @@ export function ImagePreview({images,initialIndex,token,onClose}:{images:Preview
  const {t}=useTranslation();
  const [index,setIndex]=useState(initialIndex),[source,setSource]=useState<string>(),[error,setError]=useState<string>(),[retry,setRetry]=useState(0);
  const [scale,setScale]=useState(1),[pan,setPan]=useState({x:0,y:0}),[downloading,setDownloading]=useState(false);
+ const [copying,setCopying]=useState(false),[copied,setCopied]=useState(false),[copyError,setCopyError]=useState(false);
+ useEffect(()=>{setCopied(false);setCopyError(false);},[index]);
+ useEffect(()=>{if(!copied)return;const timer=setTimeout(()=>setCopied(false),2000);return()=>clearTimeout(timer);},[copied]);
+ const copy=async()=>{if(copying)return;setCopying(true);setCopyError(false);try{await copyProtectedImage(image.url,image.expiresAt,token);setCopied(true);}catch(error){if(!(error instanceof DOMException&&error.name==='AbortError'))setCopyError(true);}finally{setCopying(false);}};
  const dialog=useRef<HTMLDivElement>(null),stage=useRef<HTMLDivElement>(null),downloadRequest=useRef<AbortController|null>(null),closeButton=useRef<HTMLButtonElement>(null);
  const drag=useRef<{id:number;x:number;y:number;panX:number;panY:number}|null>(null);
  const image=images[index];
@@ -66,8 +71,10 @@ export function ImagePreview({images,initialIndex,token,onClose}:{images:Preview
    <button type="button" disabled={!source} onClick={reset} aria-label={t('image_preview.reset','Fit image')}><RotateCcw size={18}/><span>{Math.round(scale*100)}%</span></button>
    <button type="button" disabled={!source||scale>=5} onClick={()=>zoom(.5)} aria-label={t('image_preview.zoom_in','Zoom in')}><Plus size={20}/></button>
    <button type="button" disabled={!source||downloading} onClick={()=>void download()} aria-label={t('image_preview.download','Download image')}><Download size={20}/></button>
+   <button type="button" disabled={!source||copying} onClick={()=>void copy()} aria-label={t(copied?'message_bubble.copied':'image_preview.copy')} title={t(copied?'message_bubble.copied':'image_preview.copy')}>{copied?<Check size={20}/>:<Copy size={20}/>}</button>
    <button ref={closeButton} type="button" onClick={onClose} aria-label={t('navigation.close','Close')}><X size={23}/></button>
   </div>
+  <span className="image-preview-copy-status" role="status">{copyError?t('message_bubble.copy_image_failed'):copied?t('message_bubble.copied'):''}</span>
   <div ref={stage} className={`image-preview-stage ${scale>1?'is-zoomed':''}`} onDoubleClick={()=>{if(scale>1)reset();else zoom(1);}}
    onPointerDown={event=>{if(scale<=1)return;event.currentTarget.setPointerCapture(event.pointerId);drag.current={id:event.pointerId,x:event.clientX,y:event.clientY,panX:pan.x,panY:pan.y};}}
    onPointerMove={event=>{const start=drag.current;if(start?.id===event.pointerId)setPan({x:start.panX+event.clientX-start.x,y:start.panY+event.clientY-start.y});}}

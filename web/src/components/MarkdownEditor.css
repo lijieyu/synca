@@ -9,16 +9,23 @@
 .scratch-editor table p{white-space:pre-wrap}
 .scratch-editor .tableWrapper{overflow:auto}
 .scratch-editor .selectedCell{background:var(--selection-bg)}
-.markdown-image-row .image-row-break{position:absolute;right:5px;top:5px;opacity:0;min-width:28px;min-height:28px;padding:2px;border:1px solid var(--border-color);border-radius:6px;background:var(--card-bg-color);color:var(--text-main);cursor:pointer}
-.markdown-image-row [data-scratch-image]:hover .image-row-break,.markdown-image-row .image-row-break:focus-visible{opacity:1}
-.markdown-image-row>*:only-child .image-row-break{display:none}
 .markdown-image-row[data-drop=inside]::before{content:'';position:absolute;left:var(--drop-left);top:0;bottom:0;width:3px;transform:translateX(-50%);border-radius:2px;background:var(--accent-color);pointer-events:none;z-index:2}
 .markdown-image-row[data-drop=before]::before,.markdown-image-row[data-drop=after]::after{content:'';position:absolute;left:0;right:0;height:3px;border-radius:2px;background:var(--accent-color)}
 .markdown-image-row[data-drop=before]::before{top:-7px}.markdown-image-row[data-drop=after]::after{bottom:-7px}
 .scratch-editor .ProseMirror-selectednode{outline:2px solid var(--accent-color);border-radius:8px}
-@media(max-width:600px){.scratch-editor{padding:16px;font-size:14px}.markdown-image-row{gap:6px}.markdown-image-row .image-row-break{opacity:1}}
+@media(max-width:600px){.scratch-editor{padding:16px;font-size:14px}.markdown-image-row{gap:6px}}
 
 .scratch-editor > [data-drop="before"] {box-shadow:0 -3px 0 var(--accent-color, #2f80ed);}
 .scratch-editor > [data-drop="after"] {box-shadow:0 3px 0 var(--accent-color, #2f80ed);}
 
 body:has(.scratch-editor[data-image-dragging]) .prosemirror-dropcursor-block,body:has(.scratch-editor[data-image-dragging]) .prosemirror-dropcursor-inline{display:none!important}
+
+.scratch-editor .markdown-image-row{flex-wrap:nowrap}
+.scratch-editor [data-scratch-image]{cursor:default}
+.scratch-editor .image-delete-button,.scratch-editor .image-drag-handle{position:absolute;top:5px;display:flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:1px solid var(--border-color);border-radius:6px;background:var(--card-bg-color);color:var(--text-main);opacity:0;z-index:1;cursor:pointer;transition:opacity .12s ease}
+.scratch-editor .image-delete-button{right:5px}.scratch-editor .image-drag-handle{left:5px;cursor:grab}
+.scratch-editor [data-scratch-image]>.owned-image-frame .image-copy-button{right:5px;top:auto;bottom:5px}
+.scratch-editor [data-scratch-image]:hover>.image-delete-button,.scratch-editor [data-scratch-image]:hover>.image-drag-handle,.scratch-editor [data-scratch-image]:focus-within>.image-delete-button,.scratch-editor [data-scratch-image]:focus-within>.image-drag-handle{opacity:1}
+.scratch-editor .image-delete-button:focus-visible,.scratch-editor .image-drag-handle:focus-visible{outline:2px solid var(--accent-color);outline-offset:2px}
+.scratch-editor [data-drop]::before,.scratch-editor [data-drop]::after{pointer-events:none;z-index:3}
+@media(hover:none){.scratch-editor .image-delete-button,.scratch-editor .image-drag-handle{opacity:1}}

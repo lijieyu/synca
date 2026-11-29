@@ -12,3 +12,7 @@
 .image-preview-navigation{display:flex;justify-content:center;gap:40px;padding:4px 12px max(12px,env(safe-area-inset-bottom));flex:none}
 .image-preview-error{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;background:rgba(15,17,21,.8);padding:24px;text-align:center}
 @media(max-width:600px){.image-preview-toolbar{padding-top:max(8px,env(safe-area-inset-top));gap:0}.image-preview-toolbar button{padding:6px}.image-preview-toolbar button span{font-size:12px}}
+.image-preview-copy-status{position:absolute;top:64px;left:50%;transform:translateX(-50%);z-index:2;color:white;font-size:13px;pointer-events:none}
+.image-preview-copy-status:not(:empty){padding:7px 12px;border-radius:8px;background:rgba(0,0,0,.72)}
+
+@media(max-width:420px){.image-preview-toolbar{padding-inline:8px}.image-preview-toolbar button span{display:none}.image-preview-count{min-width:26px;font-size:12px}}

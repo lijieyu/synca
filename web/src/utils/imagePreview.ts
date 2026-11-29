@@ -24,3 +24,11 @@ export function imageGallery(element:HTMLElement):PreviewImage[]{
   return [{url,expiresAt:image.dataset.previewExpires||undefined,name:image.dataset.previewName,alt:image.getAttribute('alt')??''}];
  });
 }
+
+/** An image-specific menu can only use the resolved image under this exact pointer/focus target. */
+export function imageContextAttachment(target:Element):{url:string;name:string;kind:'image';expiresAt?:string}|undefined {
+ const image=target.closest<HTMLElement>('[data-preview-url]')??target.closest('.owned-image-frame')?.querySelector<HTMLElement>('[data-preview-url]');
+ const url=image?.dataset.previewUrl,expiresAt=image?.dataset.previewExpires;
+ if(!url||expiresAt&&Date.parse(expiresAt)<=Date.now())return undefined;
+ return {url,name:image?.dataset.previewName||'image',kind:'image',expiresAt};
+}

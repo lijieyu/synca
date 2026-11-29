@@ -11,6 +11,9 @@ import './MarkdownEditor.css';
 import {NoteSearch,noteSearchKey} from '../markdown/editorSearch';
 import {imageInsertion} from '../utils/imageGeometry';
 import {useTranslation} from 'react-i18next';
+import {GripVertical,X} from 'lucide-react';
+import {deleteOwnedImage} from '../utils/editorImageActions';
+import {closeHistory} from '@tiptap/pm/history';
 
 export interface MarkdownEditorHandle {chooseImages:()=>void;setSearch:(text:string)=>boolean;moveSearch:(delta:number)=>void;clearSearch:()=>void}
 interface Props {
@@ -58,17 +61,24 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
  const fileInput=useRef<HTMLInputElement>(null);
  const clearDrop=()=>{dropElement.current?.removeAttribute('data-drop');dropElement.current?.style.removeProperty('--drop-left');dropElement.current=null;};
  function ImageView({node,getPos,editor}:NodeViewProps){
-  const lift=()=>{
-   const from=getPos();if(from===undefined)return;
-   const resolved=editor.state.doc.resolve(from);
-   if(resolved.parent.childCount<=1)return;
-   const tr=moveImage(editor.state.tr,from,resolved.before(),'after',0);if(tr)editor.view.dispatch(tr);
+  const remove=()=>{
+   const from=getPos();if(from===undefined||!editor.isEditable)return;
+   const tr=deleteOwnedImage(closeHistory(editor.state.tr),from);
+   if(tr){editor.view.dispatch(tr);editor.view.dispatch(closeHistory(editor.state.tr));editor.view.focus();}
   };
-  return <NodeViewWrapper as="div" data-scratch-image="" data-drag-handle="" draggable onDragStartCapture={(event:React.DragEvent)=>{
-   dragged.current=getPos()??null;editor.view.dom.setAttribute('data-image-dragging','true');event.dataTransfer.setData('application/x-synca-image','move');
+  return <NodeViewWrapper as="div" data-scratch-image="" draggable={false} onDragStartCapture={(event:React.DragEvent)=>{
+   if(!(event.target instanceof Element)||!event.target.closest('.image-drag-handle')){event.preventDefault();return;}
+   dragged.current=getPos()??null;editor.view.dom.setAttribute('data-image-dragging','true');event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('application/x-synca-image','move');
+   event.dataTransfer.setDragImage(event.currentTarget as HTMLElement,12,12);
   }} onDragEnd={()=>{dragged.current=null;clearDrop();editor.view.dom.removeAttribute('data-image-dragging');}} contentEditable={false}>
    <OwnedMarkdownImage node={{type:'image',url:String(node.attrs.src),alt:String(node.attrs.alt),source:'▧'}}/>
-   <button type="button" className="image-row-break" aria-label={t('scratch.image_separate_row')} onClick={lift} title={t('scratch.image_separate_row')}>↵</button>
+   <button type="button" className="image-delete-button" disabled={!editor.isEditable} aria-label={t('scratch.image_delete')} title={t('scratch.image_delete')} onPointerDown={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation();remove();}}><X size={16}/></button>
+   <button type="button" className="image-drag-handle" data-drag-handle="" draggable={editor.isEditable} disabled={!editor.isEditable} aria-label={t('scratch.image_drag')} title={t('scratch.image_drag')} onKeyDown={event=>{
+    if(!event.altKey||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))return;
+    event.preventDefault();event.stopPropagation();const from=getPos();if(from===undefined)return;
+    const at=editor.state.doc.resolve(from),index=at.index(),mode=event.key==='ArrowUp'?'before':event.key==='ArrowDown'?'after':'inside';
+    const tr=moveImage(closeHistory(editor.state.tr),from,at.before(),mode,event.key==='ArrowLeft'?Math.max(0,index-1):index+2);if(tr)editor.view.dispatch(tr);
+   }}><GripVertical size={16}/></button>
   </NodeViewWrapper>;
  }
  const editor=useEditor({
@@ -105,9 +115,9 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
     return false;
    },
    handleDOMEvents:{compositionstart:()=>{latest.current.onCompositionChange?.(true);return false;},compositionend:()=>{setTimeout(()=>{if(!editor?.isDestroyed){latest.current.onCompositionChange?.(false);setCompositionEpoch(value=>value+1);}},0);return false;},dragover:(view,event)=>{
-    clearDrop();if(dragged.current===null)return false;
-    const target=imageDropTarget(view,event);if(target){event.preventDefault();target.element.setAttribute('data-drop',target.mode);if(target.mode==='inside')target.element.style.setProperty('--drop-left',`${target.lineLeft??0}px`);dropElement.current=target.element;return true;}return false;
-   },dragleave:()=>{clearDrop();return false;},dragend:(view)=>{clearDrop();dragged.current=null;view.dom.removeAttribute('data-image-dragging');return false;}},
+    if(dragged.current===null)return false;
+    const target=imageDropTarget(view,event);if(target){event.preventDefault();if(dropElement.current!==target.element)clearDrop();target.element.setAttribute('data-drop',target.mode);if(target.mode==='inside')target.element.style.setProperty('--drop-left',`${target.lineLeft??0}px`);dropElement.current=target.element;return true;}return false;
+   },dragleave:(view,event)=>{if(event.relatedTarget instanceof Node&&view.dom.contains(event.relatedTarget))return false;const box=view.dom.getBoundingClientRect();if(event.clientX<=box.left||event.clientX>=box.right||event.clientY<=box.top||event.clientY>=box.bottom)clearDrop();return false;},dragend:(view)=>{clearDrop();dragged.current=null;view.dom.removeAttribute('data-image-dragging');return false;}},
    handleDrop:(view,event)=>{
     clearDrop();view.dom.removeAttribute('data-image-dragging');const files=[...(event.dataTransfer?.files??[])].filter(f=>f.type.startsWith('image/'));
     if(files.length){const at=view.posAtCoords({left:event.clientX,top:event.clientY});if(at)view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(at.pos))));void upload(files);return true;}
@@ -144,7 +154,10 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
  }
  const revealMatch=()=>requestAnimationFrame(()=>{
   if(!editor||editor.isDestroyed)return;
-  editor.view.dom.querySelector('.note-match-current')?.scrollIntoView({block:'nearest',inline:'nearest'});
+  const match=editor.view.dom.querySelector<HTMLElement>('.note-match-current');if(!match)return;
+  match.scrollIntoView({block:'nearest',inline:'nearest'});
+  const scope=editor.view.dom.closest('.scratchpad'),overlay=scope?.querySelector<HTMLElement>('.scratch-searchbar'),scroller=scope?.querySelector<HTMLElement>('.scratch-content');
+  if(overlay&&scroller){const box=match.getBoundingClientRect(),cover=overlay.getBoundingClientRect();if(box.top<cover.bottom+8&&box.right>cover.left&&box.left<cover.right)scroller.scrollTop-=cover.bottom+8-box.top;}
  });
  useImperativeHandle(ref,()=>({
   chooseImages:()=>fileInput.current?.click(),

@@ -1,4 +1,6 @@
 import {useEffect,useState} from 'react';
+import {Check,Copy} from 'lucide-react';
+import {copyProtectedImage} from '../utils/clipboard';
 import {api,type SyncaMessage} from '../api/client';
 import {useAuth} from '../contexts/AuthContext';
 import type {MarkdownNode} from '../markdown/parse';
@@ -10,7 +12,8 @@ import './MarkdownImage.css';
 
 /** Shared authenticated image presentation. Source fallback stays visible until loading succeeds. */
 export function ProtectedMarkdownImage({asset,alt='',fallback}:{asset?:SyncaMessage;alt?:string;fallback?:string}){
- const {t}=useTranslation();const [failed,setFailed]=useState(false);
+ const {t}=useTranslation();const [failed,setFailed]=useState(false),[copying,setCopying]=useState(false),[copied,setCopied]=useState(false);
+ useEffect(()=>{if(!copied)return;const timer=setTimeout(()=>setCopied(false),2000);return()=>clearTimeout(timer);},[copied]);
  const token=localStorage.getItem('authToken');
  const [loaded,setLoaded]=useState<{url:string;assetURL:string;token:string|null}>();
  useEffect(()=>{
@@ -21,12 +24,13 @@ export function ProtectedMarkdownImage({asset,alt='',fallback}:{asset?:SyncaMess
   }).catch(()=>{});
   return()=>{live=false;controller.abort();if(objectURL)URL.revokeObjectURL(objectURL);};
  },[asset?.imageUrl,asset?.attachmentExpiresAt,token]);
+ const copy=async()=>{if(!asset?.imageUrl||copying)return;setCopying(true);setCopied(false);try{await copyProtectedImage(asset.imageUrl,asset.attachmentExpiresAt,token);setCopied(true);}catch(error){if(!(error instanceof DOMException&&error.name==='AbortError'))setFailed(true);}finally{setCopying(false);}};
  const preview=(element:HTMLImageElement)=>{if(asset?.imageUrl)void openImagePreview(asset.imageUrl,asset.attachmentExpiresAt,imageGallery(element)).catch(()=>setFailed(true));};
  const size=(image:HTMLImageElement)=>{
   let item:HTMLElement=image;while(item.parentElement&&!item.parentElement.classList.contains('markdown-image-row'))item=item.parentElement;
   if(item.parentElement?.classList.contains('markdown-image-row'))item.style.setProperty('--image-width',`${imageDisplayWidth(image.naturalWidth,image.naturalHeight)}px`);
  };
- return <>{loaded&&loaded.assetURL===asset?.imageUrl&&loaded.token===token?<img draggable={false} className="markdown-owned-image message-image" src={loaded.url} alt={alt} data-preview-url={asset?.imageUrl} data-preview-expires={asset?.attachmentExpiresAt??undefined} data-preview-name={asset?.fileName??alt} onLoad={event=>size(event.currentTarget)} role="button" tabIndex={0} aria-label={t('image_preview.open','Open image')} onClick={event=>{event.preventDefault();event.stopPropagation();preview(event.currentTarget);}} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();preview(event.currentTarget);}}}/>:<span>{fallback??(alt||'▧')}</span>}<Toast visible={failed} onClose={()=>setFailed(false)} message={t('storage.action_failed')} variant="error"/></>;
+ return <><span className="owned-image-frame">{loaded&&loaded.assetURL===asset?.imageUrl&&loaded.token===token?<img draggable={false} className="markdown-owned-image message-image" src={loaded.url} alt={alt} data-preview-url={asset?.imageUrl} data-preview-expires={asset?.attachmentExpiresAt??undefined} data-preview-name={asset?.fileName??alt} onLoad={event=>size(event.currentTarget)} role="button" tabIndex={0} aria-label={t('image_preview.open','Open image')} onClick={event=>{event.preventDefault();event.stopPropagation();preview(event.currentTarget);}} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();preview(event.currentTarget);}}}/>:<span>{fallback??(alt||'▧')}</span>}{loaded&&loaded.assetURL===asset?.imageUrl&&loaded.token===token&&<button type="button" className="image-copy-button" disabled={copying} aria-label={t(copied?'message_bubble.copied':'image_preview.copy')} title={t(copied?'message_bubble.copied':'image_preview.copy')} onPointerDown={event=>event.stopPropagation()} onClick={event=>{event.preventDefault();event.stopPropagation();void copy();}}>{copied?<Check size={16}/>:<Copy size={16}/>}</button>}<span className="copy-announcement" role="status">{copied?t('message_bubble.copied'):''}</span></span><Toast visible={failed} onClose={()=>setFailed(false)} message={t('storage.action_failed')} variant="error"/></>;
 }
 
 export function OwnedMarkdownImage({node}:{node:MarkdownNode}){
