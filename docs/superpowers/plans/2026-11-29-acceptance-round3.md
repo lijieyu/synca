@@ -56,7 +56,7 @@ Files: InputBar.tsx and transfer styles, RecordContextMenu.tsx/css, SettingsPane
 ## Delivery
 - [x] One independent review, grouped fixes, reuse unaffected results.
 - [ ] Browser synthetic fixtures: navigation, save feedback/offline, media add/delete/undo/copy, multirow fold, progress geometry, small/dark. Use browser UI tools; if runtime disconnects, report boundary rather than claim success.
-- [ ] Deploy required backend (user-approved backend deployment scope persists) and Preview with backup/health/formal-Web checksum. Do not change formal Web.
+- [x] Deploy required backend (user-approved backend deployment scope persists) and Preview with backup/health/formal-Web checksum. Do not change formal Web.
 - [x] Save evidence, screenshots, commits and concise user acceptance steps.
 
 ## Final state (2026-11-29)
@@ -68,3 +68,7 @@ Implementation and local commits completed at `2e36e6f`. Latest user change over
 - Browser verified editor media removal/save, delete-all confirmation cancellation, note save feedback, image deletion/undo and keyboard regroup/undo, real PNG clipboard, category menu geometry, search overlay, 390px dark layout, desktop/mobile upload geometry. Physical pointer drag and external Feishu/JingMe receiving apps remain user acceptance checks; no messages were sent externally.
 - Production backend release command was rejected **before execution** twice because automatic permission review timed out. The allowed retry was exhausted. No backend or Preview deployment occurred. Preview deployment is deferred until the required API is live; this avoids exposing a frontend whose edit endpoint is missing.
 - No push, TF, platform package or formal Web release.
+
+## Deployment resumed successfully
+
+User explicitly said “继续部署”. Backend `20261129T074912Z-aee2da6` and final Preview `20261129T075140Z-07053fc-web` are live. The latter includes the reported editor top-outline fix (8px space below sticky header). Public HTTPS assets, auth guards and production health verified; formal Web hash unchanged. See final acceptance evidence. Previous timeout is historical, no longer a deployment blocker.

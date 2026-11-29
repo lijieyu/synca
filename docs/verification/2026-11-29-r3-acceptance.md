@@ -1,6 +1,6 @@
 # Synca 1.2.1 第三批验收
 
-代码完成并逐项本地提交，代码版本 `2e36e6f`。Preview 尚未更新：后端发布连续两次在自动授权审核阶段超时，命令均未执行，允许的重试已经用完。发布仍待继续，不应把当前线上 Preview 当作本批成果。
+代码完成并逐项本地提交；本批已部署到 https://synca-preview.haerth.cn/ 。后端版本 `aee2da6`，Preview 版本 `07053fc`（含用户指出的编辑框顶部边线修复）。此前自动审核超时后，用户明确回复“继续部署”，本次发布成功。
 
 ## 验收路径
 
@@ -40,6 +40,17 @@
 - `10-note-dark.jpg`：390px 深色便笺。
 - `12-context-menu.jpg`：纯多图禁用复制和分类子菜单。
 
-## 发布待办
+## 发布结果（2026-11-29）
 
-继续获准重试后，先运行现有 `scripts/deploy-release.sh backend`（数据库备份、健康检查、可回滚），再运行 `scripts/deploy-preview-web.sh`。验证 Preview 静态资源和正式 Web 校验和不变。沿用 `2e36e6f` 的验证结果，不重复全量测试；只有代码变化或失败才重跑受影响检查。
+- 后端：`20261129T074912Z-aee2da6`，健康检查 200。
+- 数据库备份：`/opt/synca/releases/20261129T074912Z-aee2da6/backup/database.sqlite`；12898304 bytes，SQLite quick_check=ok。
+- 最终 Preview：`/opt/synca-preview/web-releases/20261129T075140Z-07053fc-web`。
+- HTTPS 实际入口提供最新 HTML、CSS（包含输入框 margin-block-start:8px）；受保护的 `/scratchpad/version` 和 `/message-categories` 未登录返回 401。
+- 正式 Web 保持 `/opt/synca/releases/20261126T050231Z-f03b149/web`；index SHA256 仍为 `b5a0aab2d5141507ac690418da187d17d2f50aab49358a0ebb6cb193d87d32fd`。
+- 未推送、未发 TF、未发布桌面安装包。
+
+## 编辑框边线追加修复
+
+截图顶部缺线由粘性标题栏遮住外扩焦点轮廓造成，复现时标题栏底边与 textarea 顶边距离为 0，焦点轮廓宽 2px、外偏移 2px。仅为编辑框增加 8px 顶部间距，桌面及 390×640 窄屏实测间距均为 8px，窄屏弹窗宽度与 scrollWidth 均为 358px。字数和图片按钮仍在右下。该 CSS 修复未重跑无关逻辑测试；Preview 发布构建及实际截图复验通过。
+
+新截图：`13-editor-border-fixed.jpg`、`14-editor-border-mobile.jpg`（同上截图目录）。
