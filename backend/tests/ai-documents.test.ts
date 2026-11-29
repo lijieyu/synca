@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
@@ -8,7 +9,8 @@ import app from '../src/app.js';
 import { db } from '../src/db.js';
 import { connection, type Scope } from '../src/aiCore.js';
 import { runMigrations } from '../src/migrate.js';
-import { createUser, resetDb } from '../src/store.js';
+import { createSession, createUser, resetDb } from '../src/store.js';
+import { issueOAuthTokens } from '../src/aiOAuthTokens.js';
 import { writeScratchpad } from '../src/scratchpad.js';
 
 if (!process.env.DB_PATH?.includes('test')) throw new Error('AI document tests require an isolated test DB_PATH');
@@ -177,7 +179,21 @@ it('stages a larger image over multipart and replays the scoped transfer without
     expect(uploaded.body).toMatchObject({ scratchpadAsset: true, id: expect.any(String) });
     expect((await upload()).body.id).toBe(uploaded.body.id);
     expect((await json('search_records')).messages).toEqual([]);
-    const record = await json('create_composed_record', { imageIds: [uploaded.body.id], idempotencyKey: randomUUID() });
+    expect((await json('get_usage')).access.todayUsed).toBe(0);
+    const small = await stageImage();
+    const create = { imageIds: [uploaded.body.id, small], idempotencyKey: randomUUID() };
+    const record = await json('create_composed_record', create);
+    expect(await json('create_composed_record', create)).toEqual(record);
+    expect((await json('get_usage')).access.todayUsed).toBe(1);
+    const edit = { id: record.id, expectedUpdatedAt: record.updatedAt, textContent: 'new caption',
+        imageIds: [small, uploaded.body.id], idempotencyKey: randomUUID() };
+    const edited = await json('update_composed_record', edit);
+    expect(edited).toMatchObject({ id: record.id, updatedAt: expect.any(String) });
+    expect(await json('update_composed_record', edit)).toEqual(edited);
+    expect(await json('read_record', { id: record.id })).toMatchObject({ composedImageIds: edit.imageIds,
+        textContent: `new caption\n\n![](synca-image:${small}) ![](synca-image:${uploaded.body.id})` });
+    await runMigrations();
+    expect((await json('get_usage')).access.todayUsed).toBe(1);
     const retained = await db.selectFrom('messages').select(['composition_parent_id', 'attachment_expires_at'])
         .where('id', '=', uploaded.body.id).executeTakeFirstOrThrow();
     expect(retained).toEqual({ composition_parent_id: record.id, attachment_expires_at: new Date(Date.now() + 30 * 86400000).toISOString() });
@@ -202,4 +218,92 @@ it('requires the attachment scope for hidden references through legacy text writ
         .toMatchObject({ code: 'scope_required:attachments' });
     expect(await json('update_records', { items: [{ id: plain.id, expectedUpdatedAt: current.updatedAt }], textContent: 'edit plain text' }, credential))
         .toMatchObject({ operationId: expect.any(String) });
+});
+
+it('preserves native note usage and keeps staged image usage exempt after Note undo and startup backfill', async () => {
+    const session = randomUUID();
+    await createSession(session, userId);
+    const native = await request(app).post('/scratchpad/images').set('Authorization', `Bearer ${session}`)
+        .attach('image', Buffer.from(imageData, 'base64'), 'native.png');
+    expect(native.status).toBe(201);
+    expect((await json('get_usage')).access.todayUsed).toBe(1);
+
+    const marker = (id: string) => `![](synca-image:${id})`;
+    expect((await writeScratchpad(userId, { content: marker(native.body.id), expectedRevision: 0, mutationId: randomUUID() })).status).toBe(200);
+    const staged = await stageImage();
+    await runMigrations();
+    expect((await json('get_usage')).access.todayUsed).toBe(1);
+    const composed = await json('create_composed_record', { imageIds: [staged, native.body.id], idempotencyKey: randomUUID() });
+    expect((await writeScratchpad(userId, { content: `${marker(native.body.id)} ${marker(staged)}`, expectedRevision: 1, mutationId: randomUUID() })).status).toBe(200);
+    expect(await json('update_composed_record', { id: composed.id, expectedUpdatedAt: composed.updatedAt, textContent: 'caption', imageIds: [], idempotencyKey: randomUUID() }))
+        .toMatchObject({ id: composed.id });
+    expect((await writeScratchpad(userId, { content: marker(native.body.id), expectedRevision: 2, mutationId: randomUUID() })).status).toBe(200);
+    const demoted = await db.selectFrom('messages').select('composition_parent_id').where('id', '=', staged).executeTakeFirstOrThrow();
+    expect(demoted.composition_parent_id).toBeNull();
+    await runMigrations();
+    expect((await json('get_usage')).access.todayUsed).toBe(2);
+});
+
+it.each(['rotate', 'narrow', 'expire', 'revoke'] as const)('rolls back an admitted multipart upload when OAuth credentials %s before commit', async reason => {
+    const registration = await request(app).post('/oauth/register').send({ redirect_uris: ['https://client.example/callback'],
+        grant_types: ['authorization_code', 'refresh_token'] });
+    expect(registration.status).toBe(201);
+    const clientId = registration.body.client_id as string;
+    const grant = await connection(userId, 'upload OAuth', ['read', 'create', 'attachments'], 30, clientId);
+    const credentials = await db.transaction().execute(trx => issueOAuthTokens(trx, grant.id, true));
+    const server = await new Promise<ReturnType<typeof app.listen>>(resolve => {
+        const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+    });
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('MCP test listener has no TCP port');
+
+    const boundary = 'synca-test-image-boundary';
+    const prefix = `--${boundary}\r\nContent-Disposition: form-data; name="image"; filename="queued.png"\r\nContent-Type: image/png\r\n\r\n`;
+    const file = Buffer.from(imageData, 'base64');
+    const suffix = `\r\n--${boundary}--\r\n`;
+    const pending = httpRequest({ host: '127.0.0.1', port: address.port, path: '/scratchpad/images', method: 'POST', headers: {
+        Authorization: `Bearer ${credentials.access_token}`, 'X-Upload-ID': randomUUID(), 'X-Upload-Size': file.length,
+        'Content-Type': `multipart/form-data; boundary=${boundary}`,
+        'Content-Length': Buffer.byteLength(prefix) + file.length + Buffer.byteLength(suffix),
+    } });
+    const response = new Promise<IncomingMessage>((resolve, reject) => {
+        pending.on('response', resolve);
+        pending.on('error', reject);
+    });
+    try {
+        pending.write(prefix);
+        pending.write(file);
+        let filename: string | null = null;
+        await expect.poll(async () => {
+            const upload = await db.selectFrom('upload_reservations').select('filename').where('user_id', '=', userId).executeTakeFirst();
+            filename = upload?.filename ?? null;
+            return filename;
+        }).toMatch(/\.png$/);
+
+        if (reason === 'rotate' || reason === 'narrow') {
+            const refresh = await request(app).post('/oauth/token').type('form').send({ grant_type: 'refresh_token',
+                client_id: clientId, refresh_token: credentials.refresh_token, ...(reason === 'narrow' ? { scope: 'read' } : {}) });
+            expect(refresh.status).toBe(200);
+            expect(refresh.body.scope).toBe(reason === 'narrow' ? 'read' : 'read create attachments');
+        } else {
+            const now = new Date().toISOString();
+            await db.updateTable('ai_connections').set(reason === 'expire' ? { access_expires_at: now } : { revoked_at: now })
+                .where('id', '=', grant.id).execute();
+        }
+        pending.end(suffix);
+        const rejected = await response;
+        for await (const _ of rejected) { /* Drain the HTTP response. */ }
+        expect(rejected.statusCode).toBe(401);
+        await expect.poll(async () => {
+            const reservations = await db.selectFrom('upload_reservations').select('id').where('user_id', '=', userId).execute();
+            return reservations.length;
+        }).toBe(0);
+        expect(await db.selectFrom('messages').select('id').where('user_id', '=', userId).execute()).toEqual([]);
+        expect(await db.selectFrom('ai_operations').select('id').where('connection_id', '=', grant.id).execute()).toEqual([]);
+        expect((await json('get_usage')).access.todayUsed).toBe(0);
+        await expect(fs.stat(`uploads/${filename}`)).rejects.toMatchObject({ code: 'ENOENT' });
+    } finally {
+        pending.destroy();
+        await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    }
 });

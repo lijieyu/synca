@@ -221,7 +221,7 @@ export async function runMigrations() {
     await sql`CREATE INDEX IF NOT EXISTS idx_message_usage_events_created_at ON message_usage_events(created_at)`.execute(db);
     const messageColumns = await sql<{ name: string }>`PRAGMA table_info(messages)`.execute(db);
     for (const [name, definition] of [
-        ['scratchpad_asset', 'INTEGER NOT NULL DEFAULT 0'], ['collected_at', 'TEXT'], ['attachment_expires_at', 'TEXT'], ['attachment_purged', 'INTEGER NOT NULL DEFAULT 0'],
+        ['scratchpad_asset', 'INTEGER NOT NULL DEFAULT 0'], ['record_usage_exempt', 'INTEGER NOT NULL DEFAULT 0'], ['collected_at', 'TEXT'], ['attachment_expires_at', 'TEXT'], ['attachment_purged', 'INTEGER NOT NULL DEFAULT 0'],
         ['scratch_cleanup_after', 'TEXT'], ['scratch_unreferenced_since', 'TEXT'], ['composition_image_ids', 'TEXT'], ['composition_parent_id', 'TEXT'], ['composition_expires_at', 'TEXT'],
     ]) {
         if (!messageColumns.rows.some(column => column.name === name)) {
@@ -231,7 +231,7 @@ export async function runMigrations() {
     await sql`
         INSERT OR IGNORE INTO message_usage_events (message_id, user_id, created_at, recorded_at)
         SELECT id, user_id, created_at, created_at
-        FROM messages WHERE composition_parent_id IS NULL
+        FROM messages WHERE composition_parent_id IS NULL AND record_usage_exempt = 0
     `.execute(db);
 
     // Create sessions table

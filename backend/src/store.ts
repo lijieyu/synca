@@ -767,6 +767,7 @@ type NewMessage = {
     now: string;
     attachmentExpiresAt?: string;
     scratchpadAsset?: boolean;
+    exemptFromRecordUsage?: boolean;
     isCollected?: boolean;
     reservationId?: string;
     composedImageIds?: string[];
@@ -810,6 +811,7 @@ export async function createMessage(message: NewMessage, transaction?: Transacti
         await trx.insertInto('messages').values({
             composition_image_ids: compositionIds ? JSON.stringify(compositionIds) : null,
             scratchpad_asset: message.scratchpadAsset ? 1 : 0,
+            record_usage_exempt: message.exemptFromRecordUsage ? 1 : 0,
             collected_at: message.isCollected ? message.now : null,
             attachment_expires_at: message.isCollected ? null : message.attachmentExpiresAt ?? null,
             id: message.id,
@@ -844,12 +846,14 @@ export async function createMessage(message: NewMessage, transaction?: Transacti
                 AND expires_at > ${currentTime.toISOString()}`.execute(trx);
             if (reservation.numAffectedRows !== 1n) throw new MessageWriteError('upload_cancelled');
         }
-        await trx.insertInto('message_usage_events').values({
-            message_id: message.id,
-            user_id: message.userId,
-            created_at: message.now,
-            recorded_at: message.now,
-        }).execute();
+        if (!message.exemptFromRecordUsage) {
+            await trx.insertInto('message_usage_events').values({
+                message_id: message.id,
+                user_id: message.userId,
+                created_at: message.now,
+                recorded_at: message.now,
+            }).execute();
+        }
         await message.beforeCommit?.(trx);
     };
     if (transaction) await insert(transaction);

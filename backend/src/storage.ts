@@ -29,7 +29,10 @@ export async function reserveUpload(userId: string, bytes: number, capacity: num
 
 export const prepareUpload = (
     kind: 'image' | 'file' | 'composition',
-    scopeUploadId?: (id: string, response: Response) => string,
+    scopedAI?: {
+        scopeId: (id: string, response: Response) => string;
+        authorizeReplay: (response: Response) => Promise<void>;
+    },
 ): RequestHandler => async (req, res, next) => {
     try {
         const userId = (req as any).userId as string;
@@ -37,21 +40,22 @@ export const prepareUpload = (
         if (composed && (!req.header('X-Upload-ID') || !req.header('X-Upload-Size'))) {
             res.status(400).json({error:'upload_headers_required'}); return;
         }
+        const scopedUpload = res.locals.aiActor ? scopedAI : undefined;
         const requestedId = req.header('X-Upload-ID') ?? randomUUID();
-        if (!/^[0-9a-f-]{36}$/i.test(requestedId) || ((composed || (scopeUploadId && res.locals.aiActor)) &&
+        if (!/^[0-9a-f-]{36}$/i.test(requestedId) || ((composed || scopedUpload) &&
             !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requestedId))) {
             res.status(400).json({ error: 'invalid_upload_id' }); return;
         }
-        const uploadID = scopeUploadId ? scopeUploadId(requestedId, res) : requestedId;
+        const uploadID = scopedUpload ? scopedUpload.scopeId(requestedId, res) : requestedId;
         const previous = await getMessage(uploadID, `${req.protocol}://${req.get('host')}`);
         if (previous) {
             const sameRoute = composed
                 ? Boolean(previous.composedImageIds?.length)
                 : previous.type === kind;
-            if (previous.userId !== userId || !sameRoute || (res.locals.aiActor && previous.scratchpadAsset !== Boolean(scopeUploadId))) {
+            if (previous.userId !== userId || !sameRoute || (res.locals.aiActor && previous.scratchpadAsset !== Boolean(scopedUpload))) {
                 res.status(409).json({ error: 'invalid_upload_id' }); return;
             }
-            if (scopeUploadId && res.locals.aiActor) {
+            if (scopedUpload) {
                 // A replay can still be sending a large multipart body. Drain it
                 // without allocating or rewriting files before returning the ID.
                 let received = 0;
@@ -63,6 +67,7 @@ export const prepareUpload = (
                         return;
                     }
                 }
+                await scopedUpload.authorizeReplay(res);
                 res.status(201).json({ id: previous.id, scratchpadAsset: true });
                 return;
             }

@@ -19,7 +19,7 @@ import { createMessage, getMessage, listMessageCategories } from './store.js';
 export const scopes = ['read', 'create', 'update', 'delete', 'attachments'] as const;
 export const scopeSchema = z.array(z.enum(scopes)).min(1).max(scopes.length).transform(v => [...new Set(v)]);
 export type Scope = typeof scopes[number];
-export interface Actor { id: string; userId: string; name: string; scopes: Scope[] }
+export interface Actor { id: string; userId: string; name: string; scopes: Scope[]; credentialHash: string }
 export const publicOrigin = () => new URL(process.env.PUBLIC_URL || 'https://synca.haerth.cn').origin;
 export const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 export const secret = () => randomBytes(32).toString('base64url');
@@ -47,20 +47,26 @@ export async function connection(userId: string, name: string, permissions: Scop
 export async function authenticate(header?: string): Promise<Actor> {
     if (!header?.startsWith('Bearer synca_ai_')) throw new AIError(401, 'invalid_token');
     const now = new Date().toISOString();
+    const credentialHash = hash(header.slice(7));
     const row = await db.selectFrom('ai_connections').innerJoin('users', 'users.id', 'ai_connections.user_id')
-        .selectAll('ai_connections').where('token_hash', '=', hash(header.slice(7)))
+        .selectAll('ai_connections').where('token_hash', '=', credentialHash)
         .where('revoked_at', 'is', null).where('expires_at', '>', now).executeTakeFirst();
     if (!row || (row.access_expires_at && row.access_expires_at <= now)) throw new AIError(401, 'invalid_token');
     await assertAIAccess(row.user_id);
-    await db.updateTable('ai_connections').set({ last_used_at: now }).where('id', '=', row.id).execute();
-    return { id: row.id, userId: row.user_id, name: row.name, scopes: scopeSchema.parse(JSON.parse(row.scopes)) };
+    await db.updateTable('ai_connections').set({ last_used_at: now }).where('id', '=', row.id).where('token_hash', '=', credentialHash).execute();
+    return { id: row.id, userId: row.user_id, name: row.name, scopes: scopeSchema.parse(JSON.parse(row.scopes)), credentialHash };
 }
-// Recheck inside write transactions: revocation and writes have a defined serialization order.
+// Fence admitted requests against revocation, access expiry and OAuth rotation at the transaction boundary.
 export async function assertActive(actor: Actor, trx: Transaction<Database>) {
-    const row = await trx.selectFrom('ai_connections').innerJoin('users', 'users.id', 'ai_connections.user_id')
-        .select('ai_connections.id').where('ai_connections.id', '=', actor.id).where('user_id', '=', actor.userId)
-        .where('revoked_at', 'is', null).where('expires_at', '>', new Date().toISOString()).executeTakeFirst();
-    if (!row) throw new AIError(401, 'invalid_token');
+    const now = new Date().toISOString();
+    const row = await trx.selectFrom('ai_connections').select(['scopes', 'access_expires_at'])
+        .where('id', '=', actor.id).where('user_id', '=', actor.userId).where('token_hash', '=', actor.credentialHash)
+        .where('revoked_at', 'is', null).where('expires_at', '>', now).executeTakeFirst();
+    if (!row || (row.access_expires_at && row.access_expires_at <= now)) throw new AIError(401, 'invalid_token');
+    const currentScopes = scopeSchema.parse(JSON.parse(row.scopes));
+    if (actor.scopes.length !== currentScopes.length || actor.scopes.some(scope => !currentScopes.includes(scope))) {
+        throw new AIError(401, 'invalid_token');
+    }
     await assertAIAccess(actor.userId, trx);
 }
 export const colors = categoryColorSchema;
@@ -352,7 +358,7 @@ export async function createAttachment(actor: Actor, args: z.infer<typeof attach
         await trackUpload(reservation, filename);
         await fs.writeFile(path.resolve(process.cwd(), args.kind === 'image' ? 'uploads' : 'files', filename), data, { flag: 'wx' });
         const now = new Date().toISOString();
-        await createMessage({ id, userId: actor.userId, type: args.kind, isCollected: stage || args.isCollected, scratchpadAsset: stage,
+        await createMessage({ id, userId: actor.userId, type: args.kind, isCollected: stage || args.isCollected, scratchpadAsset: stage, exemptFromRecordUsage: stage,
             imagePath: args.kind === 'image' ? filename : null, filePath: args.kind === 'file' ? filename : null,
             fileName: args.fileName, fileMimeType: args.mimeType, fileSize: data.length, categoryId: args.categoryId,
             sourceDevice: `AI: ${actor.name}`.slice(0, 50), now, reservationId: reservation,

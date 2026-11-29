@@ -631,6 +631,7 @@ const imageUpload: express.RequestHandler = async (req, res, next) => {
     const now = new Date().toISOString();
     const sourceDevice = res.locals.aiActor ? `AI: ${res.locals.aiActor.name}`.slice(0, 50) : metadata.data.sourceDevice ?? null;
     const categoryId = metadata.data.categoryId ?? null;
+    const stagedByAI = req.path === '/scratchpad/images' && Boolean(res.locals.aiActor);
 
     try {
         await assertCanCreateMessage(userId);
@@ -649,6 +650,7 @@ const imageUpload: express.RequestHandler = async (req, res, next) => {
         attachmentExpiresAt: expiresAt,
         isCollected: req.path === '/scratchpad/images' || metadata.data.isCollected,
         scratchpadAsset: req.path === '/scratchpad/images',
+        exemptFromRecordUsage: stagedByAI,
         reservationId: res.locals.upload.reservationId,
         beforeCommit: res.locals.aiActor ? async trx => {
             const actor = res.locals.aiActor as Actor;
@@ -662,7 +664,7 @@ const imageUpload: express.RequestHandler = async (req, res, next) => {
         type: 'image',
         imagePath: file.filename,
         fileSize: file.size,
-        fileMimeType: req.path === '/scratchpad/images' && res.locals.aiActor ? file.mimetype : undefined,
+        fileMimeType: stagedByAI ? file.mimetype : undefined,
         categoryId,
         sourceDevice,
         now,
@@ -675,14 +677,14 @@ const imageUpload: express.RequestHandler = async (req, res, next) => {
         console.error('[push] notify failed:', err);
     });
 
-    res.status(201).json(req.path === '/scratchpad/images' && res.locals.aiActor ? { id, scratchpadAsset: true } : message);
+    res.status(201).json(stagedByAI ? { id, scratchpadAsset: true } : message);
     } catch (error) { next(error); }
     finally { await releaseUpload(res.locals.upload.reservationId).catch(console.error); }
 };
 app.post('/messages/image', auth, prepareUpload('image'), receiveAttachment('image'), imageUpload);
-app.post('/scratchpad/images', auth, prepareUpload('image', (id, res) => {
-    const actor = res.locals.aiActor as Actor | undefined;
-    return actor ? uuidv5(`${actor.id}:scratchpad-upload:${id.toLowerCase()}`, uuidv5.URL) : id;
+app.post('/scratchpad/images', auth, prepareUpload('image', {
+    scopeId: (id, res) => uuidv5(`${(res.locals.aiActor as Actor).id}:scratchpad-upload:${id.toLowerCase()}`, uuidv5.URL),
+    authorizeReplay: res => db.transaction().execute(trx => assertActive(res.locals.aiActor as Actor, trx)),
 }), receiveAttachment('image'), imageUpload);
 
 app.post('/messages/file', auth, prepareUpload('file'), receiveAttachment('file'), async (req, res, next) => {
