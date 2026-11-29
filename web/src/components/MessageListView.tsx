@@ -1,3 +1,4 @@
+import {restoreNavigation} from '../utils/navigationState';
 import { UpdateNotice } from './UpdateNotice';
 
 import { createChangeNotifications } from '../utils/changeNotifications';
@@ -63,6 +64,7 @@ const sortMessages = (items: SyncaMessage[]) =>
   });
 
 const categoryScopeStorageKey = (email: string | null) => `synca.selectedCategory.${email ?? 'guest'}`;
+const navigationStorageKey = (email: string | null) => `synca.navigation.${email ?? 'guest'}`;
 const defaultSendCategoryStorageKey = (email: string | null) => `synca.defaultSendCategory.${email ?? 'guest'}`;
 const formatTodoBadgeCount = (count: number) => (count > 99 ? '99+' : String(count));
 
@@ -212,11 +214,12 @@ export const MessageListView: React.FC = () => {
       const storedDefaultSend = localStorage.getItem(defaultSendCategoryStorageKey(email));
 
       if (!didRestorePreferencesRef.current) {
-        setSelectedCategoryId(
-          storedSelected === ALL_CATEGORY_ID || categoriesRes.categories.some((category) => category.id === storedSelected)
-            ? storedSelected
-            : ALL_CATEGORY_ID
-        );
+        const navigation=restoreNavigation(localStorage.getItem(navigationStorageKey(email)),categoriesRes.categories.map(category=>category.id),ALL_CATEGORY_ID,storedSelected);
+        setSelectedCategoryId(navigation.category);
+        setCollectionCategory(navigation.libraryCategory);
+        setShowScratchpad(navigation.area==='note');
+        setShowCollections(navigation.area==='library');
+        if(navigation.area==='note')setScratchpadMounted(true);
         setDefaultSendCategoryId(
           storedDefaultSend && categoriesRes.categories.some((category) => category.id === storedDefaultSend)
             ? storedDefaultSend
@@ -281,7 +284,8 @@ export const MessageListView: React.FC = () => {
     // Do not overwrite the saved selection before this account's categories load.
     if (!didRestorePreferencesRef.current) return;
     localStorage.setItem(categoryScopeStorageKey(email), selectedCategoryId);
-  }, [email, selectedCategoryId]);
+    localStorage.setItem(navigationStorageKey(email),JSON.stringify({area:showScratchpad?'note':showCollections?'library':'tasks',category:selectedCategoryId,libraryCategory:collectionCategory}));
+  }, [email, selectedCategoryId, showScratchpad, showCollections, collectionCategory]);
 
   useEffect(() => {
     if (defaultSendCategoryId) {
