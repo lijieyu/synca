@@ -40,7 +40,13 @@ export function ExpandableMessageText({ text, children }: { text: string; childr
  return <>
   <div ref={content} id={id} className={`message-content${expanded?'':' message-content-collapsed'}`}
    style={{'--record-fold-height':layout.height===null?'none':`${layout.height}px`,'--record-caption-height':`${layout.caption}px`} as CSSProperties}
-   onFocusCapture={()=>setExpanded(true)}>{children}</div>
+   onFocusCapture={event=>{
+    if(expanded||!(event.target instanceof HTMLElement))return;
+    const target=event.target.getBoundingClientRect(),bounds=event.currentTarget.getBoundingClientRect();
+    const caption=event.target.closest('.record-caption')?.getBoundingClientRect();
+    // Visible image clicks must not move their own hit target by expanding the caption.
+    if(target.bottom>Math.min(bounds.bottom,caption?.bottom??Infinity)+1||target.top<bounds.top-1)setExpanded(true);
+   }}>{children}</div>
   {layout.overflowing&&<button className="message-expand" aria-expanded={expanded} aria-controls={id} onClick={()=>setExpanded(!expanded)}>{t(expanded?'message_bubble.collapse':'message_bubble.expand')}</button>}
  </>;
 }
