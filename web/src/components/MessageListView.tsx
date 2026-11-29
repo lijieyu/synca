@@ -826,7 +826,9 @@ export const MessageListView: React.FC = () => {
       {showSearch && <MessageSearch key={email} query={searchQuery} onQueryChange={setSearchQuery} messages={messages} categories={categories} currentCategoryId={undefined} onCancel={() => setShowSearch(false)} onSelect={selectSearchResult} onSelectScratch={selectScratchSearch} />}
 
       {editingMessage && <MessageTextEditor key={editingMessage.id} message={editingMessage}
-        onCancel={() => setEditingMessage(null)} onSaved={updated => {
+        onCancel={() => setEditingMessage(null)} onDeleted={id => {
+          setEditingMessage(null); setMessages(current => current.filter(item => item.id !== id)); void updateMessageList();
+        }} onSaved={updated => {
           setEditingMessage(null);
           applySavedText(updated);
           setToastMsg(t('message_edit.saved')); setShowToast(true);

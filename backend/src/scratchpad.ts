@@ -4,7 +4,7 @@ import type {Database} from './db_types.js';
 import { db } from './db.js';
 import { listMessages, purgeMessageMedia } from './store.js';
 import { nextMessageTimestamp } from './messageRevision.js';
-import { imageIDs, referencedImages, syncCompositionReferences } from './compositionReferences.js';
+import { imageIDs, referencedImages, syncCompositionReferences, SCRATCH_IMAGE_CLEANUP_DELAY_MS } from './compositionReferences.js';
 export { imageIDs } from './compositionReferences.js';
 const empty = { content: '', revision: 0, updatedAt: null as string | null };
 export async function readScratchpad(userId: string) {
@@ -64,7 +64,7 @@ export async function preserveScratchpadCopy(userId: string, input: {content: st
 export async function scratchpadImages(userId: string, baseUrl: string) {
     return listMessages({userId,baseUrl,scratchpadAssets:true});
 }
-const cleanupDelayMs=30*86400000;
+const cleanupDelayMs=SCRATCH_IMAGE_CLEANUP_DELAY_MS;
 
 function noteUploads(trx:Transaction<Database>,userId:string) {
     return trx.selectFrom('messages').where('user_id','=',userId).where('scratchpad_asset','=',1)

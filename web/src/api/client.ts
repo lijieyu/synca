@@ -15,7 +15,7 @@ export interface EmailChallenge { challengeId: string; expiresAt: string; resend
 export interface LoginMethods { apple: boolean; email: string | null }
 
 export class MessageEditError extends Error {
-  readonly code: 'message_edit_conflict' | 'message_not_found' | 'message_not_text';
+  readonly code: 'message_edit_conflict' | 'message_not_found' | 'message_not_text' | 'message_image_missing';
   constructor(code: MessageEditError['code']) { super(code); this.code = code; }
 }
 
@@ -234,7 +234,7 @@ class APIClient {
         const errorJson = JSON.parse(errorText);
         if (errorJson.error === "scratchpad_conflict") throw new ScratchConflict(errorJson.current);
         if (typeof errorJson.error === 'string' && (anonymous || response.url.includes('/login-methods') || ['invalid_payload','invalid_email','invalid_code','code_expired','code_attempts_exceeded','apple_auth_failed','email_in_use','apple_in_use','email_already_bound','apple_already_bound','rate_limited','email_unavailable','email_send_failed'].includes(errorJson.error))) throw new AuthError(errorJson.error, errorJson.retryAfter);
-        if (['message_edit_conflict', 'message_not_found', 'message_not_text'].includes(errorJson.error)) throw new MessageEditError(errorJson.error);
+        if (['message_edit_conflict', 'message_not_found', 'message_not_text', 'message_image_missing'].includes(errorJson.error)) throw new MessageEditError(errorJson.error);
         if (['file_upload_requires_paid', 'storage_limit_reached', 'attachment_expired', 'file_too_large'].includes(errorJson.error)) throw new StorageError(errorJson.error);
         if (response.status === 403 && errorJson.error === 'daily_limit_reached') {
           throw new DailyLimitError();
@@ -346,6 +346,7 @@ class APIClient {
 
   private scratchHeaders(account:string) { return {'X-Synca-Account':account}; }
   getScratchpad(account:string):Promise<ScratchDocument> {return this.fetch('/scratchpad',{cache:'no-store',headers:this.scratchHeaders(account)});}
+  getScratchpadVersion(account:string):Promise<{revision:number;updatedAt:string|null}> {return this.fetch('/scratchpad/version',{cache:'no-store',headers:this.scratchHeaders(account)});}
   saveScratchpad(account:string,content:string,expectedRevision:number,mutationId:string,preserveCurrent=false):Promise<ScratchDocument> {
     return this.fetch('/scratchpad',{method:'PUT',headers:this.scratchHeaders(account),body:JSON.stringify({content,expectedRevision,mutationId,preserveCurrent})});
   }
@@ -584,6 +585,15 @@ class APIClient {
     });
   }
 
+  async updateMessageComposition(id:string,textContent:string,imageOrder:string[],images:File[],expectedUpdatedAt:string,mutationId:string,ownerToken:string|null):Promise<SyncaMessage> {
+    const form=new FormData();
+    form.set('textContent',textContent);form.set('expectedUpdatedAt',expectedUpdatedAt);form.set('imageOrder',JSON.stringify(imageOrder));
+    images.forEach(image=>form.append('images',image));
+    const result=await this.fetch<SyncaMessage>(`/messages/${id}/composition`,{method:'POST',body:form,headers:{'X-Upload-ID':mutationId,'X-Upload-Size':String(images.reduce((sum,image)=>sum+image.size,0))}},false,ownerToken);
+    this.markdownImageIndex=null;
+    return result;
+  }
+
   collectMessage(id: string, expectedUpdatedAt: string): Promise<SyncaMessage> {
     return this.fetch(`/messages/${id}/collect`, { method: 'PATCH', body: JSON.stringify({ expectedUpdatedAt }) });
   }
@@ -612,8 +622,8 @@ class APIClient {
     });
   }
 
-  async deleteMessage(id: string): Promise<void> {
-    await this.fetch(`/messages/${id}`, { method: 'DELETE' });
+  async deleteMessage(id: string, expectedUpdatedAt?:string, ownerToken?:string|null): Promise<void> {
+    await this.fetch(`/messages/${id}`, { method: 'DELETE', ...(expectedUpdatedAt?{body:JSON.stringify({expectedUpdatedAt})}:{}) },false,ownerToken);
   }
 
   async deleteCompletedMessages(categoryId?: string | null): Promise<void> {

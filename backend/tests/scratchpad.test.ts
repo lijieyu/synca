@@ -86,3 +86,15 @@ it('reads secondary recovery metadata and a selected copy without changing the p
  expect((await auth(request(app).get('/scratchpad/conflicts/'+randomUUID()))).status).toBe(404);
  expect((await auth(request(app).get('/scratchpad'))).body).toEqual(before);
 });
+
+it('checks only revision metadata with account authentication and no document body',async()=>{
+ const version=()=>auth(request(app).get('/scratchpad/version'));
+ expect((await version()).body).toEqual({revision:0,updatedAt:null});
+ const saved=await save('private document',0);
+ const current=await version();
+ expect(current.status).toBe(200);
+ expect(current.body).toEqual({revision:1,updatedAt:saved.body.updatedAt});
+ expect(current.headers['cache-control']).toBe('no-store');
+ expect((await request(app).get('/scratchpad/version')).status).toBe(401);
+ expect((await version().set('X-Synca-Account',randomUUID())).status).toBe(409);
+});

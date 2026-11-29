@@ -1,4 +1,5 @@
 import { receiveComposition } from './compositionUpload.js';
+import { prepareCompositionEdit, editComposition, editImageID } from './compositionEdit.js';
 import { appReleases } from './appReleases.js';
 import {readScratchpad, writeScratchpad, preserveScratchpadCopy, scratchpadImages, deleteScratchpadImage, unusedScratchImages, setScratchCleanup, renewScratchImageUse} from './scratchpad.js';
 import { notifySync, openSyncStream, syncState } from './syncEvents.js';
@@ -475,6 +476,13 @@ app.post('/scratchpad/conflicts', async(req,res,next)=>{
 app.get('/scratchpad', auth, async (req, res, next) => {
     try { res.json(await readScratchpad(getUserId(req))); } catch(error) { next(error); }
 });
+app.get('/scratchpad/version', async (req, res, next) => {
+    try {
+        const row = await db.selectFrom('scratchpads').select(['revision', 'updated_at as updatedAt'])
+            .where('user_id', '=', getUserId(req)).executeTakeFirst();
+        res.set('Cache-Control', 'no-store').json(row ?? {revision: 0, updatedAt: null});
+    } catch (error) { next(error); }
+});
 app.put('/scratchpad', auth, async (req, res, next) => {
     const parsed = z.object({content:z.string().max(250000),expectedRevision:z.number().int().nonnegative(),mutationId:z.string().uuid(),preserveCurrent:z.boolean().optional()}).strict().safeParse(req.body);
     if (!parsed.success) return res.status(400).json({error:'invalid_payload'});
@@ -811,6 +819,29 @@ app.patch('/messages/:id/text', auth, async (req, res, next) => {
     } catch (error) { next(error); }
 });
 
+app.post('/messages/:id/composition', auth, prepareCompositionEdit, receiveComposition(uploadsDir), async(req,res,next)=>{
+    const upload=res.locals.upload;
+    try {
+        if(req.aborted||res.destroyed)return;
+        const meta=z.object({textContent:z.string(),expectedUpdatedAt:z.iso.datetime({offset:true}),imageOrder:z.string(),isCollected:z.string().optional()}).strict().safeParse(req.body);
+        if(!meta.success)return res.status(400).json({error:'invalid_payload'});
+        let raw:unknown;try{raw=JSON.parse(meta.data.imageOrder);}catch{return res.status(400).json({error:'invalid_payload'});}
+        const order=z.array(z.union([z.string().uuid(),z.string().regex(/^new:(?:[0-9]|1[01])$/)])).max(12).safeParse(raw);
+        const files=(req.files as Express.Multer.File[]|undefined)??[];
+        if(!order.success||new Set(order.data).size!==order.data.length)return res.status(400).json({error:'invalid_payload'});
+        const userId=getUserId(req),images=files.map((file,index)=>({id:editImageID(userId,req.params.id,upload.reservationId,index),filename:file.filename,size:file.size,mimeType:file.mimetype}));
+        if(files.some((_,index)=>!order.data.includes('new:'+index))||order.data.some(id=>id.startsWith('new:')&&!images[Number(id.slice(4))]))return res.status(400).json({error:'invalid_payload'});
+        const ids=order.data.map(id=>id.startsWith('new:')?images[Number(id.slice(4))].id:id);
+        const suffix=ids.map(id=>`![](synca-image:${id})`).join(' ');
+        const content=suffix?(meta.data.textContent.trim()?meta.data.textContent+'\n\n'+suffix:suffix):meta.data.textContent;
+        if(!content.trim()||!isRecordTextWithinLimit(content))return res.status(400).json({error:'invalid_payload'});
+        const result=await editComposition({id:req.params.id,userId,caption:meta.data.textContent,ids,images,expectedUpdatedAt:meta.data.expectedUpdatedAt,reservationId:upload.reservationId,allowCollected:supportsCollections(req),baseUrl:getBaseUrl(req)});
+        if('error' in result)return res.status(result.status).json({error:result.error});
+        notifyOtherDevices(userId,req.header('Authorization')).catch(()=>{});
+        res.json(result.message);
+    }catch(error){next(error);}finally{await releaseUpload(upload.reservationId).catch(console.error);}
+});
+
 // Explicit target state makes retries safe; the legacy clear endpoint remains unchanged.
 app.patch('/messages/:id/completion', auth, async (req, res) => {
     const parsed = z.object({ isCleared: z.boolean() }).strict().safeParse(req.body);
@@ -865,8 +896,11 @@ app.patch('/messages/:id/category', auth, async (req, res) => {
 // Delete single message (True Delete)
 app.delete('/messages/:id', auth, async (req, res) => {
     const userId = getUserId(req);
-    const deleted = await deleteMessage(req.params.id, userId, uploadsDir, filesDir, supportsCollections(req));
+    const parsed=z.object({expectedUpdatedAt:z.iso.datetime({offset:true}).optional()}).strict().safeParse(req.body??{});
+    if(!parsed.success)return res.status(400).json({error:'invalid_payload'});
+    const deleted = await deleteMessage(req.params.id, userId, uploadsDir, filesDir, supportsCollections(req),parsed.data.expectedUpdatedAt);
     if (!deleted) {
+        if(parsed.data.expectedUpdatedAt)return res.status(409).json({error:'message_edit_conflict'});
         return res.status(404).json({ error: 'message_not_found' });
     }
 

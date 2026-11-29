@@ -945,17 +945,19 @@ export async function purgeMessageMedia(message: Pick<MessagesTable, 'id' | 'ima
     }).where('id', '=', message.id).execute();
 }
 
-export async function deleteMessage(id: string, userId: string, uploadsDir: string, filesDir: string, allowCollected = false): Promise<boolean> {
+export async function deleteMessage(id: string, userId: string, uploadsDir: string, filesDir: string, allowCollected = false, expectedUpdatedAt?: string): Promise<boolean> {
     const now = new Date().toISOString();
     const message = await db.selectFrom('messages').selectAll()
         .where('id', '=', id).where('scratchpad_asset', '=', 0).where('user_id', '=', userId).executeTakeFirst();
     if (!message) return false;
+    if (message.is_deleted) return true;
 
     const deletion = await db.updateTable('messages').set({
         is_deleted: 1, updated_at: nextMessageTimestamp(now), text_content: null,
         attachment_expires_at: now,
         file_name: null, file_size: null, file_mime_type: null,
     }).where('id', '=', id).where('scratchpad_asset', '=', 0).where('user_id', '=', userId)
+        .$if(Boolean(expectedUpdatedAt), q => q.where('updated_at', '=', expectedUpdatedAt!))
         .$if(!allowCollected, q => q.where('collected_at', 'is', null)).executeTakeFirst();
     if (!deletion.numUpdatedRows) return false;
     try { await purgeMessageMedia({ ...message, is_deleted: 1 }, uploadsDir, filesDir, now); }

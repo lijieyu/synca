@@ -6,10 +6,21 @@ import { decodeString } from 'micromark-util-decode-string';
 export const imageIDs = (content: string) => [...new Set([...decodeString(content).matchAll(/synca-image:([0-9a-f-]{36})/gi)].map(match => match[1].toLowerCase()))];
 
 type Source = 'record' | 'scratchpad' | 'copy';
+export const SCRATCH_IMAGE_CLEANUP_DELAY_MS = 30 * 86400000;
 
 /** Called inside the document write. Only composed assets need automatic reference lifetimes. */
 export async function syncCompositionReferences(trx: Transaction<Database>, owner: string, kind: Source, source: string, content: string) {
     const ids = JSON.stringify(imageIDs(content));
+    const now = new Date().toISOString();
+    // The browser's undo history outlives an autosave. Remember only live assets
+    // this note is releasing; a pre-existing tombstone/expired file must never revive.
+    const undoCandidates = kind === 'scratchpad' ? await sql<{id:string}>`SELECT m.id FROM messages m
+        JOIN composition_references r ON r.asset_id=m.id AND r.user_id=m.user_id
+        WHERE r.user_id=${owner} AND r.kind='scratchpad' AND r.source_id=${source}
+          AND m.composition_parent_id IS NOT NULL AND m.scratchpad_asset=1
+          AND m.is_deleted=0 AND m.attachment_purged=0
+          AND (m.attachment_expires_at IS NULL OR m.attachment_expires_at>${now})
+          AND m.id NOT IN (SELECT value FROM json_each(${ids}))`.execute(trx) : null;
     // Add before removing. In particular a scratchpad conflict/recovery copy is
     // registered before releasing the previous main document.
     if (ids !== '[]') {
@@ -24,6 +35,19 @@ export async function syncCompositionReferences(trx: Transaction<Database>, owne
     }
     await sql`DELETE FROM composition_references WHERE user_id=${owner} AND kind=${kind} AND source_id=${source}
         AND asset_id NOT IN (SELECT value FROM json_each(${ids}))`.execute(trx);
+    if (undoCandidates?.rows.length) {
+        // The existing removal trigger tombstones the last composed reference.
+        // Before this transaction becomes visible, transfer only those last-note
+        // assets to the ordinary note-image grace policy. No file is copied and
+        // its bytes continue counting against the same owner's storage quota.
+        const candidates=JSON.stringify(undoCandidates.rows.map(row=>row.id));
+        const cleanupAfter=new Date(Date.parse(now)+SCRATCH_IMAGE_CLEANUP_DELAY_MS).toISOString();
+        await sql`UPDATE messages SET is_deleted=0,composition_parent_id=NULL,composition_expires_at=NULL,
+            attachment_expires_at=NULL,scratch_unreferenced_since=${now},scratch_cleanup_after=${cleanupAfter}
+            WHERE user_id=${owner} AND id IN (SELECT value FROM json_each(${candidates}))
+              AND is_deleted=1 AND attachment_purged=0 AND composition_parent_id IS NOT NULL
+              AND NOT EXISTS(SELECT 1 FROM composition_references WHERE asset_id=messages.id)`.execute(trx);
+    }
 }
 
 /** Collecting cannot revive a purged image still present in the record's text. */
