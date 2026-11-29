@@ -9,7 +9,6 @@
 .owned-image-frame:hover>.image-copy-button,.owned-image-frame:focus-within>.image-copy-button{opacity:1}
 .image-copy-button:focus-visible{outline:2px solid var(--accent-color);outline-offset:2px}
 .message-bubble .markdown-image-row{flex-wrap:wrap}
-.message-bubble .markdown-image-row>*{flex-basis:calc(var(--image-width,160px)*.8);min-width:min(100%,min(var(--image-width,160px),128px));max-width:100%}
+.message-bubble .record-image-row>*{flex:0 0 var(--record-image-width,var(--image-width,160px));min-width:0;max-width:100%}
 @media(hover:none){.image-copy-button{opacity:1}}
 
-.message-bubble .markdown-image-row>*:only-child{flex-basis:var(--image-width,160px)}
