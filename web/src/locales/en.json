@@ -619,7 +619,7 @@
     "delete_image": "Delete this unused image? Offline drafts on another device may still need it.",
     "image_in_use": "The image is used by a record, the scratchpad or a conflict copy, or deletion failed.",
     "editor": "Markdown scratchpad",
-    "placeholder": "Pick up where you left off…\nWrite Markdown, or paste and insert images.",
+    "placeholder": "Jot it down. Pick up where you left off.\nWrite in Markdown. Paste or insert images.",
     "concurrent_notice": "Another device changed this text. Both versions have been kept.",
     "resolve": "Review changes",
     "concurrent_title": "Two changes to the same text",

@@ -525,7 +525,7 @@
 "scratch.delete_image" = "删除这张未使用图片？其他设备离线草稿可能仍需它，请先确认。";
 "scratch.image_in_use" = "图片仍被记录、草稿或冲突副本引用，或删除暂时失败。";
 "scratch.editor" = "Markdown 草稿";
-"scratch.placeholder" = "在这里随时接着写…\n支持 Markdown，也可以粘贴或插入图片。";
+"scratch.placeholder" = "随手记下，随时接着写。\n支持 Markdown，可粘贴或插入图片。";
 
 // Update reminders
 "updates.idle" = "检查是否有新版本";
