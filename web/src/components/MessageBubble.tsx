@@ -340,7 +340,7 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
         {message.type !== 'text' && expired && <p className="attachment-expiry">{t('storage.expired')}</p>}
         {message.type === 'text' && (
           <ExpandableMessageText text={message.textContent ?? ''}>
-            <MessageMarkdown text={message.textContent ?? ''} taskLabel={t('message_task.label')}
+            <MessageMarkdown text={message.textContent ?? ''} composedImageIds={message.composedImageIds} taskLabel={t('message_task.label')}
               renderOwnedImage={node => <OwnedMarkdownImage node={node}/>}
               taskPending={isProcessing} onTaskToggle={canEditText ? toggleTask : undefined} />
           </ExpandableMessageText>

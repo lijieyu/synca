@@ -1,9 +1,11 @@
 import {createElement,Fragment,useMemo,type ReactNode} from 'react';
+import {splitComposedRecord} from '../markdown/composedRecord';
 import {parseMarkdown,type MarkdownNode} from '../markdown/parse';
 
 interface MarkdownControls {
  onTaskToggle?:(offset:number)=>void;
  taskPending?:boolean;
+ composedImageIds?:readonly string[];
  taskLabel?:string;
  /** The host must resolve this UUID against assets owned by the current account. */
  renderOwnedImage?:(node:MarkdownNode)=>ReactNode;
@@ -12,8 +14,13 @@ const ownedImage=/^synca-image:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[
 const visibleText=(node:MarkdownNode):string=>node.value??node.alt??node.children?.map(visibleText).join('')??'';
 
 /** Records and scratch previews share this renderer and the native parser contract. */
-export function MessageMarkdown({text,onTaskToggle,taskPending,taskLabel,renderOwnedImage}:{text:string}&MarkdownControls){
- const document=useMemo(()=>parseMarkdown(text),[text]);
+export function MessageMarkdown({text,onTaskToggle,taskPending,taskLabel,renderOwnedImage,composedImageIds}:{text:string}&MarkdownControls){
+ const document=useMemo(()=>{
+  const parts=splitComposedRecord(text,composedImageIds);
+  if(!parts)return parseMarkdown(text);
+  const caption=parseMarkdown(parts.caption),images=parseMarkdown(parts.images);
+  return {...caption,plain:false,children:[...caption.children,...images.children]};
+ },[text,composedImageIds]);
  if(document.plain)return <span className="message-plain">{text}</span>;
  function renderChildren(node:MarkdownNode):ReactNode{return node.children?.map((child,index)=><Fragment key={index}>{render(child)}</Fragment>);}
  function render(node:MarkdownNode):ReactNode {

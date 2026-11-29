@@ -669,7 +669,7 @@ export const MessageListView: React.FC = () => {
   );
   const onSent = (sentScope?:string) => {
     // A send may finish after navigating elsewhere or picking a newer search result.
-    if ((!sentScope||sentScope===composerScope) && activeList.current.listScope === listScope && activeList.current.searchSequence === searchSequence && !activeList.current.showSearch) {
+    if (!showScratchpad && (!sentScope||sentScope===composerScope) && activeList.current.listScope === listScope && activeList.current.searchSequence === searchSequence && !activeList.current.showSearch) {
       setSearchTarget(null);
       setSendScrollRequest(value => value + 1);
     }
@@ -839,8 +839,8 @@ export const MessageListView: React.FC = () => {
             </div>
           </div>
 
-          <InputBar key={token} isCollected={showCollections} availableScopeIds={window.syncaDesktop ? undefined : [ALL_CATEGORY_ID, ...categories.map(category => category.id), `collection:${ALL_CATEGORY_ID}`, ...categories.map(category => `collection:${category.id}`)]} fallbackScopeId={defaultCategory?.id} scopeId={composerScope} focusRequest={composerFocusRequest} categoryId={activeSendCategoryId} onSent={onSent} />
         </>}
+          <div style={{display:showScratchpad?'none':'contents'}}><InputBar isActive={!showScratchpad} key={token} isCollected={showCollections} availableScopeIds={window.syncaDesktop ? undefined : [ALL_CATEGORY_ID, ...categories.map(category => category.id), `collection:${ALL_CATEGORY_ID}`, ...categories.map(category => `collection:${category.id}`)]} fallbackScopeId={defaultCategory?.id} scopeId={composerScope} focusRequest={composerFocusRequest} categoryId={activeSendCategoryId} onSent={onSent} /></div>
       </main>
 
       {showSearch && <MessageSearch key={email} query={searchQuery} onQueryChange={setSearchQuery} messages={messages} categories={categories} currentCategoryId={undefined} onCancel={() => setShowSearch(false)} onSelect={selectSearchResult} onSelectScratch={selectScratchSearch} />}
