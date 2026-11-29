@@ -28,7 +28,7 @@ try {
   assert.deepEqual(await page.evaluate(()=>selection),original,'cancel restores selection');
   await page.mouse.dblclick(300,250);await page.waitForFunction(()=>window.finished?.action==='copy');assert.equal(await page.evaluate(()=>window.finishCount),1,'one double click creates exactly one copy');
 
-  assert.equal(await page.locator('#toolbar > button').count(),7,'seven icon buttons');
+  assert.equal(await page.locator('#toolbar > button').count(),8,'eight icon buttons');
   assert.equal((await page.locator('#toolbar').innerText()).trim(),'','no permanent toolbar text');
   assert.match(await page.locator('#size').innerText(),/1600 × 860 px/);
   await page.locator('#annotate').click();await page.locator('#annotation-options').waitFor();

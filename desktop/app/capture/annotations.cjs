@@ -11,9 +11,13 @@
   if(mark.type==='arrow'){const point=p=>({x:p.x+dx,y:p.y+dy});moved.from=point(mark.from);moved.to=point(mark.to);moved.head=mark.head.map(point);}
   return moved;
  }
+ const font=size=>`${size}px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif`;
+ const segmenter=new Intl.Segmenter(undefined,{granularity:'grapheme'});
+ const segments=text=>Array.from(segmenter.segment(text));
  function draw(c,m){
   c.save();c.globalAlpha=1;
   if(m.type==='redact'){c.fillStyle='#000000';c.fillRect(m.x,m.y,m.width,m.height);}
+  else if(m.type==='text'){c.font=font(m.fontSize);c.textBaseline='top';c.fillStyle=m.color;for(let i=0;i<m.lines.length;i++)c.fillText(m.lines[i],m.x,m.y+i*m.lineHeight);}
   else if(m.type==='arrow'){
    c.strokeStyle=m.color;c.fillStyle=m.color;c.lineWidth=m.stroke;c.lineCap='round';c.lineJoin='round';
    c.beginPath();c.moveTo(m.from.x,m.from.y);c.lineTo(m.to.x,m.to.y);c.stroke();
@@ -21,5 +25,5 @@
   }else{c.strokeStyle=m.color;c.lineWidth=m.stroke;c.strokeRect(m.x+m.stroke/2,m.y+m.stroke/2,Math.max(0,m.width-m.stroke),Math.max(0,m.height-m.stroke));}
   c.restore();
  }
- const api={arrow,translate,draw};if(typeof module!=='undefined')module.exports=api;else root.captureAnnotations=api;
+ const api={arrow,translate,draw,font,segments};if(typeof module!=='undefined')module.exports=api;else root.captureAnnotations=api;
 })(globalThis);
