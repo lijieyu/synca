@@ -29,6 +29,8 @@ not document content. No native install replacement, TF or production deployment
   This generates the renderer shared by Mac and Windows; no new installers yet.
 - Both builds retain the existing >500 kB chunk-size advisory; no build errors.
 - Fresh independent review: no blocking findings; diff whitespace check passed.
+- Targeted ESLint: zero errors; three existing hook-dependency warnings remain
+  in unrelated `revealMatch`/`finishDrag` effects.
 
 Evidence: `/Users/haer/Documents/ChatGPT/Synca/acceptance/note-placeholder-20261130/`
 contains light/dark blank, empty heading and typed heading captures, wide/narrow
@@ -40,3 +42,12 @@ Open Preview → 便笺. At an empty paragraph type `# ` or `## `; see a heading
 then enter text and see it disappear. Clear heading text and press Backspace to
 return to normal text. Immediately after conversion, Undo restores the literal
 Markdown prefix. Existing empty-note placement must match the previous version.
+
+## Preview delivery
+
+- Implementation: local commit `e28291e`.
+- URL: https://synca-preview.haerth.cn/
+- Published release: `/opt/synca-preview/web-releases/20261129T194722Z-e28291e-web`.
+- Deployment exited 0; authenticated HTML, assets and logo verified.
+  `productionUnchanged: true`; existing Preview API routing preserved.
+- Local screenshots use synthetic acceptance data, not the user's actual note.

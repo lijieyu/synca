@@ -8,6 +8,6 @@ Approach: add a view-only ProseMirror plugin to the desktop/web MarkdownEditor. 
 - [x] Write browser regression against the real acceptance surface: heading conversion does not resurrect the general hint; six heading levels, text/deletion, Backspace and undo; lists/quote/code; save/reload and light/dark layouts.
 - [x] Observe the current failure, then implement the minimal plugin, localized labels and heading-only CSS. Existing blank-note CSS must remain unchanged.
 - [x] Run targeted regressions and production Web/shared desktop renderer builds; inspect screenshots at desktop widths in both themes. Check the diff and get a fresh review.
-- [ ] Commit locally, deploy only Preview frontend with existing routing preserved; verify published assets and record evidence. Do not merge, TF, replace native installs or deploy production.
+- [x] Commit locally, deploy only Preview frontend with existing routing preserved; verify published assets and record evidence. Do not merge, TF, replace native installs or deploy production.
 
 Review focus: hint text must not serialize; empty formatted structures must not trigger the whole-note hint; input-rule undo and Backspace must work; updates must react to language/selection/remote content; empty-note geometry must be unchanged.
