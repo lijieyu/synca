@@ -39,6 +39,12 @@ function installCapture(mainWindow,cfg,services={}){
   // hides its Dock icon/windows and changes the desktop while we freeze a frame.
   const window=new BrowserWindow({...display.bounds,...(process.platform==='darwin'?{type:'panel'}:{}),frame:false,transparent:false,backgroundColor:'#18191c',show:false,resizable:process.platform==='win32',movable:false,skipTaskbar:true,alwaysOnTop:true,fullscreenable:process.platform==='win32',fullscreen:process.platform==='win32',hasShadow:false,enableLargerThanScreen:true,
    webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,preload:path.join(__dirname,'preload.cjs'),partition:`capture-${randomUUID()}`,backgroundThrottling:false}});
+  if(process.platform==='darwin'){
+   try{
+    if(services.configureWindow)services.configureWindow(window);
+    else if(!require(path.join(process.resourcesPath,'native','synca-capture-window.node')).configure(window.getNativeWindowHandle()))throw Error('Capture window animation configuration failed');
+   }catch(error){window.destroy();throw error;}
+  }
   window.setAlwaysOnTop(true,'screen-saver');window.setMenu(null);
   entry={window,display:display.bounds,payload:null};pool.set(display.id,entry);
   window.webContents.setWindowOpenHandler(()=>({action:'deny'}));window.webContents.on('will-navigate',event=>event.preventDefault());
@@ -85,7 +91,7 @@ function installCapture(mainWindow,cfg,services={}){
    for(const entry of entries)entry.window.showInactive();
    const target=entries.find(entry=>cursor.x>=entry.display.x&&cursor.x<entry.display.x+entry.display.width&&cursor.y>=entry.display.y&&cursor.y<entry.display.y+entry.display.height)||entries[0];target.window.focus();
    services.metrics?.({reused,readyMs:Date.now()-begun,displays:entries.length});
-  }catch(error){if(active===state){cancel();if(!disposed)await report(error);}}finally{starting=false;}
+  }catch(error){if(active===state||(!state&&!active)){cancel();if(!disposed)await report(error);}}finally{starting=false;}
  }
  function register(value){
   try{return globalShortcut.register(value,()=>void start());}
