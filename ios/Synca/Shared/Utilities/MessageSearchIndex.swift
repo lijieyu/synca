@@ -11,6 +11,12 @@ struct MessageSearchResult: Identifiable, Sendable {
     var id: String { message.id }
 }
 
+struct NoteSearchResult: Sendable {
+    let excerpt: String
+    let excerptRanges: [Range<Int>]
+    let matchCount: Int
+}
+
 /// Account-local, content-keyed tokens. The actor keeps transliteration off the UI actor
 /// and never retains messages removed from the caller's current snapshot.
 actor MessageSearchIndex {
@@ -73,18 +79,39 @@ actor MessageSearchIndex {
                 index = end
             }
         }
-        func matches(raw query: String, latin: String, phonetic: Bool) -> [Range<Int>] {
-            var ranges = raw.matches(query)
-            if phonetic { ranges += pinyin.matches(latin) + initials.matches(latin) }
+        func matches(_ query: Query, merging: Bool = true) -> [Range<Int>] {
+            var ranges = raw.matches(query.normalized)
+            if query.usePinyin { ranges += pinyin.matches(query.latin) + initials.matches(query.latin) }
             ranges.sort { $0.lowerBound == $1.lowerBound ? $0.upperBound < $1.upperBound : $0.lowerBound < $1.lowerBound }
-            var merged: [Range<Int>] = []
-            for range in ranges {
-                if let last = merged.last, range.lowerBound <= last.upperBound {
-                    merged[merged.count - 1] = last.lowerBound..<max(last.upperBound, range.upperBound)
-                } else { merged.append(range) }
+            return merging ? MessageSearchIndex.mergedRanges(ranges) : ranges.enumerated().compactMap { index, range in
+                index == 0 || range != ranges[index - 1] ? range : nil
             }
-            return merged
         }
+    }
+
+    private struct Query {
+        let normalized: String
+        let latin: String
+        let usePinyin: Bool
+
+        init?(_ query: String) {
+            normalized = MessageSearchIndex.normalized(query).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !normalized.isEmpty else { return nil }
+            latin = MessageSearchIndex.romanized(query).filter { !$0.isWhitespace && $0 != "'" }
+            usePinyin = latin.count >= 2 && latin.unicodeScalars.allSatisfy { (97...122).contains($0.value) }
+        }
+    }
+
+    private static func mergedRanges(_ ranges: [Range<Int>]) -> [Range<Int>] {
+        var merged: [Range<Int>] = []
+        for range in ranges {
+            if let last = merged.last, range.lowerBound <= last.upperBound {
+                merged[merged.count - 1] = last.lowerBound..<max(last.upperBound, range.upperBound)
+            } else {
+                merged.append(range)
+            }
+        }
+        return merged
     }
 
     private struct Entry {
@@ -131,12 +158,7 @@ actor MessageSearchIndex {
         let liveText = Set(messages.filter { !$0.isDeleted }.flatMap { [$0.textContent ?? "", $0.fileName ?? ""] })
         mappedFields = mappedFields.filter { liveText.contains($0.key) }
         mappedOrder.removeAll { !liveText.contains($0) }
-        let normalizedQuery = Self.normalized(query).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !normalizedQuery.isEmpty else { return [] }
-        let latinQuery = Self.romanized(query).filter { !$0.isWhitespace && $0 != "\'" }
-        let usePinyin = latinQuery.count >= 2 && latinQuery.unicodeScalars.allSatisfy {
-            (97...122).contains($0.value)
-        }
+        guard let query = Query(query) else { return [] }
         var matches: [(MessageSearchResult, Date)] = []
         for message in messages {
             guard !Task.isCancelled else { return [] }
@@ -154,12 +176,12 @@ actor MessageSearchIndex {
                 entries[message.id] = entry
             }
             let rank: Int
-            if entry.fields.contains(where: { $0.raw.value.contains(normalizedQuery) }) { rank = 0 }
-            else if usePinyin && entry.fields.contains(where: { $0.pinyin.value.contains(latinQuery) }) { rank = 1 }
-            else if usePinyin && entry.fields.contains(where: { $0.initials.value.contains(latinQuery) }) { rank = 2 }
+            if entry.fields.contains(where: { $0.raw.value.contains(query.normalized) }) { rank = 0 }
+            else if query.usePinyin && entry.fields.contains(where: { $0.pinyin.value.contains(query.latin) }) { rank = 1 }
+            else if query.usePinyin && entry.fields.contains(where: { $0.initials.value.contains(query.latin) }) { rank = 2 }
             else { continue }
-            let textRanges = mappedField(text).matches(raw: normalizedQuery, latin: latinQuery, phonetic: usePinyin)
-            let filenameRanges = mappedField(filename).matches(raw: normalizedQuery, latin: latinQuery, phonetic: usePinyin)
+            let textRanges = mappedField(text).matches(query)
+            let filenameRanges = mappedField(filename).matches(query)
             let preview = Self.excerpt(text.isEmpty ? filename : text, ranges: text.isEmpty ? filenameRanges : textRanges, tailContext: excerptTailContext)
             matches.append((MessageSearchResult(message: message, rank: rank, excerpt: preview.text,
                                                 excerptRanges: preview.ranges, filenameRanges: filenameRanges,
@@ -170,6 +192,68 @@ actor MessageSearchIndex {
             if $0.1 != $1.1 { return $0.1 > $1.1 }
             return $0.0.id > $1.0.id
         }.map(\.0)
+    }
+
+    // The note has no message ID or category. The caller supplies the current
+    // account's rendered text and the index retains only that latest snapshot.
+    private var indexedNote: (blocks: [String], fields: [Field])?
+
+    func searchNote(_ blocks: [String], query: String, excerptTailContext: Int = 48) -> NoteSearchResult? {
+        if indexedNote?.blocks != blocks { indexedNote = nil }
+        guard !blocks.isEmpty, let query = Query(query), !Task.isCancelled else { return nil }
+        let fields = indexedNote?.fields ?? blocks.map { Field($0, mapped: true) }
+        indexedNote = (blocks, fields)
+        var occurrences: [Range<Int>] = []
+        var offset = 0
+        for (block, field) in zip(blocks, fields) {
+            guard !Task.isCancelled else { return nil }
+            occurrences += field.matches(query, merging: false).map {
+                ($0.lowerBound + offset)..<($0.upperBound + offset)
+            }
+            offset += block.utf16.count + 1 // Newline separating searchable blocks in the excerpt.
+        }
+        guard !occurrences.isEmpty, !Task.isCancelled else { return nil }
+        let preview = Self.excerpt(blocks.joined(separator: "\n"), ranges: Self.mergedRanges(occurrences),
+                                   tailContext: excerptTailContext)
+        return NoteSearchResult(excerpt: preview.text, excerptRanges: preview.ranges, matchCount: occurrences.count)
+    }
+
+    nonisolated static func searchableNoteBlocks(_ document: MarkdownDocument) -> [String] {
+        func inlineText(_ node: MarkdownNode) -> String {
+            switch node.type {
+            case "break": return "\n"
+            case "image": return node.alt ?? ""
+            default: return node.value ?? node.source ?? (node.children ?? []).map(inlineText).joined()
+            }
+        }
+
+        func blocks(_ node: MarkdownNode) -> [String] {
+            switch node.type {
+            case "paragraph", "heading", "tableCell":
+                var result: [String] = []
+                var text = ""
+                for child in node.children ?? [] {
+                    if child.ownedImageID != nil {
+                        result.append(text)
+                        result.append(child.alt ?? "")
+                        text = ""
+                    } else {
+                        text += inlineText(child)
+                    }
+                }
+                return result + [text]
+            case "image": return [node.alt ?? ""]
+            default:
+                if let value = node.value ?? node.source { return [value] }
+                return (node.children ?? []).flatMap(blocks)
+            }
+        }
+
+        if document.plain {
+            return document.children.flatMap(blocks).flatMap { $0.components(separatedBy: "\n\n") }
+                .filter { !$0.isEmpty }
+        }
+        return document.children.flatMap(blocks).filter { !$0.isEmpty }
     }
 
     private static func romanized(_ value: String) -> String {

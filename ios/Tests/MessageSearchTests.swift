@@ -109,6 +109,31 @@ struct MessageSearchTests {
         precondition((accents[0].excerpt as NSString).substring(with: NSRange(location: accentRange.lowerBound, length: accentRange.count)) == "Cafe\u{0301}")
         let named = await index.search([record("f", "caption", file: "😀会议纪要.pdf")], query: "hyjy")
         precondition(named[0].filenameRanges == [2..<6])
-        print("PASS native search: literal, pinyin, initials, scope, deleted/completed, stable rank, filename, edits/reset, traditional, accents/width, long excerpt, mixed Latin")
+        let noteText = "😀Cafe\u{0301}：面试面试，面試。"
+        for query in ["mianshi", "ms"] {
+            let note = await index.searchNote([noteText], query: query)
+            precondition(note?.matchCount == 3, "Count adjacent and traditional phonetic hits individually")
+            precondition(note?.excerptRanges == [8..<12, 13..<15], "Merge adjacent preview highlights only")
+        }
+        let accentNote = await index.searchNote([noteText], query: "cafe")
+        precondition(accentNote?.excerptRanges == [2..<7], "Preserve composed UTF-16 characters")
+        let separateBlocks = await index.searchNote(["面", "试"], query: "mianshi")
+        precondition(separateBlocks == nil, "Never match across editor blocks")
+        let blankNote = await index.searchNote([noteText], query: " \n ")
+        let changedNote = await index.searchNote(["新的任务"], query: "mianshi")
+        precondition(blankNote == nil && changedNote == nil, "Blank queries and removed content cannot match")
+        let markdown = MarkdownParser(resourceURL: URL(fileURLWithPath: CommandLine.arguments[1]))
+        let document = await markdown.parseAsync("""
+        # 面试**准备**
+
+        ![笔记截图](synca-image:01234567-0123-0123-0123-012345678901)
+
+        - 面试记录
+        """)
+        let noteBlocks = MessageSearchIndex.searchableNoteBlocks(document)
+        precondition(noteBlocks == ["面试准备", "笔记截图", "面试记录"], "Index readable Markdown blocks and owned image alt text")
+        let hiddenURL = await index.searchNote(noteBlocks, query: "01234567")
+        precondition(hiddenURL == nil, "Internal asset IDs are excluded from search")
+        print("PASS native search: literal, pinyin, initials, scope, deleted/completed, stable rank, filename, edits/reset, traditional, accents/width, long excerpt, mixed Latin, note Markdown, repeated note hits")
     }
 }

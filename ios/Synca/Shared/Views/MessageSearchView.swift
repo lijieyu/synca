@@ -8,20 +8,32 @@ import UIKit
 /// Search owns its index and scope so dismissing it cannot mutate the feed.
 struct MessageSearchView: View {
     @EnvironmentObject private var syncManager: SyncManager
+    @ObservedObject private var api = APIClient.shared
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
     let currentCategoryID: String?
     @Binding var query: String
     let onSelect: (MessageSearchResult) -> Bool
+    let onSelectNote: ((String) -> Void)?
     @State private var hasDraft = false
     @State private var clearRevision = 0
     @State private var currentOnly = false
     @State private var results: [MessageSearchResult] = []
+    @State private var noteSource: NoteSource?
+    @State private var noteLookup: NoteLookup?
     @State private var displayedQuery = ""
     @State private var unavailable = false
     @State private var revision = 0
     @State private var index = MessageSearchIndex()
     @ScaledMetric(relativeTo: .body) private var queryFieldHeight = 22.0
+
+    init(currentCategoryID: String?, query: Binding<String>, onSelect: @escaping (MessageSearchResult) -> Bool,
+         onSelectNote: ((String) -> Void)? = nil) {
+        self.currentCategoryID = currentCategoryID
+        self._query = query
+        self.onSelect = onSelect
+        self.onSelectNote = onSelectNote
+    }
 
     var body: some View {
         #if os(macOS)
@@ -62,16 +74,24 @@ struct MessageSearchView: View {
                 }.pickerStyle(.segmented).labelsHidden()
             }
             if unavailable { Text("search.unavailable").font(.callout).foregroundStyle(.secondary) }
-            if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || displayedQuery.isEmpty {
+            if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (displayedQuery.isEmpty && visibleNote == nil) {
                 emptyState("search.prompt", symbol: "magnifyingglass")
-            } else if results.isEmpty {
-                emptyState("search.empty", symbol: "doc.text.magnifyingglass")
+            } else if results.isEmpty && visibleNote == nil {
+                if let noteRequest, noteLookup?.request != noteRequest {
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    emptyState("search.empty", symbol: "doc.text.magnifyingglass")
+                }
             } else {
-                Text(String(format: String(syncaLocalized: "search.count"), results.count))
+                Text(String(format: String(syncaLocalized: "search.count"), results.count + (visibleNote == nil ? 0 : 1)))
                     .font(.caption).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 ScrollView {
                     LazyVStack(spacing: 0) {
+                        if let note = visibleNote, let request = noteRequest {
+                            noteRow(note, request: request)
+                            if !results.isEmpty { Divider() }
+                        }
                         ForEach(results) { result in
                             Button {
                                 unavailable = !onSelect(result)
@@ -131,6 +151,109 @@ struct MessageSearchView: View {
             guard !Task.isCancelled else { return }
             results = matches
             displayedQuery = requestedQuery
+        }
+        .task(id: noteAccount) {
+            guard let account = noteAccount else { noteSource = nil; return }
+            let store = ScratchpadStore.shared(account: account)
+            for await draft in store.$draft.values {
+                guard !Task.isCancelled, noteAccount == account else { break }
+                noteSource = NoteSource(account: account, content: draft.content, updatedAt: draft.updatedAt)
+            }
+        }
+        .task(id: noteAccount) {
+            guard let account = noteAccount else { return }
+            await ScratchpadStore.shared(account: account).sync()
+        }
+        .task(id: noteRequest) {
+            guard let request = noteRequest else {
+                noteLookup = nil
+                _ = await index.searchNote([], query: "")
+                return
+            }
+            let document = await MarkdownParser.shared.parseAsync(request.source.content)
+            guard !Task.isCancelled else { return }
+            let matches = await index.searchNote(MessageSearchIndex.searchableNoteBlocks(document), query: request.query,
+                                                 excerptTailContext: excerptTailContext)
+            guard !Task.isCancelled, request == noteRequest else { return }
+            noteLookup = NoteLookup(request: request, result: matches)
+        }
+    }
+
+    private struct NoteSource: Equatable {
+        let account: String
+        let content: String
+        let updatedAt: String?
+    }
+
+    private struct NoteRequest: Equatable {
+        let source: NoteSource
+        let query: String
+    }
+
+    private struct NoteLookup {
+        let request: NoteRequest
+        let result: NoteSearchResult?
+    }
+
+    private var noteAccount: String? {
+        guard onSelectNote != nil, api.isAuthenticated, let account = api.currentUserId, !account.isEmpty else { return nil }
+        return account
+    }
+
+    private var noteRequest: NoteRequest? {
+        guard !currentOnly, let source = noteSource, !source.content.isEmpty, source.account == noteAccount,
+              !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return NoteRequest(source: source, query: query)
+    }
+
+    private var visibleNote: NoteSearchResult? {
+        guard let noteLookup, noteLookup.request == noteRequest else { return nil }
+        return noteLookup.result
+    }
+
+    private func noteRow(_ note: NoteSearchResult, request: NoteRequest) -> some View {
+        Button {
+            guard request == noteRequest else { return }
+            onSelectNote?(request.query)
+        } label: {
+            VStack(alignment: .leading, spacing: 7) {
+                highlightedText(note.excerpt, ranges: note.excerptRanges)
+                    .font(.body).foregroundStyle(.primary).lineLimit(3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        noteSourceLabel.fixedSize()
+                        Spacer(minLength: 8)
+                        noteHitCount(note.matchCount).fixedSize()
+                        noteDate(request.source.updatedAt).fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 5) {
+                        noteSourceLabel
+                        noteHitCount(note.matchCount)
+                        noteDate(request.source.updatedAt)
+                    }
+                }.font(.caption).foregroundStyle(.secondary)
+            }.padding(.vertical, 14).padding(.horizontal, 6).contentShape(Rectangle())
+        }.buttonStyle(SearchResultButtonStyle())
+            .accessibilityIdentifier("search-result-note")
+    }
+
+    private var noteSourceLabel: some View {
+        Label("scratch.title", systemImage: "square.and.pencil")
+            .padding(.horizontal, 7).padding(.vertical, 3)
+            .background(Color.secondary.opacity(0.1), in: Capsule())
+    }
+
+    private func noteHitCount(_ count: Int) -> Text {
+        Text(String(format: String(syncaLocalized: "search.note_matches"), count))
+    }
+
+    @ViewBuilder
+    private func noteDate(_ timestamp: String?) -> some View {
+        if let timestamp,
+           let date = (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(timestamp))
+                ?? (try? Date.ISO8601FormatStyle().parse(timestamp)) {
+            Text(SyncaMessage.formatRelativeDate(date)).monospacedDigit()
         }
     }
 
