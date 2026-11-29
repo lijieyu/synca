@@ -53,7 +53,7 @@ export function markdownToEditor(source:string):EditorNode {
  function cellBlocks(cell:MarkdownNode):EditorNode[]{
   const blocks=textBlocks(cell);
   // GFM cells have one inline flow. Mixed image/text source stays lossless and literal.
-  return blocks.length===1?blocks:[{type:'paragraph',content:(cell.children??[]).flatMap(child=>child.type==='image'?[{type:'rawInline',attrs:{source:child.source??''}}]:inline(child))}];
+  return blocks.length===1?blocks:[{type:'paragraph',content:(cell.children??[]).flatMap(child=>{const nodes=inline(child);return nodes.some(n=>n.type==='ownedImage')?[{type:'rawInline',attrs:{source:source.slice(child.position?.start.offset,child.position?.end.offset)}}]:nodes;})}];
  }
  const content=parseMarkdown(source,true).children.flatMap(block);
  return {type:'doc',content:content.length?content:[{type:'paragraph'}]};

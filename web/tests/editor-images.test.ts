@@ -85,3 +85,14 @@ test('reference links/images remain interactive schema content with reference fo
   saved=editorToMarkdown(doc.toJSON());assert.ok(saved.includes('][id]'));assert.ok(saved.includes('![photo][asset]'));
  }
 });
+
+test('nested image links and marks in mixed cells stay valid and lossless',()=>{
+ for(const image of [`[![one](${a})](https://example.org)`,`**![one](${a})**`,`*[![one](${a})](https://example.org)*`]){
+  let source=`| first | second |\n| --- | --- |\n| before ${image} after | two |`;
+  for(let i=0;i<3;i++){
+   const doc=schema.nodeFromJSON(markdownToEditor(source));assert.doesNotThrow(()=>doc.check());
+   assert.equal(doc.firstChild?.child(1).childCount,2);assert.equal(doc.firstChild?.child(1).child(1).textContent,'two');
+   source=editorToMarkdown(doc.toJSON());assert.ok(source.includes(image));assert.ok(source.includes('before '));assert.ok(source.includes(' after'));
+  }
+ }
+});
