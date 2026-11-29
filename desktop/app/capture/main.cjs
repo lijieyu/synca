@@ -1,8 +1,9 @@
 const {app,BrowserWindow,desktopCapturer,screen,systemPreferences,globalShortcut,ipcMain,clipboard,ClipboardItem,nativeImage,dialog,shell}=require('electron');
-const fs=require('node:fs/promises'),prefsFs=require('node:fs'),{randomUUID}=require('node:crypto'),path=require('node:path'),{promisify}=require('node:util'),{execFile}=require('node:child_process'),{pathToFileURL}=require('node:url');
+const fs=require('node:fs/promises'),{randomUUID}=require('node:crypto'),path=require('node:path'),{promisify}=require('node:util'),{execFile}=require('node:child_process'),{pathToFileURL}=require('node:url');
 const execute=promisify(execFile),{validateSelection}=require('./selection.cjs'),{pixels}=require('./geometry.cjs');
 const {isCaptureDocument}=require('./trusted-document.cjs');
 const {captureShortcut}=require('./shortcut.cjs');
+const {createCapturePreferences}=require('./preferences.cjs');
 const DEFAULT=captureShortcut(process.platform);
 function language(){const value=app.getLocale().toLowerCase();return /zh-(tw|hk|hant)/.test(value)?'zh-Hant':value.startsWith('zh')?'zh':'en';}
 async function windowBounds(){
@@ -18,7 +19,7 @@ async function windowBounds(){
  return result.filter(r=>['x','y','width','height'].every(key=>Number.isFinite(r[key]))&&r.width>0&&r.height>0).map(r=>process.platform==='win32'?screen.screenToDipRect(null,{x:r.x,y:r.y,width:r.width,height:r.height}):r);
 }
 function installCapture(mainWindow,cfg,services={}){
- const preferences=path.join(app.getPath('userData'),'capture-preferences.json');let shortcut=DEFAULT,shortcutError=false,active=null,starting=false,activeLanguage=language(),disposed=false;
+ const preferences=createCapturePreferences(app.getPath('userData'),app.getPath('downloads'));let shortcut=DEFAULT,shortcutError=false,active=null,starting=false,activeLanguage=language(),disposed=false;
  const pool=new Map();
  const trustedMain=e=>e.sender===mainWindow.webContents&&e.senderFrame===e.sender.mainFrame&&new URL(e.senderFrame.url).origin===cfg.home;
  const overlayURL=pathToFileURL(path.join(__dirname,'index.html')).href;
@@ -88,18 +89,10 @@ function installCapture(mainWindow,cfg,services={}){
   try{return globalShortcut.register(value,()=>void start());}
   catch{return false;}
  }
- function saveShortcut(value){
-  const temp=preferences+'.'+randomUUID()+'.tmp';
-  try{
-   prefsFs.writeFileSync(temp,JSON.stringify({shortcut:value}),{mode:0o600,flag:'wx'});
-   prefsFs.renameSync(temp,preferences);
-  }catch(error){
-   try{prefsFs.rmSync(temp,{force:true});}catch{}
-   throw error;
-  }
- }
+ function saveShortcut(value){preferences.update({shortcut:value});}
+
  try{
-  const value=JSON.parse(prefsFs.readFileSync(preferences,'utf8')).shortcut;
+  const value=preferences.read().shortcut;
   if(typeof value==='string'&&value.length<80)shortcut=captureShortcut(process.platform,value);
  }catch{}
  shortcutError=!register(shortcut);
@@ -136,9 +129,12 @@ function installCapture(mainWindow,cfg,services={}){
    if(image.isEmpty()||size.width!==expected.width||size.height!==expected.height)throw Error('Invalid crop size');
    if(value.action==='copy'){await (services.clipboard??clipboard).write([new ClipboardItem({'image/png':new Blob([image.toPNG()],{type:'image/png'})})]);cancel();return{ok:true};}
    for(const item of state.entries)item.window.setAlwaysOnTop(false);
-   const result=await (services.dialog??dialog).showSaveDialog(entry.window,{defaultPath:path.join(app.getPath('pictures'),`Synca-${new Date().toISOString().replace(/[:.]/g,'-')}.png`),filters:[{name:'PNG',extensions:['png']}]});
+   const result=await (services.dialog??dialog).showSaveDialog(entry.window,{defaultPath:path.join(preferences.directory(),`Synca-${new Date().toISOString().replace(/[:.]/g,'-')}.png`),filters:[{name:'PNG',extensions:['png']}]});
    if(active!==state||result.canceled||!result.filePath)return{cancelled:true};
-   await fs.writeFile(result.filePath,image.toPNG());if(active===state)cancel();return{ok:true};
+   await fs.writeFile(result.filePath,image.toPNG());
+   // Only successful writes update this preference; a cancelled dialog never changes it.
+   try{preferences.update({saveDirectory:path.dirname(result.filePath)});}catch(error){console.warn('[capture] save directory preference failed',error?.code??'unknown');}
+   if(active===state)cancel();return{ok:true};
   }catch(error){console.warn('[capture] finish failed',error?.message??'unknown');return{error:true};}finally{state.finishing=false;if(active===state)for(const item of state.entries)if(!item.window.isDestroyed())item.window.setAlwaysOnTop(true,'screen-saver');}
  });
  mainWindow.on('closed',()=>{dispose();globalShortcut.unregister(shortcut);ipcMain.removeListener('capture:cancel',onCancel);for(const channel of ['desktop:capture-settings','desktop:capture-shortcut','desktop:capture-start','capture:load','capture:ready','capture:finish'])ipcMain.removeHandler(channel);});
