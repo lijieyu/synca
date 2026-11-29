@@ -1,7 +1,8 @@
 import SwiftUI
 import PhotosUI
 
-struct ScratchpadView: View {
+struct ScratchpadView<TrailingActions: View>: View {
+    private let trailingActions: TrailingActions
     @StateObject private var store: ScratchpadStore
     private let searchQuery: String
     private let searchRequest: UUID?
@@ -27,11 +28,12 @@ struct ScratchpadView: View {
     @State private var deleteCopy: String?
     @State private var deleteImage: String?
     @Environment(\.scenePhase) private var scenePhase
-    init(account: String, searchQuery: String = "", searchRequest: UUID? = nil, onDismissSearch: @escaping () -> Void = {}) {
+    init(account: String, searchQuery: String = "", searchRequest: UUID? = nil, onDismissSearch: @escaping () -> Void = {}, @ViewBuilder trailingActions: () -> TrailingActions) {
         _store = StateObject(wrappedValue: ScratchpadStore.shared(account: account))
         self.searchQuery = searchQuery
         self.searchRequest = searchRequest
         self.onDismissSearch = onDismissSearch
+        self.trailingActions = trailingActions()
     }
     var body: some View {
         VStack(spacing: 0) {
@@ -155,7 +157,7 @@ struct ScratchpadView: View {
                 }
             }
         }
-        ToolbarItem(placement: .topBarLeading) {
+        ToolbarItemGroup(placement: .topBarTrailing) {
             Button {
                 Task {
                     guard let position = await commands.bookmark() else { store.error = String(syncaLocalized: "scratch.editor_error"); return }
@@ -167,6 +169,7 @@ struct ScratchpadView: View {
                 else { Image(systemName:"photo.badge.plus") }
             }.disabled(store.insertingImages || store.remote != nil)
              .accessibilityLabel(Text("scratch.image")).accessibilityIdentifier("note-add-image")
+            trailingActions
         }
     }
     #endif

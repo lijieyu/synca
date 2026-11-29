@@ -680,11 +680,27 @@ struct MessageListView: View {
 
     @ViewBuilder private var singleMessageContent: some View {
         if syncManager.showingScratchpad {
-            ScratchpadView(account: APIClient.shared.currentUserId ?? "signed-in", searchQuery: noteSearchQuery, searchRequest: noteSearchRequest, onDismissSearch: { noteSearchQuery = ""; noteSearchRequest = nil }).id(APIClient.shared.currentUserId)
+            ScratchpadView(account: APIClient.shared.currentUserId ?? "signed-in", searchQuery: noteSearchQuery, searchRequest: noteSearchRequest, onDismissSearch: { noteSearchQuery = ""; noteSearchRequest = nil }) {
+                #if os(iOS)
+                workspaceActionButtons
+                #else
+                EmptyView()
+                #endif
+            }.id(APIClient.shared.currentUserId)
                 #if os(iOS)
                 .environment(\.sidebarEdgePan, noteSidebarPan)
                 #endif
         } else { messageContent }
+    }
+
+    // Leave room for the sidebar target, count badge and trailing actions on compact phones.
+    private static let phoneToolbarTitleMaximumWidth: CGFloat = 84
+    private var toolbarTitleMaximumWidth: CGFloat? {
+        #if os(iOS)
+        phoneLayout ? Self.phoneToolbarTitleMaximumWidth : nil
+        #else
+        nil
+        #endif
     }
 
     private var libraryCategoryMenu: some View {
@@ -701,11 +717,15 @@ struct MessageListView: View {
             }
         } label: {
             HStack(spacing: 5) {
-                if let category = syncManager.categories.first(where: { $0.id == syncManager.collectionCategoryId }) {
-                    Text(category.isDefault ? String(syncaLocalized: "message_category.default_badge") : category.name).lineLimit(1)
-                } else { Text("collections.title").lineLimit(1) }
+                Group {
+                    if let category = syncManager.categories.first(where: { $0.id == syncManager.collectionCategoryId }) {
+                        Text(category.isDefault ? String(syncaLocalized: "message_category.default_badge") : category.name)
+                    } else { Text("collections.title") }
+                }.lineLimit(1).truncationMode(.tail)
+                    .frame(maxWidth: toolbarTitleMaximumWidth, alignment: .leading)
                 Image(systemName: "chevron.down").font(.caption2)
-            }.font(.subheadline.weight(.semibold)).padding(.horizontal, 6).frame(minHeight: 44)
+            }.font(.subheadline.weight(.semibold)).padding(.trailing, 8).frame(minHeight: 44)
+                .fixedSize(horizontal: toolbarTitleMaximumWidth != nil, vertical: false)
         }.accessibilityLabel(Text("collections.category")).accessibilityIdentifier("collection-category")
     }
 
@@ -980,33 +1000,44 @@ struct MessageListView: View {
     #if os(iOS)
     @ToolbarContentBuilder
     private var actionToolbarItems: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) { searchButton }
-        ToolbarItem(placement: .topBarTrailing) {
-            refreshButton.accessibilityLabel(Text("message_list.sync")).accessibilityIdentifier("phone-sync")
+        if !syncManager.showingScratchpad {
+            ToolbarItemGroup(placement: .topBarTrailing) { workspaceActionButtons }
         }
-        ToolbarItem(placement: .topBarTrailing) {
-            if !syncManager.showingCollections && !syncManager.showingScratchpad { clearAllButton.accessibilityIdentifier("phone-clear") }
+    }
+
+    @ViewBuilder private var workspaceActionButtons: some View {
+        searchButton
+        refreshButton.accessibilityLabel(Text("message_list.sync")).accessibilityIdentifier("phone-sync")
+        if !syncManager.showingCollections && !syncManager.showingScratchpad {
+            clearAllButton.accessibilityIdentifier("phone-clear")
         }
-        if !phoneLayout { ToolbarItem(placement: .topBarTrailing) {
+        if !phoneLayout {
             Button { showIOSSettings = true } label: { Image(systemName: "person.crop.circle") }
                 .accessibilityLabel(Text("settings.title"))
                 .keyboardShortcut(",", modifiers: .command)
-        } }
+        }
+    }
+
+    private var sidebarToolbarGlyph: some View {
+        Image(systemName: "sidebar.left")
+            .font(.system(size: 18, weight: .regular)).foregroundStyle(.secondary)
+            .frame(width: 44, height: 44)
     }
 
     @ToolbarContentBuilder
     private var titleToolbarItem: some ToolbarContent {
         if phoneLayout {
             ToolbarItem(placement: .topBarLeading) {
-                HStack(spacing: 4) {
+                HStack(spacing: 0) {
                 Button { toggleDrawer(true) } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "sidebar.left")
-                            .font(.system(size: 18, weight: .regular)).foregroundStyle(.secondary)
+                    HStack(spacing: 0) {
+                        sidebarToolbarGlyph
+                        HStack(spacing: 8) {
                         if !syncManager.showingCollections {
                             Text(selectedCategoryTitle)
                                 .font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                                 .lineLimit(1).truncationMode(.tail)
+                                .frame(maxWidth: toolbarTitleMaximumWidth, alignment: .leading)
                         }
                         if !syncManager.showingCollections && !syncManager.showingScratchpad { Text("\(todoCount(for: selectedFilterCategoryId))")
                             .font(.caption.weight(.semibold)).monospacedDigit()
@@ -1016,14 +1047,17 @@ struct MessageListView: View {
                             .background(categoryBadgeColor.opacity(colorScheme == .dark ? 0.24 : 0.14), in: Capsule())
                             .fixedSize().accessibilityHidden(true) }
                     }
-                    .padding(.trailing, syncManager.showingScratchpad ? 8 : 0)
-                    .frame(maxWidth: syncManager.showingCollections ? 44 : 154, minHeight: 44, alignment: syncManager.showingCollections ? .center : .leading)
-
+                        .padding(.trailing, syncManager.showingCollections ? 0 : 8)
+                    }
+                    .frame(minHeight: 44)
+                    .fixedSize(horizontal: true, vertical: false)
                 }
+                .buttonStyle(.plain)
+                .labelStyle(.titleAndIcon)
                 .accessibilityIdentifier("phone-categories")
                 .accessibilityLabel(syncManager.showingCollections || syncManager.showingScratchpad ? Text(selectedCategoryTitle) : Text(selectedCategoryTitle) + Text("、") + Text(String(format: String(syncaLocalized: "message_list.pending_count"), todoCount(for: selectedFilterCategoryId))))
                 .accessibilityHint(Text("message_category.section_title"))
-                if syncManager.showingCollections { libraryCategoryMenu }
+                if syncManager.showingCollections { libraryCategoryMenu.buttonStyle(.plain) }
                 }
             }
         } else if !syncManager.showingScratchpad {
