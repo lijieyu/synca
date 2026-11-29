@@ -1,3 +1,4 @@
+import { syncCompositionReferences, hasExpiredCompositionImage } from './compositionReferences.js';
 import { categoryColorSchema, categoryColorHexSchema, categoryColorPatch } from './categoryPalette.js';
 import { trimmedRecordTextSchema } from './recordText.js';
 import { nextMessageTimestamp } from './messageRevision.js';
@@ -156,9 +157,14 @@ export async function updateMessages(actor: Actor, args: z.infer<typeof mutation
                 (row.attachment_expires_at && row.attachment_expires_at <= new Date().toISOString()))) throw new AIError(410, 'attachment_expired');
             if (args.textContent !== undefined && row.type !== 'text') throw new AIError(400, 'text_message_required');
             const now = new Date(Math.max(Date.now(), Date.parse(row.updated_at) + 1)).toISOString();
+            if (args.isCollected && !row.collected_at && row.composition_image_ids &&
+                await hasExpiredCompositionImage(trx,row.id,args.textContent ?? row.text_content ?? '',now)) {
+                throw new AIError(410,'attachment_expired');
+            }
             const patch = { updated_at: nextMessageTimestamp(now), ...(args.isCollected ? {collected_at: row.collected_at ?? now, is_cleared: 0, attachment_expires_at: null} : {}), ...(args.textContent !== undefined ? { text_content: args.textContent } : {}),
                 ...(args.categoryId ? { category_id: args.categoryId } : {}), ...(args.isCleared !== undefined ? { is_cleared: args.isCleared ? 1 : 0 } : {}) };
             await trx.updateTable('messages').set(patch).where('id', '=', item.id).where('user_id', '=', actor.userId).execute();
+            if (args.textContent !== undefined) await syncCompositionReferences(trx,actor.userId,'record',row.id,args.textContent);
             before.push({ id: row.id, updatedAt: row.updated_at });
             const committed = await trx.selectFrom('messages').select('updated_at').where('id', '=', row.id).executeTakeFirstOrThrow();
             after.push({ id: row.id, updatedAt: committed.updated_at });

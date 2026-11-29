@@ -1,3 +1,5 @@
+import { ComposerImage } from './ComposerImages';
+import { createImageDrafts, imageRowLength, MAX_DRAFT_IMAGES, MAX_IMAGE_BYTES, MAX_COMPOSITION_BYTES, supportedImageTypes } from '../utils/imageDrafts';
 import { createComposerDrafts } from '../utils/composerDrafts';
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { api, DailyLimitError, StorageError } from '../api/client';
@@ -11,7 +13,8 @@ import { useAuth } from '../contexts/AuthContext';
 
 interface Props {
   isCollected?: boolean;
-  onSent: () => void;
+  onSent: (sentScope:string) => void;
+  isActive?: boolean;
   categoryId?: string | null;
   focusRequest?: number;
   scopeId?: string;
@@ -27,17 +30,30 @@ const SendIcon = ({ size = 30, color = 'currentColor' }: { size?: number; color?
   </svg>
 );
 
-export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = false, scopeId, availableScopeIds, fallbackScopeId, focusRequest = 0 }) => {
+export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = false, isActive = true, scopeId, availableScopeIds, fallbackScopeId, focusRequest = 0 }) => {
   const { accessStatus } = useAuth();
   const uploadController = useRef<AbortController | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
-  const [retryAttachment, setRetryAttachment] = useState<{ file: File; image: boolean; categoryId?: string | null; isCollected: boolean } | null>(null);
-  useEffect(() => () => uploadController.current?.abort(), []);
+  type FileRetry = {file:File; scope:string; categoryId:string|null; isCollected:boolean};
+  const [retryAttachment,setRetryAttachment] = useState<FileRetry|null>(null);
+  const [retryImages,setRetryImages] = useState<{scope:string;files:readonly File[];text:string}|null>(null);
+  const mounted = useRef(false);
+  const sending = useRef(false);
+  React.useLayoutEffect(()=>{
+    mounted.current=true;
+    return ()=>{ mounted.current=false; uploadController.current?.abort(); };
+  },[]);
   const [drafts] = useState(() => createComposerDrafts());
+  const [imageDrafts] = useState(createImageDrafts);
   const scope = scopeId ?? categoryId ?? 'default';
-  const { text } = React.useSyncExternalStore(drafts.subscribe, () => drafts.get(scope));
-  const characterCount = messageTextLength(text);
+  const {text} = React.useSyncExternalStore(drafts.subscribe, () => drafts.get(scope));
+  const images = React.useSyncExternalStore(imageDrafts.subscribe,()=>imageDrafts.files(scope));
+  const characterCount = messageTextLength(text) + imageRowLength(images.length,Boolean(text.trim()));
   const overLimit = characterCount > MESSAGE_TEXT_LIMIT;
+  const hasContent = Boolean(text.trim() || images.length);
+  const tooManyImages = images.length > MAX_DRAFT_IMAGES;
+  const activeScope = useRef<string|null>(isActive ? scope : null);
+  React.useLayoutEffect(()=>{ activeScope.current=isActive ? scope : null; },[scope,isActive]);
   const [isSending, setIsSending] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [showToast, setShowToast] = useState(false);
@@ -48,14 +64,13 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
   const transferStatusRef = useRef<HTMLDivElement>(null);
   const { t } = useTranslation();
 
-  const supportedImageMimeTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'image/gif']);
   const maxDocumentSize = 200 * 1024 * 1024;
   useEffect(() => {
-    textareaRef.current?.focus({ preventScroll: true });
+    if (activeScope.current) textareaRef.current?.focus({ preventScroll: true });
   }, []);
 
   useEffect(() => {
-    if (focusRequest > 0) textareaRef.current?.focus({ preventScroll: true });
+    if (activeScope.current && focusRequest > 0) textareaRef.current?.focus({ preventScroll: true });
   }, [focusRequest]);
 
   const autoGrow = useCallback(() => {
@@ -70,9 +85,10 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
     // Let an in-flight send clear its captured draft before recovering deleted scopes.
     if (!isSending && availableScopeIds && fallbackScopeId) {
       drafts.recoverScopes(availableScopeIds, fallbackScopeId, previousScope.current);
+      imageDrafts.recover(availableScopeIds,fallbackScopeId);
     }
     previousScope.current = scope;
-  }, [drafts, scope, availableScopeIds, fallbackScopeId, isSending]);
+  }, [drafts, imageDrafts, scope, availableScopeIds, fallbackScopeId, isSending]);
 
   React.useLayoutEffect(() => {
     const draft = drafts.get(scope);
@@ -91,108 +107,123 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
     }
   };
 
+  const showError = (key:string) => { setToastMsg(t(key)); setShowToast(true); };
+
   const handleSendText = async () => {
     const trimmed = text.trim();
-    if (!trimmed || isSending || overLimit) return;
-
-    // Move focus before disabling the send button. The read-only editor can keep it
-    // during the request, leaving subsequent navigation in control.
-    textareaRef.current?.focus({ preventScroll: true });
+    if (!hasContent || sending.current || overLimit || tooManyImages) return;
+    if (images.reduce((total,file)=>total+file.size,0)>MAX_COMPOSITION_BYTES) { showError('storage.image_batch_too_large'); return; }
+    textareaRef.current?.focus({preventScroll:true});
+    sending.current=true;
     setIsSending(true);
+    const controller = new AbortController();
+    uploadController.current=controller;
     try {
-      await api.sendTextMessage(trimmed, categoryId, isCollected);
-      if (drafts.get(scope).text === text) drafts.set(scope, '', 0, 0);
-      onSent();
-    } catch (e) {
-      console.error(e);
-      if (e instanceof DailyLimitError) {
-        setLimitReason('quota');
+      if (images.length) {
+        setProgress(0);
+        setRetryImages(null);
+        await api.sendComposedMessage(text,images,imageDrafts.attempt(scope,text,categoryId ?? null),categoryId,{
+          isCollected,signal:controller.signal,onProgress:value=>{if(mounted.current)setProgress(value);},
+        });
       } else {
-        setToastMsg(t('storage.text_send_failed'));
-        setShowToast(true);
+        await api.sendTextMessage(trimmed,categoryId,isCollected);
+      }
+      if (!mounted.current) return;
+      if (drafts.get(scope).text===text) drafts.set(scope,'',0,0);
+      if (images.length && imageDrafts.files(scope)===images) imageDrafts.clear(scope);
+      onSent(scope);
+    } catch (error) {
+      if (!mounted.current) return;
+      if (images.length) setRetryImages({scope,files:images,text});
+      if (error instanceof DailyLimitError) setLimitReason('quota');
+      else if (error instanceof StorageError && error.code==='storage_limit_reached') showError('storage.full');
+      else if (!(error instanceof DOMException && error.name==='AbortError')) showError(images.length?'storage.image_send_failed':'storage.text_send_failed');
+    } finally {
+      uploadController.current=null;
+      sending.current=false;
+      if (mounted.current) {
+        if (activeScope.current===scope) keepAttachmentFocus();
+        setProgress(null);
+        setIsSending(false);
       }
     }
-    setIsSending(false);
   };
 
-  const sendAttachment = async (file: File, image: boolean, targetCategoryId = categoryId, targetCollection = isCollected) => {
-    if (isSending) return;
-    if (!image && !accessStatus?.isUnlimited) { setRetryAttachment({ file, image, categoryId: targetCategoryId ?? null, isCollected: targetCollection }); setLimitReason('upload'); return; }
-    if (file.size > (image ? 50 * 1024 * 1024 : maxDocumentSize)) {
-      setToastMsg(t(image ? 'storage.image_too_large' : 'message_file.error_too_large')); setShowToast(true); return;
-    }
-    const controller = new AbortController();
-    uploadController.current = controller;
+  const sendFile = async (file:File, target:FileRetry={file,scope,categoryId:categoryId??null,isCollected}) => {
+    if (sending.current) return;
+    if (!accessStatus?.isUnlimited) { setRetryAttachment(target); setLimitReason('upload'); return; }
+    if (file.size>maxDocumentSize) { showError('message_file.error_too_large'); return; }
+    const controller=new AbortController();
+    uploadController.current=controller;
+    sending.current=true;
     keepAttachmentFocus();
     setRetryAttachment(null);
     setProgress(0);
     setIsSending(true);
     try {
-      const options = { signal: controller.signal, onProgress: setProgress, isCollected: targetCollection };
-      if (image) await api.sendImageMessage(file, targetCategoryId, options);
-      else await api.sendFileMessage(file, targetCategoryId, options);
-      onSent();
+      await api.sendFileMessage(file,target.categoryId,{signal:controller.signal,onProgress:value=>{if(mounted.current)setProgress(value);},isCollected:target.isCollected});
+      if (mounted.current) onSent(target.scope);
     } catch (error) {
-      setRetryAttachment({ file, image, categoryId: targetCategoryId ?? null, isCollected: targetCollection });
+      if (!mounted.current) return;
+      setRetryAttachment(target);
       if (error instanceof DailyLimitError) setLimitReason('quota');
-      else if (error instanceof StorageError && error.code === 'file_upload_requires_paid') setLimitReason('upload');
-      else if (!(error instanceof DOMException && error.name === 'AbortError')) {
-        setToastMsg(t(error instanceof StorageError && error.code === 'storage_limit_reached' ? 'storage.full' : image ? 'storage.image_send_failed' : 'storage.file_send_failed'));
-        setShowToast(true);
-      }
+      else if (error instanceof StorageError && error.code==='file_upload_requires_paid') setLimitReason('upload');
+      else if (!(error instanceof DOMException && error.name==='AbortError')) showError(error instanceof StorageError && error.code==='storage_limit_reached'?'storage.full':'storage.file_send_failed');
     } finally {
-      uploadController.current = null;
-      keepAttachmentFocus();
-      setProgress(null);
-      setIsSending(false);
-      if (imageInputRef.current) imageInputRef.current.value = '';
-      if (documentInputRef.current) documentInputRef.current.value = '';
-    }
-  };
-  const sendImage = (file: File) => sendAttachment(file, true);
-  const sendFile = (file: File) => sendAttachment(file, false);
-
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (file) {
-      await sendImage(file);
-    }
-  };
-
-  const handleDocumentChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (file) {
-      if (supportedImageMimeTypes.has(file.type)) {
-        await sendImage(file);
-      } else {
-        await sendFile(file);
+      uploadController.current=null;
+      sending.current=false;
+      if (mounted.current) {
+        if(activeScope.current===target.scope) keepAttachmentFocus();
+        setProgress(null); setIsSending(false);
       }
     }
   };
 
-  const handlePaste = async (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
-    if (isSending) return;
-    const items = e.clipboardData.items;
-    for (let i = 0; i < items.length; i++) {
-      if (supportedImageMimeTypes.has(items[i].type)) {
-        const file = items[i].getAsFile();
-        if (file) {
-          e.preventDefault();
-          await sendImage(file);
-          return;
-        }
+  const stageImages = (files:File[]) => {
+    if (!files.length || sending.current) return false;
+    const all = [...imageDrafts.files(scope),...files];
+    const error = files.some(file=>!supportedImageTypes.includes(file.type) || !file.size) ? 'storage.unsupported_image'
+      : files.some(file=>file.size>MAX_IMAGE_BYTES) ? 'storage.image_too_large'
+      : all.length>MAX_DRAFT_IMAGES ? 'storage.image_selection_limit'
+      : all.reduce((sum,file)=>sum+file.size,0)>MAX_COMPOSITION_BYTES ? 'storage.image_batch_too_large' : null;
+    if (error) { showError(error); return false; }
+    imageDrafts.add(scope,files);
+    keepAttachmentFocus();
+    return true;
+  };
+  const handleFileChange = (e:React.ChangeEvent<HTMLInputElement>) => {
+    const files=Array.from(e.target.files??[]);
+    e.target.value='';
+    stageImages(files);
+  };
+  const handleDocumentChange = (e:React.ChangeEvent<HTMLInputElement>) => {
+    const file=e.target.files?.[0];
+    e.target.value='';
+    if (file?.type.startsWith('image/')) stageImages([file]);
+    else if (file) void sendFile(file);
+  };
+  const handlePaste = (e:React.ClipboardEvent<HTMLTextAreaElement>) => {
+    if (sending.current) return;
+    const clipboard=e.clipboardData;
+    const files=Array.from(clipboard.files);
+    const pastedImages=files.filter(file=>file.type.startsWith('image/'));
+    if (!pastedImages.length) {
+      for (const item of clipboard.items) {
+        if (!item.type.startsWith('image/')) continue;
+        const file=item.getAsFile();
+        if(file) pastedImages.push(file);
       }
     }
-
-    const files = Array.from(e.clipboardData.files);
-    const supportedFile = files.find((file) => !supportedImageMimeTypes.has(file.type));
-    if (supportedFile) {
+    if (pastedImages.length) {
       e.preventDefault();
-      await sendFile(supportedFile);
+      const plain=clipboard.getData('text/plain'), field=e.currentTarget;
+      if (stageImages(pastedImages) && plain) {
+        const start=field.selectionStart, end=field.selectionEnd;
+        drafts.set(scope,text.slice(0,start)+plain+text.slice(end),start+plain.length,start+plain.length);
+      }
       return;
     }
+    if (files[0]) { e.preventDefault(); void sendFile(files[0]); return; }
     const input = e.currentTarget;
     pasteRichList(e, value => {
       const caret = input.selectionEnd + value.length - input.value.length;
@@ -229,6 +260,10 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
     }
   };
 
+  const failedFile = retryAttachment?.scope===scope ? retryAttachment : null;
+  const failedImages = retryImages?.scope===scope && retryImages.files===images && retryImages.text===text;
+  const canSend = hasContent && !isSending && !overLimit && !tooManyImages;
+
   return (
     <>
       <div className="input-bar">
@@ -237,7 +272,7 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
             <ImagePlus size={24} />
             <input
               type="file"
-              accept="image/*"
+              accept={supportedImageTypes.join(',')} multiple
               aria-label={t('storage.choose_image')}
               onChange={handleFileChange}
               ref={imageInputRef}
@@ -279,25 +314,29 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
             className="send-btn"
             aria-label={t('common.send')}
             onClick={handleSendText}
-            disabled={!text.trim() || isSending || overLimit}
+            disabled={!canSend}
           >
-            <SendIcon size={30} color={text.trim() && !isSending && !overLimit ? 'var(--accent-color)' : 'var(--text-secondary)'} />
+            <SendIcon size={30} color={canSend ? 'var(--accent-color)' : 'var(--text-secondary)'} />
           </button>
         </div>
+        {images.length>0 && <ul className="composer-images">{images.map((file,index)=><ComposerImage key={index} file={file} disabled={isSending}
+          onRemove={()=>{imageDrafts.remove(scope,index);textareaRef.current?.focus({preventScroll:true});}}/>)}</ul>}
       </div>
 
       {overLimit && <p id="message-input-limit" className="message-input-limit" role="status">{t('message_list.text_limit')} ({characterCount} / {MESSAGE_TEXT_LIMIT})</p>}
 
-      {(progress !== null || (retryAttachment && !isSending)) && <div className="transfer-status" ref={transferStatusRef} aria-live="polite">
+      {tooManyImages && <p className="message-input-limit" role="status">{t('storage.image_selection_limit')}</p>}
+
+      {(progress !== null || ((failedFile || failedImages) && !isSending)) && <div className="transfer-status" ref={transferStatusRef} aria-live="polite">
         {progress !== null && <div className="transfer-progress">
           <progress value={progress} max={1} aria-label={t('storage.uploading')} />
           <span>{Math.round(progress * 100)}%</span>
           <button onClick={() => uploadController.current?.abort()}>{t('common.cancel')}</button>
         </div>}
-        {retryAttachment && !isSending && <div className="transfer-progress">
+        {(failedFile || failedImages) && !isSending && <div className="transfer-progress">
           <span>{t('storage.retry_hint')}</span>
-          <button onClick={() => void sendAttachment(retryAttachment.file, retryAttachment.image, retryAttachment.categoryId, retryAttachment.isCollected)}>{t('storage.retry')}</button>
-          <button onClick={() => { keepAttachmentFocus(); setRetryAttachment(null); }}>{t('common.cancel')}</button>
+          <button onClick={() => failedFile ? void sendFile(failedFile.file,failedFile) : void handleSendText()}>{t('storage.retry')}</button>
+          <button onClick={() => { keepAttachmentFocus(); setRetryAttachment(null); setRetryImages(null); }}>{t('common.cancel')}</button>
         </div>}
       </div>}
       <Toast variant="error" duration={6000} message={toastMsg} visible={showToast} onClose={() => setShowToast(false)} />

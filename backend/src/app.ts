@@ -1,3 +1,4 @@
+import { receiveComposition } from './compositionUpload.js';
 import { appReleases } from './appReleases.js';
 import {readScratchpad, writeScratchpad, preserveScratchpadCopy, scratchpadImages, deleteScratchpadImage} from './scratchpad.js';
 import { notifySync, openSyncStream, syncState } from './syncEvents.js';
@@ -550,6 +551,30 @@ app.post('/messages', auth, async (req, res, next) => {
     } catch (error) { next(error); }
 });
 
+// Commit a single text record and its hidden image assets in one transaction.
+app.post('/messages/composed', auth, prepareUpload('composition'), receiveComposition(uploadsDir), async (req,res,next) => {
+    const upload = res.locals.upload;
+    try {
+        if (req.aborted || res.destroyed) return;
+        const files = req.files as Express.Multer.File[] | undefined;
+        const meta = attachmentMetadata.extend({textContent:z.string().default('')}).strict().safeParse(req.body);
+        if (!meta.success || !files?.length) return res.status(400).json({error:'invalid_payload'});
+        const images = files.map(file => ({id:uuidv4(),filename:file.filename,size:file.size,mimeType:file.mimetype}));
+        const row = images.map(image => `![](synca-image:${image.id})`).join(' ');
+        const caption = meta.data.textContent;
+        const content = caption.trim() ? caption + '\n\n' + row : row;
+        if (!isRecordTextWithinLimit(content)) return res.status(400).json({error:'message_too_long'});
+        const userId = getUserId(req);
+        await createMessage({id:upload.messageId,userId,type:'text',textContent:content,compositionImages:images,
+            categoryId:meta.data.categoryId,isCollected:meta.data.isCollected,sourceDevice:meta.data.sourceDevice,
+            reservationId:upload.reservationId,now:new Date().toISOString()});
+        const record = await getMessage(upload.messageId,getBaseUrl(req));
+        notifyOtherDevices(userId,req.header('Authorization')).catch(console.error);
+        res.status(201).json(record);
+    } catch (error) { next(error); }
+    finally { await releaseUpload(upload.reservationId).catch(console.error); }
+});
+
 // Send image message
 app.post(['/messages/image', '/scratchpad/images'], auth, prepareUpload('image'), receiveAttachment('image'), async (req, res, next) => {
     res.locals.upload.processing = true;
@@ -1075,7 +1100,7 @@ app.use((err: any, req: express.Request, res: express.Response, next: express.Ne
         return res.status(err.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ error });
     }
     if (err instanceof MessageWriteError) {
-        const status = err.code === 'unauthorized' ? 401 : err.code === 'upload_cancelled' ? 409 :
+        const status = err.code === 'unauthorized' ? 401 : ['upload_cancelled','category_changed'].includes(err.code) ? 409 :
             err.code === 'storage_limit_reached' ? 413 : 403;
         if (err.code === 'daily_limit_reached' || err.code === 'file_upload_requires_paid') {
             void buildAccessStatus(getUserId(req)).then(accessStatus => {

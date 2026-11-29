@@ -21,6 +21,7 @@ const BASE_URL = '';
 const ATTACHMENT_CACHE_NAME = 'synca-attachment-cache-v1';
 
 export interface SyncaMessage {
+  composedImageIds?: string[];
   collectedAt?: string | null;
   attachmentExpiresAt?: string | null;
   attachmentExpired?: boolean;
@@ -256,6 +257,7 @@ class APIClient {
     if (token !== this.token) throw new DOMException('Session changed', 'AbortError');
     if (response.status === 304 && cached) return cached.value;
     const value = await this.decodeResponse<{ messages: SyncaMessage[] }>(response, token);
+    if (value.messages.some(record => record.composedImageIds?.length)) this.markdownImageIndex=null;
     const etag = response.headers.get('ETag');
     this.messageDeltaCache = etag ? { token, since, etag, value } : null;
     return value;
@@ -286,7 +288,9 @@ class APIClient {
   }
 
   async listMessages(_allowOffline = false): Promise<{ messages: SyncaMessage[] }> {
-    return this.fetch<{ messages: SyncaMessage[] }>('/messages');
+    const value=await this.fetch<{ messages: SyncaMessage[] }>('/messages');
+    if (value.messages.some(record => record.composedImageIds?.length)) this.markdownImageIndex=null;
+    return value;
   }
 
   async listMessageCategories(_allowOffline = false): Promise<{ categories: MessageCategory[] }> {
@@ -357,6 +361,20 @@ class APIClient {
     this.markdownImageIndex=null;
     const data=new FormData();data.append('image',file);
     return this.upload('/scratchpad/images',data,file,undefined,this.scratchHeaders(account));
+  }
+
+  async sendComposedMessage(text:string, images:readonly File[], uploadId:string, categoryId:string|null|undefined, options:UploadOptions): Promise<SyncaMessage> {
+    const form = new FormData();
+    form.set('textContent',text);
+    form.set('sourceDevice','Web');
+    if (categoryId) form.set('categoryId',categoryId);
+    for (const image of images) form.append('images',image);
+    const bytes = images.reduce((sum,image)=>sum+image.size,0);
+    const version = this.sessionVersion;
+    const message = await this.upload('/messages/composed',form,{size:bytes,id:uploadId},options);
+    if (version !== this.sessionVersion || options.signal.aborted) throw new DOMException('Session changed or upload cancelled','AbortError');
+    this.markdownImageIndex = null;
+    return message;
   }
 
   async sendImageMessage(file: File, categoryId?: string | null, options?: UploadOptions): Promise<SyncaMessage> {
@@ -435,13 +453,13 @@ class APIClient {
     return this.upload('/messages/file', formData, file, options);
   }
 
-  private async upload(path: string, form: FormData, file: File, options?: UploadOptions, extraHeaders:Record<string,string>={}): Promise<SyncaMessage> {
+  private async upload(path: string, form: FormData, file: File | {size:number; id:string}, options?: UploadOptions, extraHeaders:Record<string,string>={}): Promise<SyncaMessage> {
     this.pendingUploads++;
     try {
     form.set('isCollected', String(options?.isCollected ?? false));
     const size = file.size;
-    const uploadID = this.uploadIDs.get(file) ?? crypto.randomUUID();
-    this.uploadIDs.set(file, uploadID);
+    const uploadID = 'id' in file ? file.id : this.uploadIDs.get(file) ?? crypto.randomUUID();
+    if (!('id' in file)) this.uploadIDs.set(file,uploadID);
     if (!options) return await this.fetch(path, { method: 'POST', body: form, headers: { ...extraHeaders, 'X-Upload-Size': String(size), 'X-Upload-ID': uploadID } });
     const requestToken = this.token;
     const response = await new Promise<Response>((resolve, reject) => {

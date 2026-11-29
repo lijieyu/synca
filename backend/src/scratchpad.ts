@@ -1,12 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { db } from './db.js';
-import { getMessage, purgeMessageMedia } from './store.js';
+import { listMessages, purgeMessageMedia } from './store.js';
 import { nextMessageTimestamp } from './messageRevision.js';
-import { decodeString } from 'micromark-util-decode-string';
-
-// Match CommonMark destination decoding, including named/numeric character
-// references and punctuation escapes. Scan code/literal text conservatively too.
-export const imageIDs = (content: string) => [...new Set([...decodeString(content).matchAll(/synca-image:([0-9a-f-]{36})/gi)].map(match => match[1].toLowerCase()))];
+import { imageIDs, syncCompositionReferences } from './compositionReferences.js';
+export { imageIDs } from './compositionReferences.js';
 const empty = { content: '', revision: 0, updatedAt: null as string | null };
 export async function readScratchpad(userId: string) {
     const row = await db.selectFrom('scratchpads').selectAll().where('user_id', '=', userId).executeTakeFirst();
@@ -18,6 +15,7 @@ export async function writeScratchpad(userId: string, input: { content: string; 
         if (ids.length) {
             const assets = await trx.selectFrom('messages').select('id').where('user_id', '=', userId)
                 .where('scratchpad_asset', '=', 1).where('is_deleted', '=', 0).where('attachment_purged', '=', 0)
+                .where(eb => eb.or([eb('attachment_expires_at','is',null),eb('attachment_expires_at','>',new Date().toISOString())]))
                 .where('id', 'in', ids).execute();
             if (assets.length !== ids.length) return { status: 422, body: { error: 'scratchpad_image_missing' } };
         }
@@ -28,13 +26,18 @@ export async function writeScratchpad(userId: string, input: { content: string; 
         if (current.revision !== input.expectedRevision) {
             await trx.insertInto('scratchpad_conflicts').values({id: input.mutationId, user_id: userId,
                 content: input.content, created_at: now}).onConflict(oc => oc.columns(['user_id','id']).doNothing()).execute();
+            const saved = await trx.selectFrom('scratchpad_conflicts').select('content').where('user_id','=',userId).where('id','=',input.mutationId).executeTakeFirstOrThrow();
+            await syncCompositionReferences(trx,userId,'copy',input.mutationId,saved.content);
             return {status: 409, body: {error: 'scratchpad_conflict', current, conflictId: input.mutationId}};
         }
         if (input.preserveCurrent && row) {
-            await trx.insertInto('scratchpad_conflicts').values({id:randomUUID(),user_id:userId,content:row.content,created_at:now}).execute();
+            const copyId = randomUUID();
+            await trx.insertInto('scratchpad_conflicts').values({id:copyId,user_id:userId,content:row.content,created_at:now}).execute();
+            await syncCompositionReferences(trx,userId,'copy',copyId,row.content);
         }
         const updated = {user_id: userId, content: input.content, revision: current.revision + 1, updated_at: now, mutation_id: input.mutationId};
         await trx.insertInto('scratchpads').values(updated).onConflict(oc => oc.column('user_id').doUpdateSet(updated)).execute();
+        await syncCompositionReferences(trx,userId,'scratchpad',userId,updated.content);
         return {status: 200, body: {content: updated.content, revision: updated.revision, updatedAt: now}};
     });
 }
@@ -44,14 +47,14 @@ export async function preserveScratchpadCopy(userId: string, input: {content: st
         await trx.insertInto('scratchpad_conflicts').values({id:input.mutationId,user_id:userId,
             content:input.content,created_at:new Date().toISOString()})
             .onConflict(oc=>oc.columns(['user_id','id']).doNothing()).execute();
+        const saved = await trx.selectFrom('scratchpad_conflicts').select('content').where('user_id','=',userId).where('id','=',input.mutationId).executeTakeFirstOrThrow();
+        await syncCompositionReferences(trx,userId,'copy',input.mutationId,saved.content);
         const row = await trx.selectFrom('scratchpads').selectAll().where('user_id','=',userId).executeTakeFirst();
         return row ? {content:row.content,revision:row.revision,updatedAt:row.updated_at} : empty;
     });
 }
 export async function scratchpadImages(userId: string, baseUrl: string) {
-    const rows = await db.selectFrom('messages').select('id').where('user_id','=',userId)
-        .where('scratchpad_asset','=',1).where('is_deleted','=',0).execute();
-    return Promise.all(rows.map(row => getMessage(row.id, baseUrl)));
+    return listMessages({userId,baseUrl,scratchpadAssets:true});
 }
 export async function deleteScratchpadImage(userId: string, id: string, uploadsDir: string, filesDir: string) {
     const result = await db.transaction().execute(async trx => {

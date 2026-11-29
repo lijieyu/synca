@@ -20,19 +20,27 @@ export async function reserveUpload(userId: string, bytes: number, capacity: num
             AND is_deleted=0 AND attachment_purged!=1 AND type IN ('image','file'))
           + (SELECT COALESCE(SUM(bytes),0) FROM upload_reservations WHERE user_id=${userId})
           + ${bytes} <= ${capacity}
+          AND NOT EXISTS (SELECT 1 FROM messages WHERE id=${id})
           AND (SELECT COUNT(*) FROM upload_reservations WHERE user_id=${userId}) < 4
           ON CONFLICT(id) DO NOTHING`.execute(db);
     return result.numAffectedRows === 1n ? id : null;
 }
 
-export const prepareUpload = (kind: 'image' | 'file'): RequestHandler => async (req, res, next) => {
+export const prepareUpload = (kind: 'image' | 'file' | 'composition'): RequestHandler => async (req, res, next) => {
     try {
         const userId = (req as any).userId as string;
+        const composed = kind === 'composition';
+        if (composed && (!req.header('X-Upload-ID') || !req.header('X-Upload-Size'))) {
+            res.status(400).json({error:'upload_headers_required'}); return;
+        }
         const uploadID = req.header('X-Upload-ID') ?? randomUUID();
-        if (!/^[0-9a-f-]{36}$/i.test(uploadID)) { res.status(400).json({ error: 'invalid_upload_id' }); return; }
+        if (!/^[0-9a-f-]{36}$/i.test(uploadID) || (composed && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(uploadID))) { res.status(400).json({ error: 'invalid_upload_id' }); return; }
         const previous = await getMessage(uploadID, `${req.protocol}://${req.get('host')}`);
         if (previous) {
-            if (previous.userId !== userId || previous.type !== kind) { res.status(409).json({ error: 'invalid_upload_id' }); return; }
+            const sameRoute = composed
+                ? Boolean(previous.composedImageIds?.length)
+                : previous.type === kind;
+            if (previous.userId !== userId || !sameRoute) { res.status(409).json({ error: 'invalid_upload_id' }); return; }
             res.status(201).json(previous); return;
         }
         const status = await assertCanCreateMessage(userId);
@@ -47,6 +55,14 @@ export const prepareUpload = (kind: 'image' | 'file'): RequestHandler => async (
             res.status(413).json({ error: 'file_too_large', limitBytes: maximum }); return;
         }
         const reservationId = await reserveUpload(userId, bytes, policy.limitBytes, kind, uploadID);
+        if (!reservationId && composed) {
+            const existing = await getMessage(uploadID, `${req.protocol}://${req.get('host')}`);
+            if (existing?.userId === userId && existing.composedImageIds?.length) {
+                res.status(201).json(existing); return;
+            }
+            const busy = await sql`SELECT id FROM upload_reservations WHERE id=${uploadID}`.execute(db);
+            if (busy.rows.length || existing) { res.status(409).json({error:'upload_id_in_use'}); return; }
+        }
         if (!reservationId) { res.status(413).json({ error: 'storage_limit_reached' }); return; }
         res.locals.upload = { reservationId, messageId: uploadID, bytes, retentionDays: policy.retentionDays };
         // Multer has bounded disk streaming; a crash is recovered by the reservation sweeper.
@@ -54,7 +70,7 @@ export const prepareUpload = (kind: 'image' | 'file'): RequestHandler => async (
         deadline.unref();
         res.once('close', () => clearTimeout(deadline));
         req.setTimeout(15 * 60 * 1000, () => req.destroy());
-        res.once('close', () => { if (!res.locals.upload.processing) void releaseUpload(reservationId).catch(console.error); });
+        if (!composed) res.once('close', () => { if (!res.locals.upload.processing) void releaseUpload(reservationId).catch(console.error); });
         next();
     } catch (error) {
         if (error instanceof DailyLimitError) res.status(403).json({ error: 'daily_limit_reached', accessStatus: error.accessStatus });
@@ -63,7 +79,8 @@ export const prepareUpload = (kind: 'image' | 'file'): RequestHandler => async (
 };
 
 export async function trackUpload(id: string, filename: string) {
-    const result = await sql`UPDATE upload_reservations SET filename=${filename} WHERE id=${id} AND expires_at > ${new Date().toISOString()}`.execute(db);
+    const result = await sql`UPDATE upload_reservations SET filename=CASE WHEN kind='composition'
+        THEN json_insert(COALESCE(filename,'[]'),'$[#]',${filename}) ELSE ${filename} END WHERE id=${id} AND expires_at > ${new Date().toISOString()}`.execute(db);
     if (result.numAffectedRows !== 1n) throw new Error('upload_cancelled');
 }
 async function unlinkMedia(kind: string, filename: string) {
@@ -78,7 +95,9 @@ export async function releaseUpload(id: string, expiredBy?: string) {
     const row = (await sql<{ filename: string | null; kind: string }>`UPDATE upload_reservations
         SET expires_at='1970-01-01T00:00:00.000Z' WHERE id=${id} ${expiryCondition} RETURNING filename,kind`.execute(db)).rows[0];
     if (!row) return; // Successful commit consumed the reservation atomically.
-    if (row.filename) await unlinkMedia(row.kind, row.filename);
+    if (row.filename && row.kind === 'composition') {
+        for (const filename of JSON.parse(row.filename) as string[]) await unlinkMedia('image', filename);
+    } else if (row.filename) await unlinkMedia(row.kind, row.filename);
     // Another cleanup can finish first and a retry may reuse the upload ID.
     // Never delete that retry's new reservation after our unlink completes.
     await sql`DELETE FROM upload_reservations WHERE id=${id}

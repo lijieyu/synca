@@ -219,10 +219,19 @@ export async function runMigrations() {
     `.execute(db);
     await sql`CREATE INDEX IF NOT EXISTS idx_message_usage_events_user_created ON message_usage_events(user_id, created_at)`.execute(db);
     await sql`CREATE INDEX IF NOT EXISTS idx_message_usage_events_created_at ON message_usage_events(created_at)`.execute(db);
+    const messageColumns = await sql<{ name: string }>`PRAGMA table_info(messages)`.execute(db);
+    for (const [name, definition] of [
+        ['scratchpad_asset', 'INTEGER NOT NULL DEFAULT 0'], ['collected_at', 'TEXT'], ['attachment_expires_at', 'TEXT'], ['attachment_purged', 'INTEGER NOT NULL DEFAULT 0'],
+        ['composition_image_ids', 'TEXT'], ['composition_parent_id', 'TEXT'], ['composition_expires_at', 'TEXT'],
+    ]) {
+        if (!messageColumns.rows.some(column => column.name === name)) {
+            await sql.raw(`ALTER TABLE messages ADD COLUMN ${name} ${definition}`).execute(db);
+        }
+    }
     await sql`
         INSERT OR IGNORE INTO message_usage_events (message_id, user_id, created_at, recorded_at)
         SELECT id, user_id, created_at, created_at
-        FROM messages
+        FROM messages WHERE composition_parent_id IS NULL
     `.execute(db);
 
     // Create sessions table
@@ -318,14 +327,6 @@ export async function runMigrations() {
     await sql`CREATE INDEX IF NOT EXISTS idx_lifetime_offer_codes_kind ON lifetime_upgrade_offer_codes(offer_kind)`.execute(db);
     await sql`CREATE INDEX IF NOT EXISTS idx_lifetime_offer_codes_assigned_user ON lifetime_upgrade_offer_codes(assigned_user_id)`.execute(db);
 
-    const messageColumns = await sql<{ name: string }>`PRAGMA table_info(messages)`.execute(db);
-    for (const [name, definition] of [
-        ['scratchpad_asset', 'INTEGER NOT NULL DEFAULT 0'], ['collected_at', 'TEXT'], ['attachment_expires_at', 'TEXT'], ['attachment_purged', 'INTEGER NOT NULL DEFAULT 0'],
-    ]) {
-        if (!messageColumns.rows.some(column => column.name === name)) {
-            await sql.raw(`ALTER TABLE messages ADD COLUMN ${name} ${definition}`).execute(db);
-        }
-    }
     await sql`CREATE INDEX IF NOT EXISTS idx_attachment_expiry ON messages(attachment_purged, attachment_expires_at)`.execute(db);
     await sql`CREATE TABLE IF NOT EXISTS upload_reservations (
         id TEXT PRIMARY KEY, user_id TEXT NOT NULL, bytes INTEGER NOT NULL,
@@ -341,6 +342,39 @@ export async function runMigrations() {
         id TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         content TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(user_id,id)
     )`.execute(db);
+    await sql`CREATE INDEX IF NOT EXISTS idx_composition_parent ON messages(composition_parent_id) WHERE composition_parent_id IS NOT NULL`.execute(db);
+    await sql`CREATE TABLE IF NOT EXISTS composition_references (
+        user_id TEXT NOT NULL, kind TEXT NOT NULL, source_id TEXT NOT NULL,
+        asset_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+        PRIMARY KEY(user_id,kind,source_id,asset_id)
+    )`.execute(db);
+    await sql`CREATE INDEX IF NOT EXISTS idx_composition_asset ON composition_references(asset_id)`.execute(db);
+    // Borrowing a composed image in another record or recovery copy pins it
+    // until that reference is removed. Parent-only assets follow its retention.
+    await sql`CREATE TRIGGER IF NOT EXISTS composition_ref_added AFTER INSERT ON composition_references
+        WHEN NEW.kind != 'record' OR NEW.source_id != (SELECT composition_parent_id FROM messages WHERE id=NEW.asset_id)
+        BEGIN UPDATE messages SET attachment_expires_at=NULL WHERE id=NEW.asset_id; END`.execute(db);
+    await sql`CREATE TRIGGER IF NOT EXISTS composition_ref_removed AFTER DELETE ON composition_references
+        BEGIN
+          UPDATE messages SET
+            is_deleted=CASE WHEN EXISTS(SELECT 1 FROM composition_references WHERE asset_id=OLD.asset_id) THEN 0 ELSE 1 END,
+            attachment_expires_at=CASE
+              WHEN NOT EXISTS(SELECT 1 FROM composition_references WHERE asset_id=OLD.asset_id) THEN strftime('%Y-%m-%dT%H:%M:%fZ','now')
+              WHEN EXISTS(SELECT 1 FROM composition_references WHERE asset_id=OLD.asset_id AND
+                    (kind!='record' OR source_id!=messages.composition_parent_id)) THEN NULL
+              WHEN EXISTS(SELECT 1 FROM messages parent WHERE parent.id=messages.composition_parent_id AND parent.collected_at IS NOT NULL) THEN NULL
+              ELSE composition_expires_at END
+            WHERE id=OLD.asset_id AND is_deleted=0;
+        END`.execute(db);
+    await sql`CREATE TRIGGER IF NOT EXISTS composition_record_deleted AFTER UPDATE OF is_deleted ON messages
+        WHEN NEW.is_deleted=1 AND OLD.is_deleted=0 AND NEW.type='text'
+        BEGIN DELETE FROM composition_references WHERE kind='record' AND source_id=NEW.id AND user_id=NEW.user_id; END`.execute(db);
+    await sql`CREATE TRIGGER IF NOT EXISTS composition_copy_deleted AFTER DELETE ON scratchpad_conflicts
+        BEGIN DELETE FROM composition_references WHERE kind='copy' AND source_id=OLD.id AND user_id=OLD.user_id; END`.execute(db);
+    await sql`CREATE TRIGGER IF NOT EXISTS composition_record_collected AFTER UPDATE OF collected_at ON messages
+        WHEN OLD.collected_at IS NULL AND NEW.collected_at IS NOT NULL AND NEW.type='text'
+        BEGIN UPDATE messages SET attachment_expires_at=NULL WHERE composition_parent_id=NEW.id
+            AND is_deleted=0 AND attachment_purged=0 AND attachment_expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now'); END`.execute(db);
     await sql`CREATE TABLE IF NOT EXISTS ai_connections (
         id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL,
         token_hash TEXT UNIQUE NOT NULL, scopes TEXT NOT NULL, created_at TEXT NOT NULL,

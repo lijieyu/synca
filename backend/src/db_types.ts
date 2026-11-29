@@ -18,6 +18,9 @@ export interface UsersTable {
 }
 
 export interface MessagesTable {
+    composition_image_ids: Generated<string | null>;
+    composition_parent_id: Generated<string | null>;
+    composition_expires_at: Generated<string | null>;
     scratchpad_asset: Generated<number>;
     collected_at: Generated<string | null>;
     attachment_expires_at: string | null;
