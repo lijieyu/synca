@@ -10,6 +10,9 @@ import XCTest
  }
  func select(_ app: XCUIApplication, _ id: String) {
   app.buttons["phone-categories"].tap(); app.buttons["drawer-category-" + id].tap()
+  XCTAssertTrue(settled(app.buttons["drawer-settings"], hittable: false))
+  // Accessibility can update before the spring finishes drawing its last frames.
+  RunLoop.current.run(until: Date().addingTimeInterval(0.35))
  }
  func edgeOpen(_ app: XCUIApplication) {
   app.coordinate(withNormalizedOffset: CGVector(dx: 0.015, dy: 0.55)).press(forDuration: 0.05,
@@ -31,8 +34,14 @@ import XCTest
   app.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.5)).tap()
   XCTAssertTrue(settled(app.buttons["drawer-settings"], hittable: false))
   let image = app.buttons["note-add-image"]
-  XCTAssertTrue(image.exists); XCTAssertLessThan(image.frame.midX, app.frame.midX)
+  XCTAssertTrue(image.exists)
+  let search = app.buttons["search-open"], refresh = app.buttons["phone-sync"]
+  XCTAssertGreaterThan(image.frame.midX, app.frame.midX)
+  XCTAssertLessThan(image.frame.maxX, search.frame.midX)
+  XCTAssertLessThan(search.frame.maxX, refresh.frame.midX)
+  XCTAssertLessThanOrEqual(search.frame.minX - image.frame.maxX, 16.5)
   XCTAssertFalse(app.staticTexts["scratch-save-status"].exists)
+  XCTAssertTrue(app.buttons["phone-categories"].staticTexts["便笺"].exists)
   shot("note-header-light")
   app.terminate()
   let dark = launch("dark"); select(dark, "__scratchpad__")
@@ -66,4 +75,31 @@ import XCTest
   let dark = launch("dark", library: true); select(dark, "__collections__")
   dark.buttons["collection-category"].tap(); shot("library-category-menu-dark")
  }
+ func testOtherHeaderLayouts() {
+  let app = launch()
+  let allTitle = app.buttons["phone-categories"].staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "全部")).firstMatch
+  XCTAssertTrue(allTitle.exists); XCTAssertGreaterThan(allTitle.frame.width, 20)
+  let titleX = allTitle.frame.minX
+  shot("header-all-light")
+  select(app, "1"); shot("header-category-light")
+  select(app, "__collections__"); shot("header-library-light")
+  let sidebar = app.buttons["phone-categories"], category = app.buttons["collection-category"]
+  XCTAssertEqual(category.frame.minX, titleX, accuracy: 2, "Library and All titles share one start position")
+  app.buttons["phone-categories"].tap(); shot("sidebar-library-icon-light")
+  app.terminate()
+  let large = XCUIApplication()
+  large.launchArguments = ["-AppleLanguages", "(en)", "-appLanguage", "en", "-appAppearance", "dark",
+   "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL", "-qa-long-category"]
+  large.launch(); XCTAssertTrue(large.buttons["phone-categories"].waitForExistence(timeout: 12))
+  select(large, "1"); shot("header-long-category-large-dark")
+  XCTAssertTrue(large.buttons["search-open"].isHittable)
+  XCTAssertTrue(large.buttons["phone-sync"].isHittable)
+  select(large, "__collections__")
+  large.buttons["collection-category"].tap()
+  large.buttons["A long category name for project planning"].tap()
+  shot("header-library-long-category-large-dark")
+  XCTAssertTrue(large.buttons["search-open"].isHittable)
+  XCTAssertTrue(large.buttons["phone-sync"].isHittable)
+ }
+
 }

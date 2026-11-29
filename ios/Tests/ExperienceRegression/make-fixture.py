@@ -46,6 +46,7 @@ if '--feed-layout' in sys.argv[2:]:
 if '--feed-layout' in sys.argv[2:]:
  library_msgs=[dict(msgs[0], id=f'{i:02d}', textContent=f'Library record {i:02d}', categoryId='0', collectedAt=f'2026-11-24T05:{i:02d}:00.000Z') for i in range(50)]
  seed=seed[:-1]+'; if ProcessInfo.processInfo.arguments.contains("-qa-library-feed") { messages = try! JSONDecoder().decode([SyncaMessage].self, from: Data(#"'+json.dumps(library_msgs,ensure_ascii=False)+'"#.utf8)); unclearedCount = 0 } }'
+seed=seed[:-1]+'; if ProcessInfo.processInfo.arguments.contains("-qa-long-category") { categories[1].name = "A long category name for project planning" } }'
 edit('Shared/Core/SyncManager.swift','private init() {}',seed)
 edit('Shared/Core/SyncManager.swift','func fullSync(manual: Bool = false, showSuccessStatus: Bool = true) async -> Bool {','func fullSync(manual: Bool = false, showSuccessStatus: Bool = true) async -> Bool { return true;')
 edit('Shared/Core/SyncManager.swift','func startPolling() {','func startPolling() { return;')
