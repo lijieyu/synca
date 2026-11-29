@@ -24,12 +24,12 @@ for (const platform of ['mac','windows']) {
 }
 
 for (const [platform, allowed, protectedKeys] of [
-  ['mac', ['Shift+Meta+KeyS', 'Control+Shift+KeyQ', 'Alt+Meta+KeyK', 'Alt+KeyD', 'F2', 'Shift+F10'], {
+  ['mac', ['Shift+Meta+KeyL', 'Control+Shift+KeyQ', 'Alt+Meta+KeyK', 'Alt+KeyD', 'F2', 'Shift+F10'], {
     system: ['Meta+KeyQ', 'Meta+KeyW', 'Alt+Meta+KeyH', 'Meta+Tab', 'Control+Meta+KeyQ', 'Meta+Space', 'Control+Alt+Space', 'Shift+Meta+Digit4'],
     editing: ['Meta+KeyC', 'Meta+KeyV', 'Shift+Meta+KeyZ', 'Meta+KeyS', 'Control+KeyH', 'Alt+Backspace'],
     browser: ['Meta+Digit0', 'Control+Meta+KeyF'],
   }],
-  ['windows', ['Control+Shift+KeyQ', 'Control+Shift+KeyS', 'Control+Alt+KeyK', 'Alt+KeyD', 'F2', 'Control+Shift+F10'], {
+  ['windows', ['Control+Shift+KeyQ', 'Control+Shift+KeyL', 'Control+Alt+KeyK', 'Alt+KeyD', 'F2', 'Control+Shift+F10'], {
     system: ['Alt+F4', 'Alt+Tab', 'Alt+Shift+Tab', 'Control+Alt+Delete', 'Control+Space', 'Meta+KeyL', 'F10'],
     editing: ['Control+KeyC', 'Control+KeyV', 'Control+Shift+KeyZ', 'Control+KeyS', 'Control+Backspace'],
     browser: ['Control+Digit0', 'F11'],
@@ -47,5 +47,15 @@ for (const [platform, allowed, protectedKeys] of [
     for (const [error, chords] of Object.entries(protectedKeys)) for (const chord of chords) {
       assert.deepEqual(changeShortcut(defaultShortcuts(platform), platform, 'search', chord), { error }, chord);
     }
+  });
+  test(`${platform} leaves the enabled note editor formatting shortcuts available`, () => {
+    // StarterKit marks, blockquote and lists, plus our extended CodeBlock.
+    const mod = platform === 'mac' ? 'Meta' : 'Control';
+    const shift = platform === 'mac' ? 'Shift+Meta' : 'Control+Shift';
+    const alt = platform === 'mac' ? 'Alt+Meta' : 'Control+Alt';
+    const chords = [`${mod}+KeyE`, ...['KeyS', 'KeyB', 'KeyI', 'KeyU', 'Digit7', 'Digit8'].map(key => `${shift}+${key}`),
+      ...['Digit0', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'KeyC'].map(key => `${alt}+${key}`)];
+    for (const chord of chords)
+      assert.deepEqual(changeShortcut(defaultShortcuts(platform), platform, 'search', chord), { error: 'editing' }, chord);
   });
 }

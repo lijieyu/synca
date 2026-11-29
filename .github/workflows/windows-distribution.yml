@@ -58,7 +58,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Windows contract and security regression
         working-directory: desktop
-        run: node --test update-policy.test.cjs updater.test.cjs windows-distribution.test.cjs store-manifest.test.cjs squirrel-release.test.cjs windows-compat.test.cjs capture.test.cjs windows-badge.test.cjs
+        run: node --test update-policy.test.cjs updater.test.cjs windows-distribution.test.cjs store-manifest.test.cjs squirrel-release.test.cjs windows-compat.test.cjs capture.test.cjs windows-badge.test.cjs app-shortcuts.test.cjs
       - name: Build website app and installer
         working-directory: desktop
         run: |

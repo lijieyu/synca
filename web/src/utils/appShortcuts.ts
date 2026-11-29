@@ -45,7 +45,10 @@ const systemChords: Record<ShortcutPlatform, Set<string>> = {
     'F6', 'Shift+F6', 'F10', 'Shift+F10',
   ]),
 };
-const editingKeys = new Set('A B C I K U V X Y Z S'.split(' ').map(letter => 'Key' + letter));
+const editingKeys = new Set('A B C E I K U V X Y Z S'.split(' ').map(letter => 'Key' + letter));
+// Exact shortcuts in the enabled Tiptap extensions (editorExtensions.ts).
+const shiftedEditingKeys = new Set(['KeyB', 'KeyI', 'KeyS', 'KeyU', 'KeyV', 'KeyZ', 'Digit7', 'Digit8', 'Enter']);
+const altEditingKeys = new Set(['Digit0', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'KeyC']);
 const macTextChords = new Set([
   ...'A B D E F H K N O P T'.split(' ').map(letter => 'Control+Key' + letter),
   'Alt+Backspace', 'Alt+Delete', 'Control+Backspace', 'Control+Delete',
@@ -116,8 +119,9 @@ function validateChord(chord: unknown, platform: ShortcutPlatform, command: Shor
   const primaryName = platform === 'mac' ? 'Meta' : 'Control';
   const primaryOnly = parts.join('+') === primaryName;
   const primaryShift = parts.join('+') === (platform === 'mac' ? 'Shift+Meta' : 'Control+Shift');
+  const primaryAlt = parts.join('+') === (platform === 'mac' ? 'Alt+Meta' : 'Control+Alt');
   if (primaryOnly && (editingKeys.has(key) || ['BracketLeft', 'BracketRight', 'Enter', 'Backspace', 'Delete'].includes(key)) ||
-      primaryShift && ['KeyZ', 'KeyV', 'Enter'].includes(key) ||
+      primaryShift && shiftedEditingKeys.has(key) || primaryAlt && altEditingKeys.has(key) ||
       platform === 'mac' && macTextChords.has(chord)) return 'editing';
   // These are real Electron menu actions. Browser-only keys (address bar,
   // bookmarks, downloads, etc.) do not need reservation in the desktop app.
