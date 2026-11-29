@@ -1,5 +1,6 @@
-.message-text-editor .record-edit-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:36px;margin-top:8px}
-.message-text-editor .record-edit-tools .message-editor-count{margin:0}
+.message-text-editor .record-edit-tools{display:flex;align-items:center;justify-content:flex-end;gap:12px;min-height:36px;margin-top:8px}
+.message-text-editor .record-edit-tools .message-editor-count{margin:0;order:0}
+.message-text-editor .record-edit-tools .record-edit-add{order:1}
 .record-edit-add{display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:8px;background:transparent;color:var(--text-secondary);cursor:pointer}
 .record-edit-add:hover:not(:disabled){background:var(--selection-bg)}
 .record-edit-add:disabled{opacity:.4;cursor:default}
