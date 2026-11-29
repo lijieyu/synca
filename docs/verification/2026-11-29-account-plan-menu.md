@@ -9,4 +9,4 @@ Validation:
 - Screenshots: /Users/haer/Documents/ChatGPT/Synca/验收/1.2.1-2026-11-29-account-plan-menu/
 - Shared menu/store/loading regression, 16 scenarios: passed.
 - Web and shared Electron renderer builds: passed.
-- Preview deployment: pending. No production or new native package release requested.
+- Preview deployed: `/opt/synca-preview/web-releases/20261129T131349Z-19e819e-web`; authenticated HTML/assets/logo verified and `productionUnchanged: true`. Implementation commit: `19e819e`. No production or new native package release requested.
