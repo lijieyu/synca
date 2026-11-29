@@ -79,3 +79,17 @@ test('macOS uses Option Q and migrates the former default without replacing cust
  assert.equal(captureShortcut('darwin','Control+Shift+P'),'Control+Shift+P');
  assert.equal(captureShortcut('win32'),'CommandOrControl+Shift+A');
 });
+
+test('native capture initialization failure reports an error and destroys the unusable overlay',async t=>{
+ const vm=require('node:vm'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{EventEmitter}=require('node:events');
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'synca-capture-init-test-'));t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
+ const root=path.join(__dirname,'app/capture');let destroyed=false,reports=0;
+ const app=Object.assign(new EventEmitter(),{getPath:()=>directory,getLocale:()=> 'en'});
+ const ipcMain=Object.assign(new EventEmitter(),{handle:()=>{}});
+ const main=Object.assign(new EventEmitter(),{webContents:{},isDestroyed:()=>false});
+ const electron={app,ipcMain,globalShortcut:{register:()=>true,unregister:()=>{}},BrowserWindow:class{destroy(){destroyed=true;}},systemPreferences:{getMediaAccessStatus:()=> 'granted'},dialog:{showMessageBox:async()=>{reports++;return {response:0};}}};
+ const box={module:{exports:{}},__dirname:root,URL,console:{warn:()=>{}},setTimeout,clearTimeout,process:{platform:'darwin'},require:id=>id==='electron'?electron:id.startsWith('./')?require(path.join(root,id)):require(id)};
+ vm.runInNewContext(fs.readFileSync(path.join(root,'main.cjs'),'utf8'),box);
+ const capture=box.module.exports.installCapture(main,{home:'https://synca.example'},{displays:()=>[{id:1,bounds:{x:0,y:0,width:100,height:100}}],cursor:()=>({x:10,y:10}),configureWindow:()=>{throw Error('Native bridge unavailable');}});
+ await capture.start();assert.equal(destroyed,true);assert.equal(reports,1,'initialization errors must not disappear silently');
+});

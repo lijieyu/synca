@@ -4,6 +4,7 @@
     "electron": "45.3.2",
     "electron-windows-msix": "2.0.4",
     "electron-winstaller": "5.4.4",
+    "node-api-headers": "1.9.0",
     "playwright-core": "1.65.1"
   },
   "name": "synca-electron-build",
