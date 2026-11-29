@@ -18,4 +18,4 @@ Validation results:
 - Read-only review identified old banner expectations in Electron acceptance smoke; those were updated to enter About. Settings shortcut accessibility metadata moved to the Settings menuitem, and contrast assertion strengthened. No unresolved review findings.
 - Screenshots: `/Users/haer/Documents/ChatGPT/Synca/验收/1.2.1-2026-11-29-upgrade-menu/` (synthetic account and simulated update catalog, no production data writes).
 - Scope of proof: shared UI in Chromium plus successful patched Electron renderer compilation; no new native installer or actual OS update installation run in this task. The older broad Electron smoke still contains unrelated legacy scratchpad flows and was not run end-to-end here.
-- Preview deployment: pending; production must remain unchanged.
+- Preview deployed successfully: `/opt/synca-preview/web-releases/20261129T123252Z-0340602-web`. Authenticated HTML, assets and logo verified; `productionUnchanged: true`. Public URL: https://synca-preview.haerth.cn/. Local implementation commits: `157a9d1`, `0340602`.
