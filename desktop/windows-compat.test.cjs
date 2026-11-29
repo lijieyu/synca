@@ -14,6 +14,7 @@ fs.writeFileSync(path.join(stage,'app-shortcuts-policy.cjs'),ts.transpileModule(
  {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}
 ).outputText);
 fs.copyFileSync(path.join(root,'app/app-shortcuts.cjs'),path.join(stage,'app-shortcuts.cjs'));
+fs.copyFileSync(path.join(root,'app/shortcut-preferences.cjs'),path.join(stage,'shortcut-preferences.cjs'));
 const appShortcuts=require(path.join(stage,'app-shortcuts.cjs'));
 
 async function saveDialogName(name){
