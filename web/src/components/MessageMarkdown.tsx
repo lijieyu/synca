@@ -15,12 +15,12 @@ const visibleText=(node:MarkdownNode):string=>node.value??node.alt??node.childre
 
 /** Records and scratch previews share this renderer and the native parser contract. */
 export function MessageMarkdown({text,onTaskToggle,taskPending,taskLabel,renderOwnedImage,composedImageIds}:{text:string}&MarkdownControls){
+ const parts=useMemo(()=>splitComposedRecord(text,composedImageIds),[text,composedImageIds]);
  const document=useMemo(()=>{
-  const parts=splitComposedRecord(text,composedImageIds);
   if(!parts)return parseMarkdown(text);
   const caption=parseMarkdown(parts.caption),images=parseMarkdown(parts.images);
   return {...caption,plain:false,children:[...caption.children,...images.children]};
- },[text,composedImageIds]);
+ },[text,parts]);
  if(document.plain)return <span className="message-plain">{text}</span>;
  function renderChildren(node:MarkdownNode):ReactNode{return node.children?.map((child,index)=><Fragment key={index}>{render(child)}</Fragment>);}
  function render(node:MarkdownNode):ReactNode {
@@ -59,5 +59,9 @@ export function MessageMarkdown({text,onTaskToggle,taskPending,taskLabel,renderO
    default:return renderChildren(node)??node.value;
   }
  }
- return <div className="message-markdown">{document.children.map((node,index)=><Fragment key={index}>{render(node)}</Fragment>)}</div>;
+ const captionCount=parts?parseMarkdown(parts.caption).children.length:0;
+ return <div className="message-markdown">{parts ? <>
+  {parts.caption.trim() && <div className="record-caption">{document.children.slice(0,captionCount).map((node,index)=><Fragment key={index}>{render(node)}</Fragment>)}</div>}
+  {document.children.slice(captionCount).map((node,index)=><Fragment key={index}>{render(node)}</Fragment>)}
+ </> : document.children.map((node,index)=><Fragment key={index}>{render(node)}</Fragment>)}</div>;
 }
