@@ -28,7 +28,7 @@ try{
  const p=await context.newPage();p.setDefaultTimeout(6000);
  const shot=async name=>{if(process.env.SYNCA_CAPTURE_DIR)await p.screenshot({path:path.join(process.env.SYNCA_CAPTURE_DIR,name+'.jpg'),type:'jpeg',quality:82,animations:'disabled'});};
  const button=(name)=>p.getByRole('button',{name,exact:true});
- const general=async()=>{await p.locator('.settings-entry').click();await button('通用').click();};
+ const general=async()=>{await p.locator('.account-entry').click();await p.getByRole('menuitem',{name:/^(设置|Settings|設定)$/}).click();await button('通用').click();};
  const record=p.locator('[data-message-id="'+composed.id+'"]');
  const openEdit=async()=>{await record.click({button:'right'});await p.getByRole('menuitem',{name:'编辑文本'}).click();await p.getByRole('textbox',{name:'图片说明'}).waitFor();};
  const dialog=p.locator('.modal-content').last();

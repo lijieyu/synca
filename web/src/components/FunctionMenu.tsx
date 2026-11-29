@@ -97,13 +97,12 @@ function DesktopAccountMenu({ email, usage, onSettings, settingsShortcut, onFeed
       <div className="account-menu-identity"><strong title={email || undefined}>{email || t('navigation.account')}</strong></div>
       <div role="menu" aria-label={t('navigation.account')}>
         <hr role="separator"/>
-        {items.map(({label, Icon, action}) => <button key={label} role="menuitem" onClick={() => { close(); action(); }}><Icon size={16} aria-hidden="true"/><span>{label}</span></button>)}
+        {items.map(({label, Icon, action}) => <button key={label} role="menuitem" aria-keyshortcuts={action === onSettings ? settingsShortcut : undefined} onClick={() => { close(); action(); }}><Icon size={16} aria-hidden="true"/><span>{label}</span></button>)}
         <hr role="separator"/>
         <button role="menuitem" onClick={() => { close(); onLogout(); }}><LogOut size={16} aria-hidden="true"/><span>{t('message_list.logout')}</span></button>
       </div>
     </div>}
       </div>
-      <button className="settings-entry" onClick={onSettings} aria-keyshortcuts={settingsShortcut} aria-label={t('preferences.title')} title={t('preferences.title')}><Settings size={18} aria-hidden="true"/></button>
     </div>
     {usage && <span className="daily-quota"><span>{t('preferences.daily_usage')}<span>{usage.used} / {usage.limit}</span></span><progress aria-label={t('preferences.daily_usage')} value={Math.min(usage.used, usage.limit)} max={Math.max(1, usage.limit)}/></span>}
   </div>;

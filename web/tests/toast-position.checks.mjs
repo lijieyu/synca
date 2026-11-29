@@ -16,7 +16,7 @@ export async function toastPositionChecks({fixture,check,assert,out}) {
    assert(Math.abs(e.x+e.width/2-h.x-h.width/2)<1);assert(e.x>=h.x+8&&e.x+e.width<=h.x+h.width-8);assert(e.y+e.height<h.y+h.height-4||e.y>=h.y+h.height+8,'toast must not straddle header divider');
    const actions=await p.locator('.header-actions').boundingBox();assert(e.y>=actions.y+actions.height||e.x+e.width<=actions.x,'error must not cover header controls');
    if(out)await p.screenshot({path:`${out}/toast-${desktop||'web'}-${width}-error.png`});
-   await p.locator('.settings-entry').click();await show('Saved');const settings=await p.locator('.settings-title').boundingBox(),notice=await p.getByText('Saved',{exact:true}).boundingBox();assert(Math.abs(notice.x+notice.width/2-settings.x-settings.width/2)<1,'settings toast follows active pane');
+   await p.locator('.account-entry').click();await p.getByRole('menuitem',{name:/^(设置|Settings|設定)$/}).click();await show('Saved');const settings=await p.locator('.settings-title').boundingBox(),notice=await p.getByText('Saved',{exact:true}).boundingBox();assert(Math.abs(notice.x+notice.width/2-settings.x-settings.width/2)<1,'settings toast follows active pane');
    assert.deepEqual(f.errors,[]);
   }finally{await f.ctx.close();}
  });
