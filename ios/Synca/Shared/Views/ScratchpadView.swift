@@ -5,6 +5,7 @@ struct ScratchpadView: View {
     @StateObject private var store: ScratchpadStore
     private let searchQuery: String
     private let searchRequest: UUID?
+    private let onDismissSearch: () -> Void
     #if os(iOS)
     @StateObject private var commands = NoteEditorCommands()
     @State private var photos: [PhotosPickerItem] = []
@@ -26,10 +27,11 @@ struct ScratchpadView: View {
     @State private var deleteCopy: String?
     @State private var deleteImage: String?
     @Environment(\.scenePhase) private var scenePhase
-    init(account: String, searchQuery: String = "", searchRequest: UUID? = nil) {
+    init(account: String, searchQuery: String = "", searchRequest: UUID? = nil, onDismissSearch: @escaping () -> Void = {}) {
         _store = StateObject(wrappedValue: ScratchpadStore.shared(account: account))
         self.searchQuery = searchQuery
         self.searchRequest = searchRequest
+        self.onDismissSearch = onDismissSearch
     }
     var body: some View {
         VStack(spacing: 0) {
@@ -60,7 +62,7 @@ struct ScratchpadView: View {
                             Text("\(searchTotal == 0 ? 0 : searchIndex + 1)/\(searchTotal)").monospacedDigit().padding(.leading,12)
                             Button { commands.perform("move","-1") } label: { Image(systemName:"chevron.up").frame(minWidth:44,minHeight:44) }.accessibilityLabel(Text("scratch.previous"))
                             Button { commands.perform("move","1") } label: { Image(systemName:"chevron.down").frame(minWidth:44,minHeight:44) }.accessibilityLabel(Text("scratch.next"))
-                            Button { hiddenSearch = searchRequest; commands.perform("search","") } label: { Image(systemName:"xmark").frame(minWidth:44,minHeight:44) }.accessibilityLabel(Text("common.close"))
+                            Button { hiddenSearch = searchRequest; commands.perform("search",""); onDismissSearch() } label: { Image(systemName:"xmark").frame(minWidth:44,minHeight:44) }.accessibilityLabel(Text("common.close"))
                         }.font(.callout).background(.regularMaterial,in:Capsule()).padding(6).padding(.top,searchOffset)
                     }
                 }
@@ -135,6 +137,7 @@ struct ScratchpadView: View {
             let saved = await store.saveNow()
             let result = saved ? String(syncaLocalized:"scratch.saved") : store.error ?? String(syncaLocalized:"scratch.finish_current")
             manualFeedback = result
+            UINotificationFeedbackGenerator().notificationOccurred(saved ? .success : .warning)
             UIAccessibility.post(notification:.announcement,argument:result)
             try? await Task.sleep(for:.seconds(2))
             savingManually = false
