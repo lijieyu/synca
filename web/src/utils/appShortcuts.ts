@@ -24,9 +24,33 @@ const punctuation = {
   Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Backquote: '`',
 };
 const keyCodes = /^(?:Key[A-Z]|Digit[0-9]|F(?:[1-9]|1\d|2[0-4])|Backspace|Delete|Enter|Space|Tab)$/;
-const systemLetters = new Set('H M N Q T W'.split(' ').map(letter => 'Key' + letter));
-const editingLetters = new Set('A B C I K U V X Y Z'.split(' ').map(letter => 'Key' + letter));
-const browserLetters = new Set('D E F G J L O P R S'.split(' ').map(letter => 'Key' + letter));
+// Protect actual combinations, not every modifier variant of the same letter.
+// Windows-logo combinations remain OS-owned (RegisterHotKey / MOD_WIN contract).
+const systemChords: Record<ShortcutPlatform, Set<string>> = {
+  mac: new Set([
+    'Meta+KeyQ', 'Meta+KeyH', 'Meta+KeyM', 'Meta+KeyW',
+    'Alt+Meta+KeyH', 'Alt+Meta+KeyM', 'Alt+Meta+KeyW',
+    'Meta+Tab', 'Shift+Meta+Tab', 'Meta+Backquote', 'Shift+Meta+Backquote',
+    'Control+Meta+KeyQ', 'Shift+Meta+KeyQ', 'Alt+Shift+Meta+KeyQ',
+    'Meta+Space', 'Alt+Meta+Space', 'Control+Space', 'Control+Alt+Space', 'Control+Meta+Space',
+    'Shift+Meta+Digit3', 'Shift+Meta+Digit4', 'Shift+Meta+Digit5', 'Shift+Meta+Digit6',
+    'Control+Shift+Meta+Digit3', 'Control+Shift+Meta+Digit4',
+    'Control+F2', 'Control+F3', 'Control+F4', 'Control+Shift+F4',
+    'Control+F5', 'Control+F6', 'Control+Shift+F6', 'Control+F7', 'Control+F8',
+    'Control+Tab', 'Control+Shift+Tab',
+  ]),
+  windows: new Set([
+    'Alt+F4', 'Control+F4', 'Alt+Space', 'Alt+Tab', 'Alt+Shift+Tab', 'Control+Alt+Tab',
+    'Control+Alt+Delete', 'Control+Space', 'Control+Tab', 'Control+Shift+Tab',
+    'F6', 'Shift+F6', 'F10', 'Shift+F10',
+  ]),
+};
+const editingKeys = new Set('A B C I K U V X Y Z S'.split(' ').map(letter => 'Key' + letter));
+const macTextChords = new Set([
+  ...'A B D E F H K N O P T'.split(' ').map(letter => 'Control+Key' + letter),
+  'Alt+Backspace', 'Alt+Delete', 'Control+Backspace', 'Control+Delete',
+  'Meta+Backspace', 'Meta+Delete', 'Meta+Semicolon', 'Shift+Meta+Semicolon',
+]);
 
 export function defaultShortcuts(platform: ShortcutPlatform): ShortcutConfig {
   const primary = platform === 'mac' ? 'Meta' : 'Control';
@@ -75,7 +99,6 @@ function validateChord(chord: unknown, platform: ShortcutPlatform, command: Shor
   const key = parts.pop()!;
   const ctrl = parts.includes('Control');
   const alt = parts.includes('Alt');
-  const shift = parts.includes('Shift');
   const meta = parts.includes('Meta');
   const primary = ctrl || meta;
   const allowedOrder = modifiers.filter(modifier => parts.includes(modifier)).join('+');
@@ -89,14 +112,18 @@ function validateChord(chord: unknown, platform: ShortcutPlatform, command: Shor
   if (command === 'clear-completed' && chord === defaults['clear-completed']) return;
   if ([defaults.search, defaults.sync, defaults.settings].includes(chord)) return;
 
-  if (key === 'Tab' || key === 'F2' || key === 'F10' || alt && key === 'F4' ||
-      platform === 'windows' && meta || primary && (systemLetters.has(key) || key === 'Backquote') ||
-      alt && !primary && !shift && /^(?:Key[DEFHVW]|Space)$/.test(key)) return 'system';
-  if (['Backspace', 'Delete', 'Space', 'Enter'].includes(key) ||
-      primary && (editingLetters.has(key) || /^(?:BracketLeft|BracketRight|Semicolon)$/.test(key)) ||
-      ctrl && alt && platform !== 'mac') return 'editing';
-  if (['F1', 'F3', 'F5', 'F6', 'F7', 'F11', 'F12'].includes(key) ||
-      primary && (browserLetters.has(key) || /^(?:Digit[0-9]|Minus|Equal|Comma)$/.test(key))) return 'browser';
+  if (systemChords[platform].has(chord) || platform === 'windows' && meta) return 'system';
+  const primaryName = platform === 'mac' ? 'Meta' : 'Control';
+  const primaryOnly = parts.join('+') === primaryName;
+  const primaryShift = parts.join('+') === (platform === 'mac' ? 'Shift+Meta' : 'Control+Shift');
+  if (primaryOnly && (editingKeys.has(key) || ['BracketLeft', 'BracketRight', 'Enter', 'Backspace', 'Delete'].includes(key)) ||
+      primaryShift && ['KeyZ', 'KeyV', 'Enter'].includes(key) ||
+      platform === 'mac' && macTextChords.has(chord)) return 'editing';
+  // These are real Electron menu actions. Browser-only keys (address bar,
+  // bookmarks, downloads, etc.) do not need reservation in the desktop app.
+  if (primaryOnly && ['Digit0', 'Minus', 'Equal'].includes(key) ||
+      primaryShift && key === 'Equal' ||
+      chord === (platform === 'mac' ? 'Control+Meta+KeyF' : 'F11')) return 'browser';
 }
 
 export function readShortcuts(value: unknown, platform: ShortcutPlatform): ShortcutConfig | null {
