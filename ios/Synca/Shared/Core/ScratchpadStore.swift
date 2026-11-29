@@ -42,16 +42,24 @@ final class ScratchpadStore: ObservableObject {
         do { try JSONEncoder().encode(draft).write(to: file, options: .atomic); localSaveFailed = false }
         catch { localSaveFailed = true; self.error = String(syncaLocalized: "scratch.local_error") }
     }
+    private var imageGeneration = 0
+    func invalidatePreviewImages() {
+        imageGeneration += 1
+        previewImagesLoadedAt = nil
+        previewImageLoad?.cancel()
+        previewImageLoad = nil
+    }
     func loadPreviewImages() async {
         guard sameAccount else { return }
         if let previewImageLoad { await previewImageLoad.value; return }
         if let loaded = previewImagesLoadedAt, Date().timeIntervalSince(loaded) < 60 { return }
+        let generation = imageGeneration
         let task = Task { [weak self] in
             guard let self else { return }
-            defer { previewImageLoad = nil }
+            defer { if generation == imageGeneration { previewImageLoad = nil } }
             do {
                 let response = try await APIClient.shared.getScratchImages(account: account)
-                guard sameAccount else { return }
+                guard sameAccount, generation == imageGeneration else { return }
                 images = response.images
                 previewImagesLoadedAt = Date()
             } catch { /* Existing source fallback stays visible; no arbitrary URL retry. */ }

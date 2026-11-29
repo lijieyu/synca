@@ -37,6 +37,26 @@ struct NativeTransferTests {
             let uploadedFile = try await api.sendFileMessage(file: item, progress: { _ in })
             precondition(uploadedFile.fileName == name && uploadedFile.fileSize == 32)
         }
+        let png = Data([137, 80, 78, 71, 13, 10, 26, 10])
+        for edit in [false, true] {
+            let id = UUID()
+            let path = edit ? "/messages/record/composition" : "/messages/composed"
+            let fields = edit ? ["textContent": "组合🖼", "expectedUpdatedAt": "original", "imageOrder": #"["new:1","new:0"]"#]
+                              : ["textContent": "组合🖼", "isCollected": "true", "categoryId": "frozen-category"]
+            if edit {
+                var stale = fields; stale["expectedUpdatedAt"] = "stale"
+                do { _ = try await api.uploadComposition(path: path, fields: stale, images: [png, png], mutation: id, progress: { _ in })
+                    preconditionFailure("expected edit conflict")
+                } catch APIError.textEditConflict {}
+            }
+            do { _ = try await api.uploadComposition(path: path, fields: fields, images: [png, png], mutation: id, progress: { _ in })
+                preconditionFailure("expected retry fixture")
+            } catch APIError.httpError(let status, _) { precondition(status == 503) }
+            let progress = ProgressProbe()
+            let response = try await api.uploadComposition(path: path, fields: fields, images: [png, png], mutation: id, progress: progress.record)
+            precondition(response.id == id.uuidString.lowercased() && response.composedImageIds == ["asset1", "asset2"] && progress.hasCompleted)
+        }
+        print("PASS: multipart create/edit, ordered images, frozen destination, expected revision, progress and stable retry IDs")
         let oversizedImage = directory.appendingPathComponent("oversized.png")
         FileManager.default.createFile(atPath: oversizedImage.path, contents: nil)
         let imageHandle = try FileHandle(forWritingTo: oversizedImage)

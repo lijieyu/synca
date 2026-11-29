@@ -17,6 +17,25 @@ const server=http.createServer((request,response)=>{
   if(request.url==='/api/media/redirect'){response.writeHead(302,{location:'http://127.0.0.1:3001/leak'});response.end();return;}
   if(request.url==='/api/media/slow'){setTimeout(()=>{if(!response.destroyed){response.writeHead(200);response.end('private fixture');}},1000);return;}
   if(request.url==='/api/media/file'){response.writeHead(200);response.end('original fixture attachment');return;}
+  if(request.method==='POST' && ['/messages/composed','/messages/record/composition'].includes(request.url)){
+    const chunks=[];
+    request.on('data',data=>chunks.push(data));
+    request.on('end',()=>{
+      const body=Buffer.concat(chunks).toString();
+      const id=request.headers['x-upload-id'];
+      const form=name=>body.match(new RegExp('name="'+name+'"\\r\\n\\r\\n([^\\r]*)'))?.[1];
+      const isEdit=request.url.endsWith('/composition');
+      if(form('textContent')!=='组合🖼' || Number(request.headers['x-upload-size'])!==16 ||
+          (body.match(/name="images"; filename="photo.png"/g)||[]).length!==2 ||
+          !/^[a-f0-9-]{36}$/.test(id) || request.headers['x-synca-features']!=='collections' ||
+          (!isEdit && (form('isCollected')!=='true' || form('categoryId')!=='frozen-category')) ||
+          (isEdit && form('imageOrder')!=='["new:1","new:0"]')){json(400,{error:'invalid_payload'});return;}
+      if(isEdit && form('expectedUpdatedAt')!=='original'){json(409,{error:'message_edit_conflict'});return;}
+      if(!retryIDs.has(id)){retryIDs.add(id);json(503,{error:'retry_fixture'});return;}
+      json(isEdit?200:201,{id,userId:'native-fixture',type:'text',textContent:'组合🖼',composedImageIds:['asset1','asset2'],
+        isCleared:false,isDeleted:false,createdAt:'original',updatedAt:'new'});
+    });return;
+  }
   if(request.method==='POST' && request.url==='/messages/image'){
     const chunks=[];
     request.on('data',data=>chunks.push(data));

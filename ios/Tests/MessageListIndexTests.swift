@@ -8,6 +8,21 @@ struct MessageListIndexTests {
     }
 
     static func main() async throws {
+        let assetID = UUID().uuidString.lowercased()
+        let suffix = "![](synca-image:\(assetID))"
+        precondition(RecordComposition.split("Unclosed `\n\n" + suffix, ids: [assetID])?.caption == "Unclosed `")
+        precondition(RecordComposition.split(suffix, ids: []) == nil)
+        precondition(RecordComposition.split(suffix + " extra", ids: [assetID]) == nil)
+        precondition(RecordComposition.characterCount("", imageCount: 2) == (suffix + " " + suffix).count)
+        let legacyRecord = try JSONDecoder().decode(SyncaMessage.self, from: Data(#"{"id":"r","userId":"u","type":"text","isCleared":false,"isDeleted":false,"createdAt":"now","updatedAt":"now"}"#.utf8))
+        precondition(legacyRecord.composedImageIds == nil)
+        var composedRecord = legacyRecord
+        composedRecord.composedImageIds = [assetID]
+        let restored = try JSONDecoder().decode(SyncaMessage.self, from: JSONEncoder().encode(composedRecord))
+        precondition(restored.composedImageIds == [assetID])
+        let rows = RecordComposition.rowWidths([180, 180, 180], available: 300)
+        precondition(rows == [[146, 146], [146]])
+        precondition(RecordComposition.rowWidths([180, 180], available: 100) == [[100], [100]])
         let drag = CategoryReorderDrag.payload(for: "work")
         let nextDrag = CategoryReorderDrag.payload(for: "work")
         precondition(drag != nextDrag, "Each new drag must invalidate the prior session payload")
