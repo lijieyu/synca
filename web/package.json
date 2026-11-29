@@ -21,6 +21,7 @@
     "@tiptap/pm": "3.35.1",
     "@tiptap/react": "3.35.1",
     "@tiptap/starter-kit": "3.35.1",
+    "diff": "8.0.3",
     "i18next": "^26.0.3",
     "i18next-browser-languagedetector": "^8.2.1",
     "lucide-react": "^1.7.0",

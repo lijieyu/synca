@@ -1,22 +1,58 @@
+import {diffLines} from 'diff';
 export interface ScratchDocument {content:string;revision:number;updatedAt?:string|null}
 export interface ScratchDraft extends ScratchDocument {dirty:boolean;preserveCurrent?:boolean;baseContent?:string;adoptedDrafts?:Record<string,string>}
 export function acceptedDraft(current:ScratchDraft,sent:string,remote:ScratchDocument):ScratchDraft {
  return {...current,revision:remote.revision,...(remote.updatedAt!==undefined?{updatedAt:remote.updatedAt}:{}),...(current.baseContent!==undefined?{baseContent:sent}:{}),dirty:current.content!==sent,...(current.preserveCurrent?{preserveCurrent:false}:{})};
 }
 
-/** Conservative three-way merge: a broad overlap stays unresolved rather than losing text. */
+type TextChange = {from:number;end:number;text:string};
+
+function trimChange(from:number,removed:string,added:string):TextChange {
+ let start=0,end=removed.length,to=added.length;
+ while(start<end && start<to && removed[start]===added[start])start++;
+ while(end>start && to>start && removed[end-1]===added[to-1]){end--;to--;}
+ return {from:from+start,end:from+end,text:added.slice(start,to)};
+}
+
+function mergeChanges(base:string,changes:TextChange[]):string|null {
+ const ordered=changes.sort((a,b)=>a.from-b.from || a.end-b.end);
+ let result='',offset=0,previous:TextChange|undefined;
+ for(const change of ordered){
+  if(previous?.from===change.from && previous.end===change.end && previous.text===change.text)continue;
+  if(change.from<offset || previous?.from===change.from)return null;
+  result+=base.slice(offset,change.from)+change.text;
+  offset=change.end;previous=change;
+ }
+ return result+base.slice(offset);
+}
+
+function lineChanges(base:string,edited:string):TextChange[]|null {
+ // Bound worst-case work for a 250k note rewritten on both devices.
+ const parts=diffLines(base,edited,{maxEditLength:512,timeout:120});
+ if(!parts)return null;
+ const changes:TextChange[]=[];
+ let offset=0,removed='',added='';
+ function flush(){
+  if(!removed&&!added)return;
+  changes.push(trimChange(offset,removed,added));
+  offset+=removed.length;removed='';added='';
+ }
+ for(const part of parts){
+  if(part.added)added+=part.value;
+  else if(part.removed)removed+=part.value;
+  else{flush();offset+=part.value.length;}
+ }
+ flush();
+ return changes;
+}
+
 export function mergeScratchContent(base:string|undefined,local:string,remote:string):string|null {
  if(local===remote)return local;if(base===undefined)return null;
  if(local===base)return remote;if(remote===base)return local;
- const change=(value:string)=>{
-  let from=0;while(from<base.length&&from<value.length&&base[from]===value[from])from++;
-  let end=base.length,to=value.length;while(end>from&&to>from&&base[end-1]===value[to-1]){end--;to--;}
-  return {from,end,text:value.slice(from,to)};
- };
- const a=change(local),b=change(remote);
- if(a.from===b.from||a.from<b.end&&b.from<a.end)return null;
- const [first,last]=a.from<b.from?[a,b]:[b,a];
- return base.slice(0,first.from)+first.text+base.slice(first.end,last.from)+last.text+base.slice(last.end);
+ const simple=mergeChanges(base,[trimChange(0,base,local),trimChange(0,base,remote)]);
+ if(simple!==null)return simple;
+ const left=lineChanges(base,local),right=lineChanges(base,remote);
+ return left&&right ? mergeChanges(base,[...left,...right]) : null;
 }
 export function remoteDraft(current:ScratchDraft,remote:ScratchDocument):ScratchDraft {
  return current.dirty ? current : {...remote,dirty:false,...(current.adoptedDrafts?{adoptedDrafts:current.adoptedDrafts}:{})};

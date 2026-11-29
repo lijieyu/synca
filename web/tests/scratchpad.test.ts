@@ -71,3 +71,10 @@ test('choosing cloud acknowledges only the recovered offline draft, never later 
  storage.setItem(old.id,JSON.stringify({...old,content:'later',created_at:'2099-01-01T00:00:00Z'}));
  assert.equal(localScratchCopies(storage,'account')[0].content,'later');
 });
+test('merges independent paragraph hunks in both directions and keeps competing hunks unresolved',()=>{
+ const base='First\n\nMiddle\n\nLast',outer='First!\n\nMiddle\n\nLast!',inner='First\n\nMiddle!\n\nLast';
+ for(const [a,b] of [[outer,inner],[inner,outer]])assert.equal(mergeScratchContent(base,a,b),'First!\n\nMiddle!\n\nLast!');
+ assert.equal(mergeScratchContent(base,outer,inner+'?'),null);
+ assert.equal(mergeScratchContent(base,outer,'First!\n\nMiddle?\n\nLast'),'First!\n\nMiddle?\n\nLast!');
+ assert.equal(mergeScratchContent(base,'First\n\nNew A\n\nMiddle\n\nLast','First\n\nNew B\n\nMiddle\n\nLast'),null);
+});
