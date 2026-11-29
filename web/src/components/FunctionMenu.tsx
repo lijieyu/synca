@@ -1,14 +1,14 @@
 import { PersonIcon } from './PersonIcon';
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Info, LogOut, MessageSquareText, Settings } from 'lucide-react';
+import { ChevronDown, ChevronRight, Info, LogOut, MessageSquareText, Settings } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import './FunctionMenu.css';
 
 // Keep in the same order as MessageListView.settingsMenu on iOS/macOS.
-export function FunctionMenu({ email, planLabel, usage, onAccount, onSettings, settingsShortcut, onFeedback, onAbout, onLogout }: {
-  email: string | null; planLabel: string; usage: { used: number; limit: number } | null;
+export function FunctionMenu({ email, planLabel, planTier, usage, onAccount, onUpgrade, onSettings, settingsShortcut, onFeedback, onAbout, onLogout }: {
+  email: string | null; planLabel: string; planTier: 'free' | 'pro' | null; usage: { used: number; limit: number } | null;
   settingsShortcut?: string;
-  onAccount: () => void; onSettings: () => void; onCategories: () => void; onAI: () => void; onFeedback: () => void; onAbout: () => void; onLogout: () => void;
+  onAccount: () => void; onUpgrade: () => void; onSettings: () => void; onCategories: () => void; onAI: () => void; onFeedback: () => void; onAbout: () => void; onLogout: () => void;
 }) {
   const { t } = useTranslation();
   const [compact, setCompact] = useState(() => matchMedia('(width < 640px)').matches);
@@ -36,7 +36,7 @@ export function FunctionMenu({ email, planLabel, usage, onAccount, onSettings, s
     { title: t('preferences.title'), Icon: Settings, action: onSettings },
     { title: t('message_list.feedback'), Icon: MessageSquareText, action: onFeedback },
   ];
-  if (!compact) return <DesktopAccountMenu email={email} usage={usage} onSettings={onSettings} settingsShortcut={settingsShortcut} onFeedback={onFeedback} onAbout={onAbout} onLogout={onLogout} />;
+  if (!compact) return <DesktopAccountMenu email={email} planTier={planTier} onAccount={onAccount} onUpgrade={onUpgrade} usage={usage} onSettings={onSettings} settingsShortcut={settingsShortcut} onFeedback={onFeedback} onAbout={onAbout} onLogout={onLogout} />;
   return <div className="function-menu" ref={root} onPointerDownCapture={() => { setPointerOpened(true); keyboardOpen.current = false; }} onKeyDownCapture={e => { if (['Tab', 'ArrowDown', 'ArrowUp', 'Home', 'End', 'Enter', ' '].includes(e.key)) setPointerOpened(false); }} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}>
     <button ref={trigger} className="account-entry" data-pointer-opened={pointerOpened} aria-label={`${t('navigation.account')} · ${t('preferences.title')}`} title={email || t('navigation.account')} aria-keyshortcuts={settingsShortcut} aria-haspopup="menu" aria-expanded={open}
       onClick={e => { if (matchMedia('(width < 640px)').matches) { onSettings(); return; } keyboardOpen.current = e.detail === 0; setPointerOpened(e.detail !== 0); setOpen(!open); }} onKeyDown={e => { if (e.key === 'ArrowDown') { e.preventDefault(); keyboardOpen.current = true; if (open) root.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus(); else setOpen(true); } if (e.key === 'Escape') close(); }}><span className="identity-line"><PersonIcon size={16} /><span className="identity-plan" title={email || undefined}>{email || t('navigation.account')}</span><ChevronDown size={15} /></span><span className="identity-email">{planLabel}</span>
@@ -52,8 +52,8 @@ export function FunctionMenu({ email, planLabel, usage, onAccount, onSettings, s
   </div>;
 }
 
-function DesktopAccountMenu({ email, usage, onSettings, settingsShortcut, onFeedback, onAbout, onLogout }: {
-  email: string | null; usage: { used: number; limit: number } | null;
+function DesktopAccountMenu({ email, planTier, onAccount, onUpgrade, usage, onSettings, settingsShortcut, onFeedback, onAbout, onLogout }: {
+  email: string | null; planTier: 'free' | 'pro' | null; onAccount: () => void; onUpgrade: () => void; usage: { used: number; limit: number } | null;
   settingsShortcut?: string;
   onSettings: () => void; onFeedback: () => void; onAbout: () => void; onLogout: () => void;
 }) {
@@ -95,6 +95,12 @@ function DesktopAccountMenu({ email, usage, onSettings, settingsShortcut, onFeed
       nodes[event.key === 'Home' ? 0 : event.key === 'End' ? nodes.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + nodes.length) % nodes.length]?.focus();
     }}>
       <div role="menu" aria-label={t('navigation.account')}>
+        <button type="button" role="menuitem" className="account-plan-entry" aria-disabled={planTier === null}
+          onClick={() => { if (planTier === null) return; close(); if (planTier === 'free') onUpgrade(); else onAccount(); }}>
+          <strong>{planTier === null ? t('message_list.loading') : planTier === 'free' ? 'Free' : 'Synca Pro'}</strong>
+          {planTier !== null && <span className={`account-plan-action${planTier === 'free' ? ' is-upgrade' : ''}`}>{t(planTier === 'free' ? 'account_menu.upgrade_pro' : 'account_menu.manage_account')}<ChevronRight size={14} aria-hidden="true"/></span>}
+        </button>
+        <hr role="separator"/>
         {items.map(({label, Icon, action}) => <button key={label} role="menuitem" aria-keyshortcuts={action === onSettings ? settingsShortcut : undefined} onClick={() => { close(); action(); }}><Icon size={16} aria-hidden="true"/><span>{label}</span></button>)}
         <hr role="separator"/>
         <button role="menuitem" onClick={() => { close(); onLogout(); }}><LogOut size={16} aria-hidden="true"/><span>{t('message_list.logout')}</span></button>

@@ -1,4 +1,6 @@
 {
+  "account_menu.upgrade_pro": "升级 Pro",
+  "account_menu.manage_account": "管理账号",
   "shortcuts.title": "键盘快捷键",
   "shortcuts.device": "快捷键仅保存在当前设备。",
   "shortcuts.update_required": "更新桌面客户端后即可修改快捷键。",

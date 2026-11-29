@@ -39,8 +39,8 @@ try {
    const menu=await page.locator('.account-menu-panel').boundingBox(),button=await page.locator('.account-entry').boundingBox();
    assert(Math.abs(menu.width-button.width)<1&&Math.abs(menu.x-button.x)<1);
    assert.equal(await page.locator('.account-menu-identity').count(),0);
-   assert.match(await page.getByRole('menuitem').first().innerText(),/^(设置|Settings)$/);
-   assert.equal(await page.locator('.account-menu-panel [role=separator]').count(),1);
+   assert.match(await page.getByRole('menuitem').first().innerText(),/Synca Pro/);
+   assert.equal(await page.locator('.account-menu-panel [role=separator]').count(),2);
    await page.keyboard.press('Escape');assert(await page.locator('.account-entry').evaluate(el=>el===document.activeElement));
   }
   await page.locator('.sidebar-resizer').press('Home');await page.locator('.account-entry').click();await shot('menu');

@@ -69,7 +69,7 @@ declare global {
     };
   }
 }
-export function openSettings(section: Section | SettingsAction = 'account') {
+export function openSettings(section: Section | SettingsAction | 'upgrade' = 'account') {
   window.dispatchEvent(new CustomEvent('synca-settings', { detail: section }));
 }
 export function SettingsFrame({ children }: { children: ReactNode }) {
@@ -169,8 +169,9 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
       const target = (event as CustomEvent).detail;
       directAction.current = ['feedback','categories','ai'].includes(target);
       if (target === 'feedback' || target === 'categories' || target === 'ai') openAction(target);
-      setMobileDetail(target === 'about');
+      setMobileDetail(target === 'about' || target === 'upgrade');
       setSection(sections.includes(target) ? target : 'account');
+      if (target === 'upgrade') setAccountPage('plan');
     };
     window.addEventListener('synca-settings', show);
     return () => window.removeEventListener('synca-settings', show);

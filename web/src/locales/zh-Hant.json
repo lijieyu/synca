@@ -1,4 +1,6 @@
 {
+  "account_menu.upgrade_pro": "升級 Pro",
+  "account_menu.manage_account": "管理帳號",
   "shortcuts.title": "鍵盤快速鍵",
   "shortcuts.device": "快速鍵僅儲存在目前的裝置。",
   "shortcuts.update_required": "更新桌面版應用程式後即可修改快速鍵。",

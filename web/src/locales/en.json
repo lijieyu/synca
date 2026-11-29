@@ -1,4 +1,6 @@
 {
+  "account_menu.upgrade_pro": "Get Pro",
+  "account_menu.manage_account": "Account",
   "shortcuts.title": "Keyboard shortcuts",
   "shortcuts.device": "Saved on this device.",
   "shortcuts.update_required": "Update the desktop app to change shortcuts.",

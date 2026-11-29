@@ -746,7 +746,7 @@ export const MessageListView: React.FC = () => {
           </div>
 
         </div>
-      <FunctionMenu onAI={() => setShowAI(true)} email={email} planLabel={t(!accessStatus ? 'message_list.loading' : accessStatus.isUnlimited ? 'access.purchased_lifetime' : 'access.free_title')}
+      <FunctionMenu planTier={accessStatus ? (accessStatus.isUnlimited ? 'pro' : 'free') : null} onUpgrade={() => openSettings('upgrade')} onAI={() => setShowAI(true)} email={email} planLabel={t(!accessStatus ? 'message_list.loading' : accessStatus.isUnlimited ? 'access.purchased_lifetime' : 'access.free_title')}
         usage={plan === 'free' && accessStatus ? { used: accessStatus.todayUsed, limit: accessStatus.todayLimit ?? 20 } : null}
         onAccount={() => openSettings('account')} onSettings={() => {setDrawerOpen(false);openSettings()}} onCategories={openCategoryManager}
         settingsShortcut={shortcutAria(shortcuts?.settings ?? null)}
