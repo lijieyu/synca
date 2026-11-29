@@ -3,6 +3,7 @@
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
 #import <ImageIO/ImageIO.h>
 #include <node_api.h>
+#include <math.h>
 
 // SCK callbacks may arrive after a timeout. Their retained reply objects must
 // outlive the N-API work item; callbacks never access that work item directly.
@@ -84,17 +85,24 @@ static void execute(napi_env env, void *data) {
         if (@available(macOS 14.0, *)) {
             NSMutableArray *screens = [NSMutableArray array];
             for (SCDisplay *display in reply.content.displays) {
-                size_t width = CGDisplayPixelsWide(display.displayID), height = CGDisplayPixelsHigh(display.displayID);
-                if (!width || !height || width > 16384 || height > 16384 || width * height > 40000000) {
+                SCContentFilter *filter = [[SCContentFilter alloc] initWithDisplay:display excludingWindows:@[]];
+                // CGDisplayPixelsWide/High can report logical dimensions for
+                // HiDPI modes. SCK's own content geometry includes orientation
+                // and its point-to-backing-pixel scale.
+                double scale = filter.pointPixelScale;
+                double pixelWidth = ceil(filter.contentRect.size.width * scale);
+                double pixelHeight = ceil(filter.contentRect.size.height * scale);
+                if (!isfinite(scale) || scale <= 0 || !isfinite(pixelWidth) || !isfinite(pixelHeight) ||
+                    pixelWidth <= 0 || pixelHeight <= 0 || pixelWidth > 16384 || pixelHeight > 16384 || pixelWidth * pixelHeight > 40000000) {
                     fail(job, @"SCREEN_CAPTURE_FAILED", @"Unsupported display dimensions");
                     return;
                 }
+                size_t width = (size_t)pixelWidth, height = (size_t)pixelHeight;
                 SCStreamConfiguration *config = [SCStreamConfiguration new];
                 config.width = width;
                 config.height = height;
                 config.showsCursor = NO;
                 config.colorSpaceName = kCGColorSpaceSRGB;
-                SCContentFilter *filter = [[SCContentFilter alloc] initWithDisplay:display excludingWindows:@[]];
                 SyncaCaptureReply *frame = [SyncaCaptureReply new];
                 dispatch_semaphore_t captured = dispatch_semaphore_create(0);
                 [SCScreenshotManager captureImageWithFilter:filter configuration:config completionHandler:^(CGImageRef image, NSError *error) {
@@ -109,6 +117,10 @@ static void execute(napi_env env, void *data) {
                 if (frame.error) { failNative(job, frame.error); return; }
                 if (!frame.image || !CGImageGetWidth(frame.image) || !CGImageGetHeight(frame.image)) {
                     fail(job, @"SCREEN_CAPTURE_FAILED", @"Screenshot returned no image");
+                    return;
+                }
+                if (CGImageGetWidth(frame.image) != width || CGImageGetHeight(frame.image) != height) {
+                    fail(job, @"SCREEN_CAPTURE_FAILED", @"Screenshot dimensions do not match display backing pixels");
                     return;
                 }
                 NSMutableData *png = [NSMutableData data];
