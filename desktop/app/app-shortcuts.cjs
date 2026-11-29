@@ -3,7 +3,7 @@ const { randomUUID } = require('node:crypto')
 const { captureShortcutChord, changeShortcut, defaultShortcuts, matchShortcut, readShortcuts, shortcutAccelerator, shortcutCommands } = require('./app-shortcuts-policy.cjs')
 
 function installAppShortcuts({ ipcMain, home, platform, file, prepareMenu, showSettings,
-  setClearEnabled = () => {}, getCaptureShortcut = () => undefined }) {
+  setClearEnabled = () => {}, getRegisteredCaptureShortcut = () => undefined }) {
   let config = defaultShortcuts(platform)
   try {
     config = readShortcuts(JSON.parse(fs.readFileSync(file, 'utf8')), platform) ?? config
@@ -44,7 +44,7 @@ function installAppShortcuts({ ipcMain, home, platform, file, prepareMenu, showS
   function save(action, chord) {
     const result = changeShortcut(config, platform, action, chord)
     if ('error' in result) return result
-    const captureChord = captureShortcutChord(getCaptureShortcut(), platform)
+    const captureChord = captureShortcutChord(getRegisteredCaptureShortcut(), platform)
     if (captureChord && (action === null ? Object.values(result.config).includes(captureChord) : chord === captureChord))
       return { error: 'capture' }
     const temp = file+'.'+randomUUID()+'.tmp'
@@ -102,8 +102,8 @@ function installAppShortcuts({ ipcMain, home, platform, file, prepareMenu, showS
 
   function attach(owner) {
     window = owner
-    // A previously configured global shortcut takes precedence over a newly introduced app default.
-    const captureChord = captureShortcutChord(getCaptureShortcut(), platform)
+    // A registered legacy capture shortcut takes precedence over a newly introduced app default.
+    const captureChord = captureShortcutChord(getRegisteredCaptureShortcut(), platform)
     const conflict = captureChord && shortcutCommands.find(action => config[action] === captureChord)
     if (conflict && 'error' in save(conflict, null)) {
       config = { ...config, [conflict]: null }

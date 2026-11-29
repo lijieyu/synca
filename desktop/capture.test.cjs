@@ -68,6 +68,6 @@ test('capture IPC rejects app bindings before touching the existing global regis
  assert.equal(screenStarts,0);
  const accepted=await change(trusted,'Alt+Shift+S');
  assert.equal(accepted.shortcut,'Alt+Shift+S');
- assert.equal(capture.shortcut,'Alt+Shift+S');
+ assert.equal(capture.registeredShortcut,'Alt+Shift+S');
  assert.deepEqual([...registrations.keys()],['Alt+Shift+S']);
 });

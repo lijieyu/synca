@@ -15,8 +15,8 @@ fs.copyFileSync(path.join(__dirname, 'app/app-shortcuts.cjs'), path.join(stage, 
 const { installAppShortcuts } = require(path.join(stage, 'app-shortcuts.cjs'))
 
 function harness(t, options = {}) {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'synca-shortcuts-test-'))
-  t.after(() => fs.rmSync(directory,{recursive:true,force:true}))
+  const directory = options.directory ?? fs.mkdtempSync(path.join(os.tmpdir(), 'synca-shortcuts-test-'))
+  if (!options.directory) t.after(() => fs.rmSync(directory,{recursive:true,force:true}))
   const file = options.missingParent ? path.join(directory,'missing','shortcuts.json') : path.join(directory,'shortcuts.json')
   if (options.stored) fs.writeFileSync(file,JSON.stringify(options.stored))
   const home = 'https://synca.example'
@@ -33,15 +33,17 @@ function harness(t, options = {}) {
   const handlers = new Map()
   const ipcMain = Object.assign(new EventEmitter(), { handle:(name,handler)=>handlers.set(name,handler), removeHandler:name=>handlers.delete(name) })
   const shortcuts = installAppShortcuts({ ipcMain, home, platform:options.platform ?? 'mac', file,
-    getCaptureShortcut: () => options.capture,
+    getRegisteredCaptureShortcut: () => options.getRegisteredCaptureShortcut?.() ?? options.capture,
     prepareMenu: config => () => { menu = config },
   })
+  options.installCapture?.(window, ipcMain, home)
   shortcuts.attach(window)
   const trusted = {sender:page,senderFrame:page.mainFrame}
   return { shortcuts, file, page, sent, trusted, ipcMain, menu:()=>menu, ignoring:()=>ignoring,
     invoke: (channel, ...args) => handlers.get('desktop:'+channel)(trusted,...args),
     invokeFrom: (channel, event, ...args) => handlers.get('desktop:'+channel)(event,...args),
     blur:()=>{focused=false;window.emit('blur')},
+    close:()=>window.emit('closed'),
     press: (code,key,flags={}) => {
       let blocked=false
       page.emit('before-input-event',{preventDefault:()=>{blocked=true}},{type:'keyDown',code,key,...flags})
@@ -177,4 +179,66 @@ test('a legacy screenshot binding stays in use and the conflicting app default b
     assert.deepEqual(h.sent,[])
     assert.deepEqual(h.invoke('shortcut-change',null,null),{error:'capture'})
   }
+})
+
+test('a failed legacy capture registration preserves app Search until capture can register on the next launch', t => {
+  const vm = require('node:vm')
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(),'synca-shortcut-retry-test-'))
+  t.after(() => fs.rmSync(directory,{recursive:true,force:true}))
+  const captureFile = path.join(directory,'capture-preferences.json')
+  const preference = {shortcut:'CommandOrControl+F'}
+  fs.writeFileSync(captureFile,JSON.stringify(preference))
+  const captureRoot = path.join(__dirname,'app/capture')
+  const captureMain = fs.readFileSync(path.join(captureRoot,'main.cjs'),'utf8')
+
+  function launch(registrationSucceeds) {
+    const app = Object.assign(new EventEmitter(),{getPath:()=>directory,getLocale:()=>'en'})
+    const registered = new Set()
+    const globalShortcut = {
+      register(value) {
+        if (!registrationSucceeds) return false
+        registered.add(value)
+        return true
+      },
+      unregister:value=>registered.delete(value),
+    }
+    let capture
+    const h = harness(t,{
+      directory, platform:'windows',
+      getRegisteredCaptureShortcut:()=>capture.registeredShortcut,
+      installCapture(window, ipcMain, home) {
+        const box = {module:{exports:{}},__dirname:captureRoot,URL,require:id=>
+          id === 'electron' ? {app,ipcMain,globalShortcut} :
+            id.startsWith('./') ? require(path.join(captureRoot,id)) : require(id)}
+        vm.runInNewContext(captureMain,box)
+        capture = box.module.exports.installCapture(window,{home})
+      },
+    })
+    return {...h,registered}
+  }
+
+  const failed = launch(false)
+  assert.equal(failed.invoke('capture-settings').shortcut,preference.shortcut)
+  assert.equal(failed.invoke('capture-settings').error,true)
+  assert.deepEqual([...failed.registered],[])
+  assert.equal(failed.invoke('shortcuts').search,'Control+KeyF')
+  assert.equal(failed.menu().search,'Control+KeyF')
+  assert.equal(fs.existsSync(failed.file),false)
+  assert.equal(failed.press('KeyF','f',{control:true}),true)
+  assert.deepEqual(failed.sent,['desktop:search'])
+  assert.equal(failed.invoke('shortcut-change',null,null).config.search,'Control+KeyF')
+  assert.deepEqual(JSON.parse(fs.readFileSync(captureFile,'utf8')),preference)
+  failed.close()
+
+  const reopened = launch(true)
+  assert.equal(reopened.invoke('capture-settings').error,false)
+  assert.deepEqual([...reopened.registered],[preference.shortcut])
+  assert.equal(reopened.invoke('shortcuts').search,null)
+  assert.equal(reopened.menu().search,null)
+  assert.equal(JSON.parse(fs.readFileSync(reopened.file,'utf8')).search,null)
+  assert.equal(reopened.press('KeyF','f',{control:true}),false)
+  assert.deepEqual(reopened.sent,[])
+  assert.deepEqual(reopened.invoke('shortcut-change',null,null),{error:'capture'})
+  assert.deepEqual(JSON.parse(fs.readFileSync(captureFile,'utf8')),preference)
+  reopened.close()
 })

@@ -111,6 +111,6 @@ function installCapture(mainWindow,cfg,services={}){
  });
  mainWindow.on('closed',()=>{cancel();globalShortcut.unregister(shortcut);ipcMain.removeListener('capture:cancel',onCancel);for(const channel of ['desktop:capture-settings','desktop:capture-shortcut','desktop:capture-start','capture:load','capture:finish'])ipcMain.removeHandler(channel);});
  app.once('will-quit',()=>{cancel();globalShortcut.unregister(shortcut);});
- return{start,get shortcut(){return shortcut;}};
+ return{start,get registeredShortcut(){return shortcutError ? undefined : shortcut;}};
 }
 module.exports={installCapture,windowBounds};

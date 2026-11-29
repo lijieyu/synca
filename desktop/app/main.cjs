@@ -139,7 +139,7 @@ else {
     const platform = process.platform === 'darwin' ? 'mac' : 'windows'
     const zh = app.getLocale().startsWith('zh')
     shortcuts = installAppShortcuts({ ipcMain, home, platform, showSettings,
-      getCaptureShortcut: () => capture?.shortcut,
+      getRegisteredCaptureShortcut: () => capture?.registeredShortcut,
       file: path.join(app.getPath('userData'), 'app-shortcuts.json'),
       setClearEnabled: enabled => {
         const item = Menu.getApplicationMenu()?.getMenuItemById('clear-completed')
