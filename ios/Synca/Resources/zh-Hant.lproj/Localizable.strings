@@ -525,7 +525,7 @@
 "scratch.delete_image" = "刪除這張未使用圖片？其他裝置離線草稿可能仍需它，請先確認。";
 "scratch.image_in_use" = "圖片仍被記錄、草稿或衝突副本引用，或刪除暫時失敗。";
 "scratch.editor" = "Markdown 草稿";
-"scratch.placeholder" = "隨手記下，隨時接著寫。\n支援 Markdown，可貼上或插入圖片。";
+"scratch.placeholder" = "記下想法，整理思路。\n支援 Markdown，可貼上或插入圖片。";
 
 // Update reminders
 "updates.idle" = "檢查是否有新版本";
