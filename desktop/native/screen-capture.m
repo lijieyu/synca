@@ -1,0 +1,213 @@
+#import <Foundation/Foundation.h>
+#import <CoreGraphics/CoreGraphics.h>
+#import <ScreenCaptureKit/ScreenCaptureKit.h>
+#import <ImageIO/ImageIO.h>
+#include <node_api.h>
+
+// SCK callbacks may arrive after a timeout. Their retained reply objects must
+// outlive the N-API work item; callbacks never access that work item directly.
+@interface SyncaCaptureReply : NSObject
+@property(nonatomic, strong) SCShareableContent *content;
+@property(nonatomic, strong) NSError *error;
+@property(nonatomic, assign) CGImageRef image;
+@end
+@implementation SyncaCaptureReply
+- (void)dealloc { if (_image) CGImageRelease(_image); }
+@end
+
+@interface SyncaCaptureJob : NSObject
+@property(nonatomic, assign) napi_async_work work;
+@property(nonatomic, assign) napi_deferred deferred;
+@property(nonatomic, assign) BOOL screenshots;
+@property(nonatomic, strong) NSArray *screens;
+@property(nonatomic, strong) NSArray *windows;
+@property(nonatomic, copy) NSString *errorCode;
+@property(nonatomic, copy) NSString *errorMessage;
+@end
+@implementation SyncaCaptureJob
+@end
+
+static void fail(SyncaCaptureJob *job, NSString *code, NSString *message) {
+    job.errorCode = code;
+    job.errorMessage = message;
+}
+static void failNative(SyncaCaptureJob *job, NSError *error) {
+    BOOL denied = [error.domain isEqualToString:SCStreamErrorDomain] && error.code == SCStreamErrorUserDeclined;
+    fail(job, denied ? @"SCREEN_PERMISSION_REQUIRED" : @"SCREEN_CAPTURE_FAILED",
+         error.localizedDescription ?: @"Screen capture failed");
+}
+
+static NSArray *windowBounds(void) {
+    // CGWindowList preserves front-to-back order, unlike SCShareableContent.
+    NSArray *windows = CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID));
+    if (!windows) return nil;
+    NSMutableArray *result = [NSMutableArray array];
+    for (NSDictionary *window in windows) {
+        if ([window[(id)kCGWindowLayer] intValue] != 0 || [window[(id)kCGWindowAlpha] doubleValue] <= 0) continue;
+        CGRect rect;
+        if (!CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)window[(id)kCGWindowBounds], &rect) || rect.size.width < 20 || rect.size.height < 20) continue;
+        [result addObject:@{@"x":@(rect.origin.x), @"y":@(rect.origin.y), @"width":@(rect.size.width), @"height":@(rect.size.height), @"pid":window[(id)kCGWindowOwnerPID] ?: @0}];
+    }
+    return result;
+}
+
+static void execute(napi_env env, void *data) {
+    @autoreleasepool {
+        SyncaCaptureJob *job = (__bridge SyncaCaptureJob *)data;
+        if (job.screenshots) {
+            if (@available(macOS 14.0, *)) {} else {
+                fail(job, @"SCREEN_CAPTURE_UNSUPPORTED", @"Native screenshots require macOS 14 or later");
+                return;
+            }
+        }
+        dispatch_time_t deadline = dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC);
+        dispatch_semaphore_t ready = dispatch_semaphore_create(0);
+        SyncaCaptureReply *reply = [SyncaCaptureReply new];
+        [SCShareableContent getShareableContentExcludingDesktopWindows:YES onScreenWindowsOnly:YES completionHandler:^(SCShareableContent *content, NSError *error) {
+            reply.content = content;
+            reply.error = error;
+            dispatch_semaphore_signal(ready);
+        }];
+        if (dispatch_semaphore_wait(ready, deadline) != 0) {
+            fail(job, @"SCREEN_CAPTURE_TIMEOUT", @"Screen content lookup timed out");
+            return;
+        }
+        if (reply.error) { failNative(job, reply.error); return; }
+        if (!reply.content || !reply.content.displays.count) {
+            fail(job, @"SCREEN_CAPTURE_FAILED", @"No capturable display");
+            return;
+        }
+        job.windows = windowBounds();
+        if (!job.windows) { fail(job, @"SCREEN_CAPTURE_FAILED", @"Window enumeration failed"); return; }
+        if (!job.screenshots) return;
+
+        if (@available(macOS 14.0, *)) {
+            NSMutableArray *screens = [NSMutableArray array];
+            for (SCDisplay *display in reply.content.displays) {
+                size_t width = CGDisplayPixelsWide(display.displayID), height = CGDisplayPixelsHigh(display.displayID);
+                if (!width || !height || width > 16384 || height > 16384 || width * height > 40000000) {
+                    fail(job, @"SCREEN_CAPTURE_FAILED", @"Unsupported display dimensions");
+                    return;
+                }
+                SCStreamConfiguration *config = [SCStreamConfiguration new];
+                config.width = width;
+                config.height = height;
+                config.showsCursor = NO;
+                config.colorSpaceName = kCGColorSpaceSRGB;
+                SCContentFilter *filter = [[SCContentFilter alloc] initWithDisplay:display excludingWindows:@[]];
+                SyncaCaptureReply *frame = [SyncaCaptureReply new];
+                dispatch_semaphore_t captured = dispatch_semaphore_create(0);
+                [SCScreenshotManager captureImageWithFilter:filter configuration:config completionHandler:^(CGImageRef image, NSError *error) {
+                    frame.error = error;
+                    frame.image = image ? CGImageRetain(image) : NULL;
+                    dispatch_semaphore_signal(captured);
+                }];
+                if (dispatch_semaphore_wait(captured, deadline) != 0) {
+                    fail(job, @"SCREEN_CAPTURE_TIMEOUT", @"Screenshot timed out");
+                    return;
+                }
+                if (frame.error) { failNative(job, frame.error); return; }
+                if (!frame.image || !CGImageGetWidth(frame.image) || !CGImageGetHeight(frame.image)) {
+                    fail(job, @"SCREEN_CAPTURE_FAILED", @"Screenshot returned no image");
+                    return;
+                }
+                NSMutableData *png = [NSMutableData data];
+                CGImageDestinationRef destination = CGImageDestinationCreateWithData((__bridge CFMutableDataRef)png, CFSTR("public.png"), 1, NULL);
+                if (!destination) { fail(job, @"SCREEN_CAPTURE_FAILED", @"PNG encoder unavailable"); return; }
+                // ImageIO encoding runs on this worker, never Electron's UI thread.
+                CGImageDestinationAddImage(destination, frame.image, NULL);
+                BOOL encoded = CGImageDestinationFinalize(destination);
+                CFRelease(destination);
+                if (!encoded || !png.length) { fail(job, @"SCREEN_CAPTURE_FAILED", @"PNG encoding failed"); return; }
+                [screens addObject:@{@"displayId":@(display.displayID), @"width":@(CGImageGetWidth(frame.image)), @"height":@(CGImageGetHeight(frame.image)), @"png":png}];
+            }
+            job.screens = screens;
+        }
+    }
+}
+
+static void numberProperty(napi_env env, napi_value object, const char *key, double number) {
+    napi_value value;
+    napi_create_double(env, number, &value);
+    napi_set_named_property(env, object, key, value);
+}
+
+static void complete(napi_env env, napi_status status, void *data) {
+    SyncaCaptureJob *job = (__bridge_transfer SyncaCaptureJob *)data;
+    if (status != napi_ok && !job.errorCode) fail(job, @"SCREEN_CAPTURE_FAILED", @"Screen capture cancelled");
+    if (job.errorCode) {
+        napi_value code, message, error;
+        napi_create_string_utf8(env, job.errorCode.UTF8String, NAPI_AUTO_LENGTH, &code);
+        napi_create_string_utf8(env, job.errorMessage.UTF8String, NAPI_AUTO_LENGTH, &message);
+        napi_create_error(env, code, message, &error);
+        napi_reject_deferred(env, job.deferred, error);
+    } else {
+        napi_value result, windows;
+        napi_create_object(env, &result);
+        napi_create_array_with_length(env, job.windows.count, &windows);
+        uint32_t index = 0;
+        for (NSDictionary *bounds in job.windows) {
+            napi_value window;
+            napi_create_object(env, &window);
+            for (NSString *key in @[@"x", @"y", @"width", @"height", @"pid"]) numberProperty(env, window, key.UTF8String, [bounds[key] doubleValue]);
+            napi_set_element(env, windows, index++, window);
+        }
+        napi_set_named_property(env, result, "windows", windows);
+        if (job.screenshots) {
+            napi_value screens;
+            napi_create_array_with_length(env, job.screens.count, &screens);
+            index = 0;
+            for (NSDictionary *screen in job.screens) {
+                napi_value value, png;
+                napi_create_object(env, &value);
+                for (NSString *key in @[@"displayId", @"width", @"height"]) numberProperty(env, value, key.UTF8String, [screen[key] doubleValue]);
+                NSData *bytes = screen[@"png"];
+                napi_create_buffer_copy(env, bytes.length, bytes.bytes, NULL, &png);
+                napi_set_named_property(env, value, "png", png);
+                napi_set_element(env, screens, index++, value);
+            }
+            napi_set_named_property(env, result, "screens", screens);
+        }
+        napi_resolve_deferred(env, job.deferred, result);
+    }
+    napi_delete_async_work(env, job.work);
+}
+
+static napi_value begin(napi_env env, BOOL screenshots) {
+    SyncaCaptureJob *job = [SyncaCaptureJob new];
+    job.screenshots = screenshots;
+    napi_value promise, name;
+    napi_deferred deferred;
+    if (napi_create_promise(env, &deferred, &promise) != napi_ok) return NULL;
+    job.deferred = deferred;
+    napi_create_string_utf8(env, "Synca screen capture", NAPI_AUTO_LENGTH, &name);
+    napi_async_work work;
+    void *data = (__bridge_retained void *)job;
+    napi_status status = napi_create_async_work(env, NULL, name, execute, complete, data, &work);
+    if (status == napi_ok) {
+        job.work = work;
+        status = napi_queue_async_work(env, work);
+    }
+    if (status != napi_ok) {
+        if (job.work) napi_delete_async_work(env, job.work);
+        CFBridgingRelease(data);
+        napi_throw_error(env, "SCREEN_CAPTURE_FAILED", "Could not schedule screen capture");
+        return NULL;
+    }
+    return promise;
+}
+static napi_value captureScreens(napi_env env, napi_callback_info info) { return begin(env, YES); }
+static napi_value shareableContent(napi_env env, napi_callback_info info) { return begin(env, NO); }
+static napi_value initialize(napi_env env, napi_value exports) {
+    napi_value capture, content, supported;
+    napi_create_function(env, "captureScreens", NAPI_AUTO_LENGTH, captureScreens, NULL, &capture);
+    napi_set_named_property(env, exports, "captureScreens", capture);
+    napi_create_function(env, "shareableContent", NAPI_AUTO_LENGTH, shareableContent, NULL, &content);
+    napi_set_named_property(env, exports, "shareableContent", content);
+    BOOL available = NO;
+    if (@available(macOS 14.0, *)) available = YES;
+    napi_get_boolean(env, available, &supported);
+    napi_set_named_property(env, exports, "supportsCaptureScreens", supported);
+    return exports;
+}
+NAPI_MODULE(NODE_GYP_MODULE_NAME, initialize)
