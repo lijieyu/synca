@@ -20,7 +20,7 @@ function magnify(){
  const zoom=$('zoom'),w=zoom.clientWidth,h=zoom.clientHeight,scale=devicePixelRatio,c=zoom.getContext('2d');
  if(zoom.width!==Math.round(w*scale)||zoom.height!==Math.round(h*scale)){zoom.width=Math.round(w*scale);zoom.height=Math.round(h*scale);}
  c.setTransform(scale,0,0,scale,0,0);
- const extent=ZOOM_PIXELS*ZOOM_SCALE,offsetX=(w-extent)/2,offsetY=(h-extent)/2,sx=image.naturalWidth/data.display.width,sy=image.naturalHeight/data.display.height;
+ const extent=ZOOM_PIXELS*ZOOM_SCALE,offsetX=(w-extent)/2,offsetY=(h-extent)/2+parseFloat(getComputedStyle(zoom).getPropertyValue('--reticle-offset-y')),sx=image.naturalWidth/data.display.width,sy=image.naturalHeight/data.display.height;
  const x=Math.min(image.naturalWidth-1,Math.floor(pointer.x*sx)),y=Math.min(image.naturalHeight-1,Math.floor(pointer.y*sy)),half=Math.floor(ZOOM_PIXELS/2);
  c.imageSmoothingEnabled=false;c.fillStyle='#333';c.fillRect(0,0,w,h);
  c.drawImage(image,x-half,y-half,ZOOM_PIXELS,ZOOM_PIXELS,offsetX,offsetY,extent,extent);

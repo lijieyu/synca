@@ -5,11 +5,12 @@
 #text-input{position:fixed;resize:none;margin:0;padding:4px;border:1px solid #b89bff;border-radius:4px;outline:none;background:#ffffffeb;box-shadow:0 1px 5px #0003;white-space:pre-wrap;word-break:break-all;overflow-wrap:anywhere;tab-size:4;overflow:auto;z-index:1}#text-input::placeholder{font-size:12px;color:#64616c}
 #toolbar,#annotation-options{z-index:2}
 #text-measure{position:fixed;left:-10000px;top:0;padding:0;border:0;visibility:hidden;pointer-events:none;white-space:pre-wrap;word-break:break-all;overflow-wrap:anywhere;tab-size:4}
-/* Only the image pane owns the reticle; coordinates never affect its center. */
-#zoom-pane{position:relative;width:120px;height:98px;overflow:hidden}
+/* Approved optical correction balances the coordinate footer. Sampling and
+   both reticle layers share this offset; the vertical line still spans the pane. */
+#zoom-pane{--reticle-offset-y:4px;position:relative;width:120px;height:98px;overflow:hidden}
 #zoom{width:100%;height:100%}
 #zoom-crosshair{position:absolute;inset:0;color:#7046ce}
-#zoom-crosshair::before,#zoom-crosshair::after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
-#zoom-crosshair::before{width:1px;height:100%;background:linear-gradient(to bottom,currentColor calc(50% - 8px),transparent calc(50% - 8px),transparent calc(50% + 8px),currentColor calc(50% + 8px))}
+#zoom-crosshair::before,#zoom-crosshair::after{content:"";position:absolute;left:50%;top:calc(50% + var(--reticle-offset-y));transform:translate(-50%,-50%)}
+#zoom-crosshair::before{top:0;transform:translateX(-50%);width:1px;height:100%;background:linear-gradient(to bottom,currentColor calc(50% + var(--reticle-offset-y) - 8px),transparent calc(50% + var(--reticle-offset-y) - 8px),transparent calc(50% + var(--reticle-offset-y) + 8px),currentColor calc(50% + var(--reticle-offset-y) + 8px))}
 #zoom-crosshair::after{width:100%;height:1px;background:linear-gradient(to right,currentColor calc(50% - 8px),transparent calc(50% - 8px),transparent calc(50% + 8px),currentColor calc(50% + 8px))}
-#zoom-target{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:8px;height:8px;border:1px solid white;box-shadow:0 0 0 1px #0005}
+#zoom-target{position:absolute;left:50%;top:calc(50% + var(--reticle-offset-y));transform:translate(-50%,-50%);width:8px;height:8px;border:1px solid white;box-shadow:0 0 0 1px #0005}
