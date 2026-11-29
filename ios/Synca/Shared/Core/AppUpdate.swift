@@ -72,3 +72,32 @@ struct StoreUpdateNotice: View {
         }
     }
 }
+
+#if os(iOS)
+struct StoreVersionStatus: View {
+    @ObservedObject private var manager = StoreUpdateManager.shared
+
+    var body: some View {
+        if let release = manager.release {
+            Link(destination: StoreUpdateManager.storeURL) {
+                Image(systemName: "arrow.up.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(.purple)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(Text("updates.store"))
+            .accessibilityValue(Text(verbatim: release.version))
+            .accessibilityIdentifier("about-store-update")
+        } else if manager.status == "updates.current" {
+            Text("updates.current")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(Color.primary.opacity(0.06), in: Capsule())
+                .accessibilityIdentifier("about-latest-version")
+        }
+    }
+}
+#endif
