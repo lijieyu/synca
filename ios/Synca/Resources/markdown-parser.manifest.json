@@ -2,13 +2,13 @@
   "version": 1,
   "algorithm": "sha256",
   "inputs": {
-    "web/package-lock.json": "0af5103f25dba75211cee49f778f3f8a13ef05fb7f5e05023b7671b4e1ff2e72",
+    "web/package-lock.json": "65f4ec01e562f12c57a2fcb8a08aa8f40f82ca13b89152b29a8f8c471a4b0cce",
     "web/scripts/build-markdown-parser.mjs": "2ea19624abb6749301be105b69c0269cba7d7b8863fde1f249f3ab49a212d9d1",
     "web/src/markdown/native.ts": "becdc5a93405f1a9dc0d55c69134ec5f87a7ab108bb81b8c0ab3f753896f2863",
-    "web/src/markdown/parse.ts": "f96e529ee026e71dec6b2ab833b8f46123c0bfd3780a58c1bd0b6d34b60271ec"
+    "web/src/markdown/parse.ts": "098534d6aa01cd64cf6442884d9e0f2a9976708118ee611e652fa5bd05709fc6"
   },
   "output": {
     "path": "ios/Synca/Resources/markdown-parser.js",
-    "sha256": "ae176448aaab95978826117b9e10cce43b0fc42fdaec111d5a1446dcf7764213"
+    "sha256": "790aa0b6de2f0b84127717d33248527ebcdeae4068b8e397ba7a911f15e6d938"
   }
 }

@@ -1,4 +1,5 @@
 import {Node,InputRule,mergeAttributes} from '@tiptap/core';
+import Link from '@tiptap/extension-link';
 import CodeBlock from '@tiptap/extension-code-block';
 import StarterKit from '@tiptap/starter-kit';
 import {ListItem,type ListItemOptions} from '@tiptap/extension-list';
@@ -12,7 +13,7 @@ export const ImageRow=Node.create({
 });
 export const OwnedImage=Node.create({
  name:'ownedImage',group:'image',inline:false,atom:true,draggable:true,
- addAttributes:()=>({src:{default:''},alt:{default:''},title:{default:null}}),
+ addAttributes:()=>({src:{default:''},alt:{default:''},title:{default:null},reference:{default:null,renderHTML:()=>({})}}),
  // External HTML images never become authenticated document assets.
  parseHTML:()=>[{tag:'span[data-owned-image]',getAttrs:element=>/^synca-image:[0-9a-f-]{36}$/i.test(element.getAttribute('data-owned-image')??'')?{src:element.getAttribute('data-owned-image')}:false}],
  renderHTML:({node})=>['span',{'data-owned-image':node.attrs.src},String(node.attrs.alt||'▧')],
@@ -38,7 +39,7 @@ const CheckedListItem=ListItem.extend<ListItemOptions&{taskLabel:string}>({
 const alignment={textAlign:{default:null,parseHTML:(element:HTMLElement)=>element.style.textAlign||null,renderHTML:(attrs:Record<string,unknown>)=>attrs.textAlign?{style:`text-align:${attrs.textAlign}`}:{}}};
 const AlignedCell=TableCell.extend({content:'paragraph | imageRow',addAttributes(){return {...this.parent?.(),...alignment};}});
 const AlignedHeader=TableHeader.extend({content:'paragraph | imageRow',addAttributes(){return {...this.parent?.(),...alignment};}});
-export function editorExtensions(taskLabel='Toggle task'){return [StarterKit.configure({codeBlock:false,listItem:false,link:{openOnClick:false,isAllowedUri:(url,context)=>context.defaultValidate(url)&&/^(?:https?:\/\/|mailto:|tel:)/i.test(url)}}),CodeBlock.extend({addAttributes(){return {...this.parent?.(),meta:{default:null}};}}),CheckedListItem.configure({taskLabel}),Table.configure({resizable:false}),TableRow,AlignedCell,AlignedHeader,ImageRow,OwnedImage,RawBlock,RawInline];}
+export function editorExtensions(taskLabel='Toggle task'){return [StarterKit.configure({codeBlock:false,listItem:false,link:false}),Link.extend({addAttributes(){return {...this.parent?.(),reference:{default:null,renderHTML:()=>({})}};}}).configure({openOnClick:false,isAllowedUri:(url,context)=>context.defaultValidate(url)&&/^(?:https?:\/\/|mailto:|tel:)/i.test(url)}),CodeBlock.extend({addAttributes(){return {...this.parent?.(),meta:{default:null}};}}),CheckedListItem.configure({taskLabel}),Table.configure({resizable:false}),TableRow,AlignedCell,AlignedHeader,ImageRow,OwnedImage,RawBlock,RawInline];}
 
 /** Move a single image using ProseMirror mapping so both row grouping and undo are atomic. */
 export function moveImage(tr:Transaction,from:number,rowPosition:number,mode:'inside'|'before'|'after',index:number):Transaction|null {

@@ -64,3 +64,24 @@ test('images can move before the first text block and undo restores the exact do
  assert.equal(state.doc.firstChild?.type.name,'imageRow');assert.equal(state.doc.lastChild?.textContent,'first');
  assert.equal(undo(state,tr=>{state=state.apply(tr);}),true);assert.ok(state.doc.eq(before));
 });
+test('mixed text/image table cells keep column count and neighboring values over repeated edits',()=>{
+ const source=`| first | second |\n| --- | --- |\n| x ![a\\|b](${a}) y | two |`;
+ let saved=source;
+ for(let i=0;i<3;i++){
+  const doc=schema.nodeFromJSON(markdownToEditor(saved));doc.check();
+  assert.equal(doc.firstChild?.child(1).childCount,2);
+  assert.equal(doc.firstChild?.child(1).child(1).textContent,'two');
+  saved=editorToMarkdown(doc.toJSON());
+  assert.ok(saved.includes('x '));assert.ok(saved.includes(' y'));assert.ok(saved.includes(a));
+ }
+});
+test('reference links/images remain interactive schema content with reference form and marks',()=>{
+ const source=`**before [link][id] after**\n\n![photo][asset]\n\n[id]: https://example.org\n\n[asset]: ${a}`;
+ let saved=source;
+ for(let i=0;i<2;i++){
+  const doc=schema.nodeFromJSON(markdownToEditor(saved));doc.check();let image=false,link=false;
+  doc.descendants(n=>{if(n.type.name==='ownedImage')image=n.attrs.src===a;if(n.text==='link')link=n.marks.some(m=>m.type.name==='link')&&n.marks.some(m=>m.type.name==='bold');});
+  assert.equal(image,true);assert.equal(link,true);
+  saved=editorToMarkdown(doc.toJSON());assert.ok(saved.includes('][id]'));assert.ok(saved.includes('![photo][asset]'));
+ }
+});

@@ -13,12 +13,12 @@ const markTypes:Record<string,string>={strong:'bold',emphasis:'italic',delete:'s
 /** Reuse the reader's safe CommonMark interpretation; never parse saved HTML into DOM. */
 export function markdownToEditor(source:string):EditorNode {
  function inline(node:MarkdownNode,marks:EditorMark[]=[]):EditorNode[] {
-  if(node.type==='sourceInline'||node.type==='html')return [{type:'rawInline',attrs:{source:node.source??node.value??''}}];
+  if(node.type==='sourceInline'||node.type==='html')return [{type:'rawInline',attrs:{source:node.source??node.value??''},marks}];
   if(markTypes[node.type])return (node.children??[]).flatMap(n=>inline(n,[...marks,{type:markTypes[node.type]}]));
-  if(node.type==='link')return (node.children??[]).flatMap(n=>inline(n,[...marks,{type:'link',attrs:{href:node.url,title:node.title??null}}]));
+  if(node.type==='link')return (node.children??[]).flatMap(n=>inline(n,[...marks,{type:'link',attrs:{href:node.url,title:node.title??null,reference:node.reference??null}}]));
   if(node.type==='inlineCode')return node.value?[{type:'text',text:node.value,marks:[...marks,{type:'code'}]}]:[];
   if(node.type==='break')return [{type:'hardBreak'}];
-  if(node.type==='image')return isOwnedImage(node.url)?[{type:'ownedImage',attrs:{src:node.url,alt:node.alt??'',title:node.title??null}}]:[{type:'rawInline',attrs:{source:node.source??node.alt??''}}];
+  if(node.type==='image')return isOwnedImage(node.url)?[{type:'ownedImage',attrs:{src:node.url,alt:node.alt??'',title:node.title??null,reference:node.reference??null}}]:[{type:'rawInline',attrs:{source:node.source??node.alt??''}}];
   if(node.value)return [{type:'text',text:node.value,...(marks.length?{marks}:{})}];
   return (node.children??[]).flatMap(n=>inline(n,marks));
  }
@@ -53,7 +53,7 @@ export function markdownToEditor(source:string):EditorNode {
  function cellBlocks(cell:MarkdownNode):EditorNode[]{
   const blocks=textBlocks(cell);
   // GFM cells have one inline flow. Mixed image/text source stays lossless and literal.
-  return blocks.length===1?blocks:[{type:'paragraph',content:[{type:'rawInline',attrs:{source:source.slice(cell.position?.start.offset,cell.position?.end.offset)}}]}];
+  return blocks.length===1?blocks:[{type:'paragraph',content:(cell.children??[]).flatMap(child=>child.type==='image'?[{type:'rawInline',attrs:{source:child.source??''}}]:inline(child))}];
  }
  const content=parseMarkdown(source,true).children.flatMap(block);
  return {type:'doc',content:content.length?content:[{type:'paragraph'}]};
@@ -72,7 +72,7 @@ export function editorToMarkdown(doc:EditorNode):string {
      if(mark.type==='code'){out={type:'inlineCode',value:n.text??''};continue;}
      if(mark.type==='underline'){out={type:'underline',children:[out]};continue;}
      const type=({bold:'strong',italic:'emphasis',strike:'delete',link:'link'} as Record<string,string>)[mark.type];
-     if(type)out={type,children:[out],...(type==='link'?{url:mark.attrs?.href,title:mark.attrs?.title??null}:{})};
+     if(type)out=type==='link'&&mark.attrs?.reference?{type:'linkReference',children:[out],...(mark.attrs.reference as Record<string,unknown>)}:{type,children:[out],...(type==='link'?{url:mark.attrs?.href,title:mark.attrs?.title??null}:{})};
     }
     return out;
    }
@@ -85,8 +85,13 @@ export function editorToMarkdown(doc:EditorNode):string {
    case 'horizontalRule':return {type:'thematicBreak'};
    case 'hardBreak':return {type:'break'};
    case 'imageRow':return {type:'paragraph',children:children().flatMap((c,i)=>i?[{type:'text',value:' '},c]:[c])};
-   case 'ownedImage':return {type:'image',url:n.attrs?.src,alt:n.attrs?.alt??'',title:n.attrs?.title??null};
-   case 'rawInline':case 'rawBlock':return {type:'html',value:String(n.attrs?.source??'')};
+   case 'ownedImage':return n.attrs?.reference?{type:'imageReference',...(n.attrs.reference as Record<string,unknown>),alt:n.attrs?.alt??''}:{type:'image',url:n.attrs?.src,alt:n.attrs?.alt??'',title:n.attrs?.title??null};
+   case 'rawInline':{
+    let out:MD={type:'html',value:String(n.attrs?.source??'')};
+    for(const mark of [...(n.marks??[])].reverse()){const type=({bold:'strong',italic:'emphasis',strike:'delete',underline:'underline'} as Record<string,string>)[mark.type];if(type)out={type,children:[out]};}
+    return out;
+   }
+   case 'rawBlock':return {type:'html',value:String(n.attrs?.source??'')};
    case 'table':return {type:'table',align:(n.content?.[0]?.content??[]).map(c=>c.attrs?.textAlign??null),children:children()};
    case 'tableRow':return {type:'tableRow',children:children()};
    case 'tableCell':case 'tableHeader':
@@ -96,6 +101,6 @@ export function editorToMarkdown(doc:EditorNode):string {
   }
  }
  return toMarkdown(node(doc) as unknown as Root,{extensions:[gfmToMarkdown()],bullet:'-',emphasis:'*',strong:'*',fences:true,
-  handlers:{underline:(n,_parent,state,info)=>'<u>'+state.containerPhrasing(n as never,info)+'</u>'},
+  handlers:{html:(n,_parent,state)=>state.stack.includes('tableCell')?String((n as {value:string}).value).replace(/(?<!\\)\|/g,'\\|').replace(/\r?\n/g,'&#xA;'):String((n as {value:string}).value),underline:(n,_parent,state,info)=>'<u>'+state.containerPhrasing(n as never,info)+'</u>'},
  }).replace(/\n$/,'');
 }

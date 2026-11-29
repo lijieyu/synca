@@ -19,6 +19,7 @@ export interface MarkdownNode {
  lang?:string;
  meta?:string;
  source?:string;
+ reference?:{identifier:string;label?:string;referenceType:"shortcut"|"collapsed"|"full"};
  position?:{start:{offset:number};end:{offset:number}};
 }
 export interface MarkdownDocument {version:1;type:'root';plain:boolean;children:MarkdownNode[]}
@@ -44,9 +45,10 @@ function parseDocument(source:string,editing:boolean):MarkdownDocument {
  collect(tree);
  function normalize(node:InputNode):MarkdownNode[] {
   const start=node.position?.start.offset,end=node.position?.end.offset;
-  if(editing&&['definition','footnoteDefinition','footnoteReference','linkReference','imageReference'].includes(node.type))return [{type:(node.type==='definition'||node.type==='footnoteDefinition')?'sourceBlock':'sourceInline',source:source.slice(start,end)}];
+  if(editing&&['definition','footnoteDefinition','footnoteReference'].includes(node.type))return [{type:(node.type==='definition'||node.type==='footnoteDefinition')?'sourceBlock':'sourceInline',source:source.slice(start,end)}];
   if(node.type==='definition')return [];
   const result:MarkdownNode={type:node.type};
+  if(editing&&(node.type==='linkReference'||node.type==='imageReference'))result.reference={identifier:node.identifier,label:node.label??undefined,referenceType:node.referenceType};
   if(start!==undefined&&end!==undefined)result.position={start:{offset:start},end:{offset:end}};
   if('value'in node)result.value=node.value;
   if('children'in node)result.children=underlines(node.children.flatMap(normalize));
