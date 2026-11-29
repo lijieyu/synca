@@ -5,6 +5,16 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {EventEmitter}=require('node:events');
 const root=process.env.SYNCA_DESKTOP_ROOT||__dirname;
+// The build generates this policy; contract tests also run in a clean checkout.
+const ts=require('../web/node_modules/typescript');
+const stage=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'synca-windows-policy-test-'));
+test.after(()=>fs.rmSync(stage,{recursive:true,force:true}));
+fs.writeFileSync(path.join(stage,'app-shortcuts-policy.cjs'),ts.transpileModule(
+ fs.readFileSync(path.join(__dirname,'../web/src/utils/appShortcuts.ts'),'utf8'),
+ {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}
+).outputText);
+fs.copyFileSync(path.join(root,'app/app-shortcuts.cjs'),path.join(stage,'app-shortcuts.cjs'));
+const appShortcuts=require(path.join(stage,'app-shortcuts.cjs'));
 
 async function saveDialogName(name){
  const handlers={};let selected;
@@ -37,7 +47,7 @@ async function mainFixture(platform){
   loadURL(){return Promise.resolve()} isVisible(){return true} isFocused(){return true}
  }
  const electron={app,BrowserWindow,ipcMain:new EventEmitter(),nativeTheme:{shouldUseDarkColors:false},Menu:{buildFromTemplate:x=>x,setApplicationMenu:x=>menu=x,getApplicationMenu:()=>({getMenuItemById:id=>menu.flatMap(x=>x.submenu||[]).find(item=>item.id===id)})},session:{defaultSession:{setPermissionRequestHandler(){},setPermissionCheckHandler(){}}},shell:{},dialog:{}};
- const box={module:{exports:{}},__dirname:path.join(root,'app'),process:{platform,env:{},execPath:'/fixture/Synca'},URL,console,require:id=>id==='electron'?electron:id==='./windows-distribution.cjs'?{distribution:()=>({store:false,profile:null})}:id==='./platform.cjs'?{installPlatform(){}}:id==='./updater.cjs'?{installUpdater(){},squirrelEvent(){return false}}:id==='./capture/main.cjs'?{installCapture(){return {start(){}}}}:id==='./local-ui.cjs'?{installLocalUI(){}}:id.startsWith('./')?require(path.join(root,'app',id)):require(id)};
+ const box={module:{exports:{}},__dirname:path.join(root,'app'),process:{platform,env:{},execPath:'/fixture/Synca'},URL,console,require:id=>id==='electron'?electron:id==='./app-shortcuts.cjs'?appShortcuts:id==='./windows-distribution.cjs'?{distribution:()=>({store:false,profile:null})}:id==='./platform.cjs'?{installPlatform(){}}:id==='./updater.cjs'?{installUpdater(){},squirrelEvent(){return false}}:id==='./capture/main.cjs'?{installCapture(){return {start(){}}}}:id==='./local-ui.cjs'?{installLocalUI(){}}:id.startsWith('./')?require(path.join(root,'app',id)):require(id)};
  vm.runInNewContext(fs.readFileSync(path.join(root,'app/main.cjs'),'utf8'),box);
  await new Promise(resolve=>setImmediate(resolve));
  return {window,ipc:electron.ipcMain,items:menu.flatMap(x=>x.submenu||[])};
