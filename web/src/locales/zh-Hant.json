@@ -648,6 +648,7 @@
     "session_expired": "登入已失效。請先妥善保留目前內容，再重新登入。"
   },
   "updates": {
+    "open_download": "發現新版本 {{version}}，前往下載",
     "idle": "檢查是否有新版本",
     "checking": "正在檢查更新…",
     "current": "已是最新版本",

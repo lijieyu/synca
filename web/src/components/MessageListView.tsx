@@ -1,5 +1,5 @@
 import {restoreNavigation} from '../utils/navigationState';
-import { UpdateNotice } from './UpdateNotice';
+import { UpgradeLink } from './UpdateNotice';
 
 import { createChangeNotifications } from '../utils/changeNotifications';
 import type { SyncState } from '../api/client';
@@ -697,7 +697,7 @@ export const MessageListView: React.FC = () => {
 
   const sidebar=(
       <SidebarFrame>
-        <div className="sidebar-brand"><img src="/logo.png?v=a2" alt="" /><span>Synca</span>{compact && <button type="button" className="close-categories" aria-label={t('navigation.close')} onClick={()=>setDrawerOpen(false)}><X size={18}/></button>}</div>
+        <div className="sidebar-brand"><img src="/logo.png?v=a2" alt="" /><span>Synca</span><UpgradeLink/>{compact && <button type="button" className="close-categories" aria-label={t('navigation.close')} onClick={()=>setDrawerOpen(false)}><X size={18}/></button>}</div>
 
         <div className="category-toolbar">
           <div className="category-switcher" ref={sidebarSort.containerRef}>
@@ -765,7 +765,6 @@ export const MessageListView: React.FC = () => {
         onDelete={() => setCategoryManagerDeleteTarget({ ...menuCategory, clientId: menuCategory.id })} />}
       {compact ? <MobileCategoryDrawer open={drawerOpen} onClose={()=>setDrawerOpen(false)}>{sidebar}</MobileCategoryDrawer> : sidebar}
       <main className="calm-main">
-        <UpdateNotice/>
         <header className="header">
           {!compact && <SyncFeedback sequence={syncSequence} label={t('message_list.sync_success', 'Synced')}/>}
           <div className={`stream-heading${showCollections && !showScratchpad ? ' collection-heading' : ''}`}>
