@@ -331,8 +331,13 @@ struct RecordImageRows: View {
         let index: Int
     }
     var body: some View {
-        let heights = ids.map { min(220, 260 / max(0.1, ratios[$0] ?? 1.2)) }
-        let widths = ids.indices.map { heights[$0] * (ratios[ids[$0]] ?? 1.2) }
+        #if os(iOS)
+        let compactMultiImage = true
+        #else
+        let compactMultiImage = false
+        #endif
+        let widths = RecordComposition.imagePreviewWidths(
+            aspectRatios: ids.map { ratios[$0] ?? 1.2 }, compactMultiImage: compactMultiImage)
         let rows = RecordComposition.rowWidths(widths, available: width)
         let starts = rows.reduce(into: [0]) { $0.append(($0.last ?? 0) + $1.count) }
         let rowHeights = rows.indices.map { row in

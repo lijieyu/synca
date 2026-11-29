@@ -556,6 +556,13 @@ struct RecordComposition {
 }
 
 extension RecordComposition {
+    static func imagePreviewWidths(aspectRatios: [CGFloat], compactMultiImage: Bool) -> [CGFloat] {
+        let compact = compactMultiImage && aspectRatios.count > 1
+        let maximumHeight: CGFloat = compact ? 160 : 220
+        let maximumWidth: CGFloat = compact ? 220 : 260
+        return aspectRatios.map { min(maximumWidth, maximumHeight * $0) }
+    }
+
     /// A sparse final row keeps the scale chosen by the fullest row.
     static func rowWidths(_ originals: [CGFloat], available: CGFloat, gap: CGFloat = 8) -> [[CGFloat]] {
         guard available > 0, available.isFinite else { return [] }

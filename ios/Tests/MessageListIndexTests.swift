@@ -41,8 +41,38 @@ struct MessageListIndexTests {
         precondition(!RecordComposition.canAppendBytes(Int.max, to: Int.max))
     }
 
+    static func testCompactImageRows() {
+        let ratios: [CGFloat] = [4 / 3, 0.46, 0.75]
+        let widths = RecordComposition.imagePreviewWidths(aspectRatios: ratios, compactMultiImage: true)
+        let rows = RecordComposition.rowWidths(widths, available: 300)
+        precondition(rows.flatMap { $0 } == widths, "Mixed images must keep their order and natural preview widths when they fit")
+        var index = 0
+        let heights = rows.map { row in
+            row.map { width -> CGFloat in
+                defer { index += 1 }
+                return width / ratios[index]
+            }.max() ?? 0
+        }
+        precondition(heights.reduce(8, +) <= 328.001, "Mixed image previews must stay compact without cropping")
+        for available: CGFloat in [70, 100, 180, 300, 500] {
+            let packed = RecordComposition.rowWidths(widths, available: available)
+            precondition(packed.flatMap { $0 }.count == ratios.count)
+            precondition(packed.allSatisfy { $0.reduce(0, +) + CGFloat($0.count - 1) * 8 <= available + 0.001 })
+            for (width, ratio) in zip(packed.flatMap { $0 }, ratios) {
+                precondition(width <= 220 && width / ratio <= 160.001,
+                             "Narrow layouts must shrink previews while preserving original image ratios")
+            }
+        }
+        precondition(RecordComposition.imagePreviewWidths(aspectRatios: [0.75], compactMultiImage: true) == [165],
+                     "Single-image previews must keep their existing size")
+        precondition(RecordComposition.imagePreviewWidths(aspectRatios: ratios, compactMultiImage: false) == [260, 101.2, 165],
+                     "Desktop sizing must remain unchanged")
+        print("PASS: compact mixed-image previews preserve order and aspect ratios at narrow widths; single-image and desktop sizing unchanged")
+    }
+
     static func main() async throws {
         try testCompositionDraft()
+        testCompactImageRows()
         let assetID = UUID().uuidString.lowercased()
         let suffix = "![](synca-image:\(assetID))"
         precondition(RecordComposition.split("Unclosed `\n\n" + suffix, ids: [assetID])?.caption == "Unclosed `")
