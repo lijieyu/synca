@@ -45,3 +45,22 @@ workflow was added but not dispatched, because this task does not push or
 deploy. Local compilation used LLVM-MinGW; an actual x64 runtime and MSVC
 execution remain CI checks. Live OS scaling changes and an Explorer restart
 were not forced on the user's desktop; reapplication is covered by JS tests.
+
+## Follow-up: visible numeral centering
+
+The original line-box alignment placed two-digit ink (for example `16` and
+`99`) 2 physical pixels below the circle center at 200% scale. The renderer now
+uses `GraphicsPath` glyph bounds, includes the plus in the combined `99+`
+bounds, and centers that visible outline. GDI+ samples at physical pixel centers;
+the plus retains pixel-aligned strokes. No fixed vertical correction is used.
+
+The new regression first failed against the old renderer. Both native ARM64
+and emulated x64 executables now pass 49 cases each, including 0/1/8/16/23/99/99+
+at 100/125/150/175/200/250/300% DPI. Visible ink centers are within half a physical
+pixel on both axes. The installed user application was not replaced for this
+follow-up. MSVC uses the same committed source and remains a Windows Runner
+build check.
+
+Measurements and the requested 100/125/150/200% contact sheet are in
+`/Users/haer/Documents/ChatGPT/Synca/acceptance/windows-badge-centering-20261130/`:
+`ink-centering.json` and `centered-badges-contact-sheet.png`.
