@@ -81,3 +81,24 @@ the cause of the missed event.
 
 The submitted request contains repository/build/workflow identifiers and event
 times only; it includes no credentials or end-user records.
+
+
+## Follow-up — November 29, 2026, 12:13 Asia/Shanghai
+
+- Exact-case search `103027412918` in the connected Outlook account returned
+  one message, with no further page. It was received November 28 at 16:54:01 UTC
+  (November 29, 00:54:01 Asia/Shanghai), from `no-reply@apple.com`, addressed
+  to the developer's iCloud address. Subject: “感谢你提交支持请求。”
+- This is the automatic acknowledgment: Apple received the support request,
+  assigned case 103027412918, and will reply. It contains no event-delivery,
+  trigger-evaluation, deduplication, failure or corrective-action evidence.
+- The two connected Gmail accounts had no matching messages. The connected
+  Outlook mailbox exposes this case's iCloud-addressed receipt; no local mail
+  storage or credentials were inspected. This establishes the connected-mail
+  search result, not an independent inspection of the original iCloud inbox.
+- No substantive Apple reply was found in the connected sources. Root cause
+  remains unresolved. Less than three business days have elapsed, so no chase
+  was sent. No duplicate support case, build, workflow or production change.
+- Next: keep following this same case for Apple's event-level investigation;
+  honor the existing three-business-day first-chase / five-business-day
+  subsequent-chase policy, at most two chases. Routine unchanged status stays quiet.
