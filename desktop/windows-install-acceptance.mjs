@@ -15,7 +15,7 @@ export async function verifyWindowsInstall({instrument,launch,close,evidence,ope
   assert.equal(await page.evaluate(()=>localStorage.getItem('authToken')),'visual-fixture');
   assert.equal(await page.evaluate(()=>localStorage.getItem('synca.ci.unsent')),'本地草稿：升级不能丢失');
   const state=await page.evaluate(()=>window.syncaDesktop.updateAction('check'));
-  assert.equal(state.phase,'available');assert.equal(state.storeURL,'https://apps.microsoft.com/detail/9PJ7VZ48QM81');
+  assert.equal(state.phase,'available');assert.equal(state.store,true);
   for(const action of ['download','install'])await assert.rejects(page.evaluate(action=>window.syncaDesktop.updateAction(action),action),/Invalid update request/);
   await page.locator('.store-upgrade').first().click();
   assert.deepEqual(await opened(),['https://apps.microsoft.com/detail/9PJ7VZ48QM81']);

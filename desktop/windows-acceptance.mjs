@@ -73,13 +73,13 @@ try{
  await page.locator('[data-message-id]').first().waitFor();evidence.checks.push({name:'1.2.0 → 1.2.1 profile: auth token, cookie, localStorage, IndexedDB, preferences, file',passed:true});
  await running.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(1440,900));
  await page.screenshot({path:path.join(out,'windows-tasks-zh-CN.png')});
- await page.getByRole('button',{name:'资料库',exact:true}).click();await page.locator('.collection-filter').waitFor();await page.screenshot({path:path.join(out,'windows-library-zh-CN.png')});
+ await page.getByRole('button',{name:'资料库',exact:true}).click();await page.locator('.collection-heading').waitFor();await page.screenshot({path:path.join(out,'windows-library-zh-CN.png')});
  await page.getByRole('button',{name:'便笺',exact:true}).click();const editor=page.locator('.scratch-editor[contenteditable=true]');await editor.waitFor();await page.waitForFunction(()=>document.querySelector('.scratch-editor')?.textContent.includes('随时接着写'));
  const saved=page.waitForResponse(r=>new URL(r.url()).pathname==='/scratchpad'&&r.request().method()==='PUT'&&r.ok());await editor.fill((await editor.innerText())+'\n\nWindows：自动保存与同步回归。');await page.keyboard.press('Control+s');await saved;await page.locator('.scratch-save-status time').waitFor();
  await page.reload();await page.locator('.scratch-editor').getByText('Windows：自动保存与同步回归。',{exact:false}).waitFor();await page.screenshot({path:path.join(out,'windows-note-zh-CN.png')});
- await page.evaluate(()=>localStorage.setItem('synca.appearance','dark'));await page.reload();await page.getByRole('button',{name:'资料库',exact:true}).click();await page.locator('.collection-filter').waitFor();await page.screenshot({path:path.join(out,'windows-library-dark-zh-CN.png')});
+ await page.evaluate(()=>localStorage.setItem('synca.appearance','dark'));await page.reload();await page.getByRole('button',{name:'资料库',exact:true}).click();await page.locator('.collection-heading').waitFor();await page.screenshot({path:path.join(out,'windows-library-dark-zh-CN.png')});
  await page.evaluate(()=>{localStorage.setItem('synca.language','en');localStorage.setItem('synca.appearance','light')});await page.reload();
- await page.getByRole('button',{name:'Library',exact:true}).click();await page.locator('.collection-filter').waitFor();await page.screenshot({path:path.join(out,'windows-library-en-US.png')});
+ await page.getByRole('button',{name:'Library',exact:true}).click();await page.locator('.collection-heading').waitFor();await page.screenshot({path:path.join(out,'windows-library-en-US.png')});
  await page.getByRole('button',{name:'Scratchpad',exact:true}).click();await page.locator('.scratch-editor[contenteditable=true]').waitFor();await page.screenshot({path:path.join(out,'windows-note-en-US.png')});
  evidence.checks.push({name:'Windows library, WYSIWYG note save/reload, light/dark, Chinese/English UI',passed:true});
  let captureOverlay;
