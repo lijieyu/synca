@@ -1,9 +1,11 @@
+import { transferProgress } from '../utils/transferProgress';
+import './ComposerTransfer.css';
 import { ComposerImage } from './ComposerImages';
 import { type ImageSubmission, createImageDrafts, imageRowLength, MAX_DRAFT_IMAGES, MAX_IMAGE_BYTES, MAX_COMPOSITION_BYTES, supportedImageTypes } from '../utils/imageDrafts';
 import { createComposerDrafts } from '../utils/composerDrafts';
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { api, DailyLimitError, StorageError } from '../api/client';
-import { ImagePlus, Paperclip } from 'lucide-react';
+import { ImagePlus, Paperclip, X, RotateCcw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { pasteRichList } from '../utils/richListMarkdown';
 import { MESSAGE_TEXT_LIMIT, messageTextLength } from '../utils/messageText';
@@ -285,6 +287,7 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
     const landingScope = scope === fallback || (item.isCollected && scope === 'collection:__all__');
     return item.scope === scope || (landingScope && availableScopeIds && !availableScopeIds.includes(item.scope));
   });
+  const transfer = transferProgress(isSending, progress);
   const canSend = hasContent && !isSending && !overLimit && !tooManyImages;
 
   return (
@@ -316,6 +319,18 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
             />
           </div>
 
+          <div className="composer-transfer-tools" ref={transferStatusRef}>
+            {progress !== null && <button type="button" aria-label={t('common.cancel')} title={t('common.cancel')}
+              onClick={() => uploadController.current?.abort()}><X size={18}/></button>}
+            {!isSending && (failedFile || failedImages) && <>
+              <button type="button" aria-label={t('storage.retry')} title={t('storage.retry_hint')}
+                onClick={() => failedFile ? void sendFile(failedFile.file,failedFile) : void handleSendText(failedImages)}><RotateCcw size={18}/></button>
+              <button type="button" aria-label={t('common.cancel')} title={t('common.cancel')} onClick={() => { keepAttachmentFocus();
+                if(failedFile)setRetryAttachment(null);
+                else if(failedImages){imageDrafts.forgetAttempt(failedImages);retireRetry(failedImages.scope);}
+              }}><X size={18}/></button>
+            </>}
+          </div>
           <textarea
             ref={textareaRef}
             key={scope}
@@ -337,11 +352,18 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
 
           <button
             className="send-btn"
-            aria-label={t('common.send')}
+            data-sending={isSending || undefined}
+            aria-label={t(isSending ? transfer.phase === 'uploading' ? 'storage.uploading' : 'message_list.sending_placeholder' : 'common.send')}
             onClick={() => void handleSendText()}
             disabled={!canSend}
           >
-            <SendIcon size={30} color={canSend ? 'var(--accent-color)' : 'var(--text-secondary)'} />
+            {isSending ? <span className="composer-send-progress" role="progressbar" aria-label={t(transfer.phase === 'uploading' ? 'storage.uploading' : 'message_list.sending_placeholder')}
+              aria-valuemin={0} aria-valuemax={100} aria-valuenow={transfer.phase === 'uploading' ? transfer.percent! : undefined}
+              data-indeterminate={transfer.phase !== 'uploading' || undefined}>
+              <svg viewBox="0 0 36 36" aria-hidden="true"><circle className="progress-track" cx="18" cy="18" r="15"/>
+                <circle className="progress-value" cx="18" cy="18" r="15" pathLength="100" strokeDasharray={`${transfer.phase === 'uploading' ? transfer.percent : 28} 100`}/></svg>
+              {transfer.percent !== null && <span>{transfer.percent}<small>%</small></span>}
+            </span> : <SendIcon size={30} color={canSend ? 'var(--accent-color)' : 'var(--text-secondary)'} />}
           </button>
         </div>
 
@@ -351,20 +373,6 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
 
       {tooManyImages && <p className="message-input-limit" role="status">{t('storage.image_selection_limit')}</p>}
 
-      {(progress !== null || ((failedFile || failedImages) && !isSending)) && <div className="transfer-status" ref={transferStatusRef} aria-live="polite">
-        {progress !== null && <div className="transfer-progress">
-          <progress value={progress} max={1} aria-label={t('storage.uploading')} />
-          <span>{Math.round(progress * 100)}%</span>
-          <button onClick={() => uploadController.current?.abort()}>{t('common.cancel')}</button>
-        </div>}
-        {(failedFile || failedImages) && !isSending && <div className="transfer-progress">
-          <span>{t('storage.retry_hint')}</span>
-          <button onClick={() => failedFile ? void sendFile(failedFile.file,failedFile) : void handleSendText(failedImages)}>{t('storage.retry')}</button>
-          <button onClick={() => { keepAttachmentFocus();
-            if (failedFile) setRetryAttachment(null);
-            else if (failedImages) { imageDrafts.forgetAttempt(failedImages); retireRetry(failedImages.scope); } }}>{t('common.cancel')}</button>
-        </div>}
-      </div>}
       <Toast variant="error" duration={6000} message={toastMsg} visible={showToast} onClose={() => setShowToast(false)} />
 
       {limitReason && <PlanDialog reason={limitReason} onClose={() => setLimitReason(null)} />}
