@@ -4,7 +4,7 @@ import { sql } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { RequestHandler } from 'express';
+import type { RequestHandler, Response } from 'express';
 import { db } from './db.js';
 import { getMessage, purgeMessageMedia } from './store.js';
 import { assertCanCreateMessage, DailyLimitError } from './access.js';
@@ -27,21 +27,45 @@ export async function reserveUpload(userId: string, bytes: number, capacity: num
     return result.numAffectedRows === 1n ? id : null;
 }
 
-export const prepareUpload = (kind: 'image' | 'file' | 'composition'): RequestHandler => async (req, res, next) => {
+export const prepareUpload = (
+    kind: 'image' | 'file' | 'composition',
+    scopeUploadId?: (id: string, response: Response) => string,
+): RequestHandler => async (req, res, next) => {
     try {
         const userId = (req as any).userId as string;
         const composed = kind === 'composition';
         if (composed && (!req.header('X-Upload-ID') || !req.header('X-Upload-Size'))) {
             res.status(400).json({error:'upload_headers_required'}); return;
         }
-        const uploadID = req.header('X-Upload-ID') ?? randomUUID();
-        if (!/^[0-9a-f-]{36}$/i.test(uploadID) || (composed && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(uploadID))) { res.status(400).json({ error: 'invalid_upload_id' }); return; }
+        const requestedId = req.header('X-Upload-ID') ?? randomUUID();
+        if (!/^[0-9a-f-]{36}$/i.test(requestedId) || ((composed || (scopeUploadId && res.locals.aiActor)) &&
+            !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requestedId))) {
+            res.status(400).json({ error: 'invalid_upload_id' }); return;
+        }
+        const uploadID = scopeUploadId ? scopeUploadId(requestedId, res) : requestedId;
         const previous = await getMessage(uploadID, `${req.protocol}://${req.get('host')}`);
         if (previous) {
             const sameRoute = composed
                 ? Boolean(previous.composedImageIds?.length)
                 : previous.type === kind;
-            if (previous.userId !== userId || !sameRoute) { res.status(409).json({ error: 'invalid_upload_id' }); return; }
+            if (previous.userId !== userId || !sameRoute || (res.locals.aiActor && previous.scratchpadAsset !== Boolean(scopeUploadId))) {
+                res.status(409).json({ error: 'invalid_upload_id' }); return;
+            }
+            if (scopeUploadId && res.locals.aiActor) {
+                // A replay can still be sending a large multipart body. Drain it
+                // without allocating or rewriting files before returning the ID.
+                let received = 0;
+                req.setTimeout(60_000, () => req.destroy());
+                for await (const chunk of req) {
+                    received += chunk.length;
+                    if (received > IMAGE_LIMIT + 32 * 1024) {
+                        req.destroy();
+                        return;
+                    }
+                }
+                res.status(201).json({ id: previous.id, scratchpadAsset: true });
+                return;
+            }
             if (previous.scratchpadAsset) await renewScratchImageUse(userId, uploadID);
             res.status(201).json(previous); return;
         }

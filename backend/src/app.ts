@@ -1,7 +1,7 @@
 import { receiveComposition } from './compositionUpload.js';
 import { prepareCompositionEdit, editComposition, editImageID } from './compositionEdit.js';
 import { appReleases } from './appReleases.js';
-import {readScratchpad, writeScratchpad, preserveScratchpadCopy, scratchpadImages, deleteScratchpadImage, unusedScratchImages, setScratchCleanup, renewScratchImageUse} from './scratchpad.js';
+import {MAX_SCRATCHPAD_LENGTH, readScratchpad, writeScratchpad, preserveScratchpadCopy, scratchpadImages, deleteScratchpadImage, unusedScratchImages, setScratchCleanup, renewScratchImageUse} from './scratchpad.js';
 import { notifySync, openSyncStream, syncState } from './syncEvents.js';
 import { isEmailAuthConfigured } from './emailAuth.js';
 import { trackActivity } from './activity.js';
@@ -15,7 +15,7 @@ import { prepareUpload, trackUpload, releaseUpload } from './storage.js';
 import { db } from './db.js';
 import { createEmailAuthRouter } from './emailAuthRoutes.js';
 import express from 'express';
-import { v4 as uuidv4 } from 'uuid';
+import { v4 as uuidv4, v5 as uuidv5 } from 'uuid';
 import { z } from 'zod';
 import path from 'path';
 import fs from 'fs';
@@ -63,7 +63,8 @@ app.use(['/mcp', '/api/ai/tools/create_attachment'], async (req, res, next) => {
 // Text-only writes need room for 10000 complex emoji, including escaped JSON.
 // Keep the default 100 KB cap for all unrelated APIs and the existing attachment cap.
 const recordTextJson = express.json({ limit: '1mb' });
-app.post(['/messages', '/api/ai/tools/create_record', '/api/ai/tools/update_records'], recordTextJson);
+app.post(['/messages', '/api/ai/tools/create_record', '/api/ai/tools/update_records', '/api/ai/tools/create_composed_record', '/api/ai/tools/update_composed_record'], recordTextJson);
+app.post('/api/ai/tools/update_scratchpad', express.json({ limit: '2mb' }));
 app.patch('/messages/:id/text', recordTextJson);
 app.use('/scratchpad', express.json({limit:'2mb'}));
 app.use(express.json());
@@ -161,7 +162,7 @@ async function auth(req: express.Request, res: express.Response, next: express.N
     if (req.header('Authorization')?.startsWith('Bearer synca_ai_')) {
         try {
             // Integration credentials are NEVER accepted by account, admin, purchases or legacy mutation routes.
-            const upload = req.method === 'POST' && ['/messages/image', '/messages/file'].includes(req.path);
+            const upload = req.method === 'POST' && ['/messages/image', '/messages/file', '/scratchpad/images'].includes(req.baseUrl + req.path);
             const download = req.method === 'GET' && /^\/api\/media\/[^/]+$/.test(req.path);
             if (!upload && !download) return res.status(403).json({ error: 'use_ai_api' });
             const actor = await authenticateAI(req.header('Authorization'));
@@ -224,8 +225,9 @@ app.get('/api/media/:filename', auth, async (req, res) => {
     const userId = getUserId(req);
     const user = await getUser(userId);
     
-    const attachment = await db.selectFrom('messages').select(['id', 'attachment_expires_at', 'attachment_purged', 'user_id'])
+    const attachment = await db.selectFrom('messages').select(['id', 'attachment_expires_at', 'attachment_purged', 'user_id', 'scratchpad_asset'])
         .where(eb => eb.or([eb('image_path', '=', filename), eb('file_path', '=', filename)])).executeTakeFirst();
+    if (res.locals.aiActor && attachment?.scratchpad_asset) return res.status(403).json({ error: 'forbidden' });
     if (attachment && attachment.user_id === userId && (attachment.attachment_purged ||
         (attachment.attachment_expires_at && attachment.attachment_expires_at <= new Date().toISOString()))) {
         return res.status(410).json({ error: 'attachment_expired' });
@@ -469,7 +471,7 @@ app.use('/scratchpad', auth, (req,res,next) => {
     next();
 });
 app.post('/scratchpad/conflicts', async(req,res,next)=>{
-    const parsed=z.object({content:z.string().max(250000),mutationId:z.string().uuid()}).strict().safeParse(req.body);
+    const parsed=z.object({content:z.string().max(MAX_SCRATCHPAD_LENGTH),mutationId:z.string().uuid()}).strict().safeParse(req.body);
     if(!parsed.success)return res.status(400).json({error:'invalid_payload'});
     try{res.json(await preserveScratchpadCopy(getUserId(req),parsed.data));}catch(error){next(error);}
 });
@@ -484,7 +486,7 @@ app.get('/scratchpad/version', async (req, res, next) => {
     } catch (error) { next(error); }
 });
 app.put('/scratchpad', auth, async (req, res, next) => {
-    const parsed = z.object({content:z.string().max(250000),expectedRevision:z.number().int().nonnegative(),mutationId:z.string().uuid(),preserveCurrent:z.boolean().optional()}).strict().safeParse(req.body);
+    const parsed = z.object({content:z.string().max(MAX_SCRATCHPAD_LENGTH),expectedRevision:z.number().int().nonnegative(),mutationId:z.string().uuid(),preserveCurrent:z.boolean().optional()}).strict().safeParse(req.body);
     if (!parsed.success) return res.status(400).json({error:'invalid_payload'});
     try {
         const result=await writeScratchpad(getUserId(req),parsed.data);
@@ -610,7 +612,7 @@ app.post('/messages/composed', auth, prepareUpload('composition'), receiveCompos
 });
 
 // Send image message
-app.post(['/messages/image', '/scratchpad/images'], auth, prepareUpload('image'), receiveAttachment('image'), async (req, res, next) => {
+const imageUpload: express.RequestHandler = async (req, res, next) => {
     res.locals.upload.processing = true;
     try {
     if (req.aborted || res.destroyed) return;
@@ -660,6 +662,7 @@ app.post(['/messages/image', '/scratchpad/images'], auth, prepareUpload('image')
         type: 'image',
         imagePath: file.filename,
         fileSize: file.size,
+        fileMimeType: req.path === '/scratchpad/images' && res.locals.aiActor ? file.mimetype : undefined,
         categoryId,
         sourceDevice,
         now,
@@ -672,10 +675,15 @@ app.post(['/messages/image', '/scratchpad/images'], auth, prepareUpload('image')
         console.error('[push] notify failed:', err);
     });
 
-    res.status(201).json(message);
+    res.status(201).json(req.path === '/scratchpad/images' && res.locals.aiActor ? { id, scratchpadAsset: true } : message);
     } catch (error) { next(error); }
     finally { await releaseUpload(res.locals.upload.reservationId).catch(console.error); }
-});
+};
+app.post('/messages/image', auth, prepareUpload('image'), receiveAttachment('image'), imageUpload);
+app.post('/scratchpad/images', auth, prepareUpload('image', (id, res) => {
+    const actor = res.locals.aiActor as Actor | undefined;
+    return actor ? uuidv5(`${actor.id}:scratchpad-upload:${id.toLowerCase()}`, uuidv5.URL) : id;
+}), receiveAttachment('image'), imageUpload);
 
 app.post('/messages/file', auth, prepareUpload('file'), receiveAttachment('file'), async (req, res, next) => {
     res.locals.upload.processing = true;

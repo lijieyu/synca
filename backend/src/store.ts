@@ -752,7 +752,7 @@ export class MessageWriteError extends Error {
     }
 }
 
-export async function createMessage(message: {
+type NewMessage = {
     id: string;
     userId: string;
     type: 'text' | 'image' | 'file';
@@ -769,10 +769,13 @@ export async function createMessage(message: {
     scratchpadAsset?: boolean;
     isCollected?: boolean;
     reservationId?: string;
+    composedImageIds?: string[];
     compositionImages?: { id: string; filename: string; size: number; mimeType: string }[];
     beforeCommit?: (trx: Transaction<Database>) => Promise<void>;
-}): Promise<void> {
-    await db.transaction().execute(async (trx) => {
+};
+
+export async function createMessage(message: NewMessage, transaction?: Transaction<Database>): Promise<void> {
+    const insert = async (trx: Transaction<Database>) => {
         // Admission and insert share a transaction, so concurrent devices cannot
         // both consume the final free message or commit after an account deletion.
         const user = await trx.selectFrom('users').selectAll().where('id', '=', message.userId).executeTakeFirst();
@@ -803,8 +806,9 @@ export async function createMessage(message: {
         if (message.compositionImages && message.categoryId && message.categoryId !== resolvedCategoryId) {
             throw new MessageWriteError('category_changed');
         }
+        const compositionIds = message.composedImageIds ?? message.compositionImages?.map(image => image.id);
         await trx.insertInto('messages').values({
-            composition_image_ids: message.compositionImages ? JSON.stringify(message.compositionImages.map(image=>image.id)) : null,
+            composition_image_ids: compositionIds ? JSON.stringify(compositionIds) : null,
             scratchpad_asset: message.scratchpadAsset ? 1 : 0,
             collected_at: message.isCollected ? message.now : null,
             attachment_expires_at: message.isCollected ? null : message.attachmentExpiresAt ?? null,
@@ -847,7 +851,9 @@ export async function createMessage(message: {
             recorded_at: message.now,
         }).execute();
         await message.beforeCommit?.(trx);
-    });
+    };
+    if (transaction) await insert(transaction);
+    else await db.transaction().execute(insert);
 }
 
 /** A conditional write fences stale drafts and never converts attachment records to text. */

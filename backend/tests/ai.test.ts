@@ -107,16 +107,16 @@ describe('AI authorization and content contract', () => {
         }
         for (const tool of list.body.result.tools) {
             expect(tool.inputSchema.required).toContain('toolVersion');
-            expect(tool.inputSchema.properties.toolVersion.description).toContain('1');
+            expect(tool.inputSchema.properties.toolVersion.description).toContain('2');
         }
-        for (const args of [undefined, {}, { toolVersion: '0' }, { toolVersion: '999' }]) {
+        for (const args of [undefined, {}, { toolVersion: '0' }, { toolVersion: '1' }, { toolVersion: '999' }]) {
             const response = await rpc('tools/call', { name: 'get_usage', ...(args === undefined ? {} : { arguments: args }) });
             expect(response.body.result.isError).not.toBe(true);
             const content = response.body.result.content;
             expect(JSON.parse(content[0].text).access.isUnlimited).toBe(true);
-            expect(JSON.parse(content[1].text)).toMatchObject({ type: 'tool_definition_update', currentVersion: '1', refreshRecommended: true, blocking: false });
+            expect(JSON.parse(content[1].text)).toMatchObject({ type: 'tool_definition_update', currentVersion: '2', refreshRecommended: true, blocking: false });
         }
-        const current = await rpc('tools/call', { name: 'get_usage', arguments: { toolVersion: '1' } });
+        const current = await rpc('tools/call', { name: 'get_usage', arguments: { toolVersion: '2' } });
         expect(current.body.result.content).toHaveLength(1);
         expect((await call('get_usage')).status).toBe(200);
     });
@@ -124,7 +124,7 @@ describe('AI authorization and content contract', () => {
         const response = await request(app).post('/mcp').set('Authorization', auth())
             .set('Accept', 'application/json, text/event-stream').send([
                 { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_usage' } },
-                { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'list_categories', arguments: { toolVersion: '1' } } },
+                { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'list_categories', arguments: { toolVersion: '2' } } },
             ]);
         expect(response.body).toHaveLength(2);
         const legacy = response.body.find((r: { id: number }) => r.id === 1);

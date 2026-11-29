@@ -6,9 +6,10 @@ import { listMessages, purgeMessageMedia } from './store.js';
 import { nextMessageTimestamp } from './messageRevision.js';
 import { imageIDs, referencedImages, syncCompositionReferences, SCRATCH_IMAGE_CLEANUP_DELAY_MS } from './compositionReferences.js';
 export { imageIDs } from './compositionReferences.js';
+export const MAX_SCRATCHPAD_LENGTH = 250000;
 const empty = { content: '', revision: 0, updatedAt: null as string | null };
-export async function readScratchpad(userId: string) {
-    const row = await db.selectFrom('scratchpads').selectAll().where('user_id', '=', userId).executeTakeFirst();
+export async function readScratchpad(userId: string, executor: typeof db | Transaction<Database> = db) {
+    const row = await executor.selectFrom('scratchpads').selectAll().where('user_id', '=', userId).executeTakeFirst();
     return row ? { content: row.content, revision: row.revision, updatedAt: row.updated_at } : empty;
 }
 export async function writeScratchpad(userId: string, input: { content: string; expectedRevision: number; mutationId: string; preserveCurrent?: boolean }) {
@@ -43,11 +44,15 @@ export async function writeScratchpad(userId: string, input: { content: string; 
             await trx.insertInto('scratchpad_conflicts').values({id:copyId,user_id:userId,content:row.content,created_at:now}).execute();
             await syncCompositionReferences(trx,userId,'copy',copyId,row.content);
         }
-        const updated = {user_id: userId, content: input.content, revision: current.revision + 1, updated_at: now, mutation_id: input.mutationId};
-        await trx.insertInto('scratchpads').values(updated).onConflict(oc => oc.column('user_id').doUpdateSet(updated)).execute();
-        await syncCompositionReferences(trx,userId,'scratchpad',userId,updated.content);
-        return {status: 200, body: {content: updated.content, revision: updated.revision, updatedAt: now}};
+        return { status: 200, body: await saveScratchpad(trx, userId, input.content, current.revision + 1, input.mutationId, now) };
     });
+}
+
+export async function saveScratchpad(trx: Transaction<Database>, userId: string, content: string, revision: number, mutationId: string, now: string) {
+    const row = { user_id: userId, content, revision, updated_at: now, mutation_id: mutationId };
+    await trx.insertInto('scratchpads').values(row).onConflict(oc => oc.column('user_id').doUpdateSet(row)).execute();
+    await syncCompositionReferences(trx, userId, 'scratchpad', userId, content);
+    return { content, revision, updatedAt: now };
 }
 // Save a recovery copy without ever writing the main page, even if another device advances it.
 export async function preserveScratchpadCopy(userId: string, input: {content: string; mutationId: string}) {
