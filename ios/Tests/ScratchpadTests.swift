@@ -10,6 +10,13 @@ import Foundation
   precondition(!draft.dirty)
   let restored = try JSONDecoder().decode(ScratchDraft.self,from:JSONEncoder().encode(draft))
   precondition(restored.content == "typing" && restored.revision == 3)
+  let legacy = try JSONDecoder().decode(ScratchDraft.self, from: Data(#"{"content":"old","revision":1,"dirty":true,"preserveCurrent":false}"#.utf8))
+  precondition(legacy.baseContent == nil)
+  var parallel = ScratchDraft(content: "new title\nbody", revision: 1, dirty: true, baseContent: "title\nbody")
+  precondition(parallel.reconcile(ScratchDocument(content:"title\nbody!",revision:2)))
+  precondition(parallel.content == "new title\nbody!" && parallel.dirty && parallel.revision == 2)
+  parallel.accept(sent: "obsolete", remote: ScratchDocument(content:"obsolete",revision:1))
+  precondition(parallel.revision == 2)
   print("PASS: in-flight typing, offline preservation, cache roundtrip")
  }
 }

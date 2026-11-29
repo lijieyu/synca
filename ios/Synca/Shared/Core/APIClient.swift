@@ -637,9 +637,10 @@ final class APIClient: ObservableObject {
         return try await execute(request)
     }
     func getScratchpad(account: String) async throws -> ScratchDocument { try await scratchRequest("/scratchpad", account: account) }
+    func getScratchpadVersion(account: String) async throws -> ScratchVersion { try await scratchRequest("/scratchpad/version", account: account) }
     func saveScratchpad(_ draft: ScratchDraft, account: String) async throws -> ScratchDocument {
         try await scratchRequest("/scratchpad", account: account, method: "PUT", body: ["content":draft.content, "expectedRevision":draft.revision,
-                                            "mutationId":UUID().uuidString, "preserveCurrent":draft.preserveCurrent])
+                                            "mutationId":(draft.mutationID ?? UUID()).uuidString, "preserveCurrent":draft.preserveCurrent])
     }
     func preserveScratchCopy(_ content: String, account: String) async throws -> ScratchDocument {
         try await scratchRequest("/scratchpad/conflicts", account: account, method: "POST", body: ["content":content,"mutationId":UUID().uuidString])
