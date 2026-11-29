@@ -30,7 +30,9 @@ No installed application was replaced, and nothing was pushed or deployed.
 ## Simplified settings and unified reset follow-up
 
 - Browser checks: 6 passed, covering Web/legacy fixed help, one conditional header reset across app and screenshot preferences, failed-reset preservation, success visibility, and existing recorder compatibility. Light/dark images reviewed at `/private/tmp/synca-shortcuts-reset-browser/after/shortcuts-custom-header-light.png` and `shortcuts-custom-header-dark.png`.
-- Real Electron regression: passed actual Command+Shift+S recording and immediate native/menu dispatch; Command+C remains rejected as an editing command; IME and repeat guards remain. Process restart retains the newly accepted Command+Shift+S binding.
+- Real Electron regression: passed actual Command+Shift+L recording and immediate native/menu dispatch; Command+C remains rejected as an editing command; IME and repeat guards remain. Process restart retains the newly accepted Command+Shift+L binding.
 - The real OS registration for the default screenshot key was deliberately occupied inside the isolated test process: clicking the unified reset failed without changing either app or screenshot preferences. Releasing that test registration allowed one click to reset both groups and hide the action. Restart reset also resets both groups.
 - Updated default light/dark settings fit the normal desktop viewport without vertical scrolling. Narrow/zoomed settings remain reachable. Evidence: `/private/tmp/synca-unified-reset-electron/`.
 - `node build-ui.mjs` and TypeScript passed. Existing fixed-dispatch node regressions passed; unrelated verification from the same task was reused.
+
+Editor-binding follow-up: after protecting the editor's exact formatting chords, the accepted smoke example is Command+Shift+L (Command+Shift+S remains the editor's strikethrough command). Rebuilt the renderer and reran only the affected real Electron smoke successfully, including immediate native/menu dispatch and restart persistence. Latest evidence: `/private/tmp/synca-editor-shortcuts-electron/`.

@@ -86,16 +86,16 @@ try {
   const searchRecorder = page.getByRole('button', {name:/^Change Search shortcut/});
   await searchRecorder.click();
   await page.getByText('Press a shortcut for Search. Press Esc to cancel.', {exact:true}).waitFor();
-  await page.keyboard.press('Meta+Shift+s');
-  await page.waitForFunction(async () => (await window.syncaDesktop.shortcuts()).search === 'Shift+Meta+KeyS');
-  assert.equal(await app.evaluate(({Menu}) => Menu.getApplicationMenu().getMenuItemById('search').accelerator), 'Shift+Command+S');
+  await page.keyboard.press('Meta+Shift+l');
+  await page.waitForFunction(async () => (await window.syncaDesktop.shortcuts()).search === 'Shift+Meta+KeyL');
+  assert.equal(await app.evaluate(({Menu}) => Menu.getApplicationMenu().getMenuItemById('search').accelerator), 'Shift+Command+L');
   const syncRecorder = page.getByRole('button', {name:/^Change Sync shortcut/});
   await syncRecorder.click();
   await page.getByText('Press a shortcut for Sync. Press Esc to cancel.', {exact:true}).waitFor();
   await page.keyboard.press('Meta+c');
   await page.getByRole('alert').filter({hasText:'text input or editing'}).waitFor();
   assert.equal(await page.evaluate(async () => (await window.syncaDesktop.shortcuts()).sync), 'Meta+KeyR');
-  await page.keyboard.press('Meta+Shift+s');
+  await page.keyboard.press('Meta+Shift+l');
   await page.getByRole('alert').filter({hasText:'already assigned'}).waitFor();
   assert.equal(await page.evaluate(async () => (await window.syncaDesktop.shortcuts()).sync), 'Meta+KeyR');
   await page.keyboard.press('Escape');
@@ -106,8 +106,8 @@ try {
   await page.evaluate(() => { window.shortcutSmokeSearchCount = 0; window.syncaDesktop.subscribe('search', () => window.shortcutSmokeSearchCount++); });
   await app.evaluate(({BrowserWindow}) => {
     const w=BrowserWindow.getAllWindows()[0]; w.show(); w.focus();
-    w.webContents.sendInputEvent({type:'keyDown',keyCode:'S',modifiers:['meta','shift']});
-    w.webContents.sendInputEvent({type:'keyUp',keyCode:'S',modifiers:['meta','shift']});
+    w.webContents.sendInputEvent({type:'keyDown',keyCode:'L',modifiers:['meta','shift']});
+    w.webContents.sendInputEvent({type:'keyUp',keyCode:'L',modifiers:['meta','shift']});
   });
   await page.waitForFunction(() => window.shortcutSmokeSearchCount === 1);
   await page.locator('.message-search-field input').waitFor();
@@ -196,14 +196,14 @@ try {
   console.log('PASS unified header reset preserves both settings on OS conflict and resets both when available');
   await page.evaluate(value=>window.syncaDesktop.captureShortcut(value),captureCustom);
 
-  await page.evaluate(() => window.syncaDesktop.shortcutChange('search','Shift+Meta+KeyS'));
+  await page.evaluate(() => window.syncaDesktop.shortcutChange('search','Shift+Meta+KeyL'));
   await app.close(); app = null;
   app = await _electron.launch({executablePath:process.env.ELECTRON_PATH, args:[stage], env:{...process.env,SYNCA_PREVIEW_SMOKE_RUN:run}});
   const restarted = await app.firstWindow();
   await restarted.waitForFunction(() => Boolean(window.syncaDesktop?.shortcuts));
-  assert.equal(await restarted.evaluate(async () => (await window.syncaDesktop.shortcuts()).search),'Shift+Meta+KeyS');
+  assert.equal(await restarted.evaluate(async () => (await window.syncaDesktop.shortcuts()).search),'Shift+Meta+KeyL');
   assert.equal(await restarted.evaluate(async () => (await window.syncaDesktop.captureSettings()).shortcut),'Control+Alt+Shift+8');
-  assert.equal(await app.evaluate(({Menu}) => Menu.getApplicationMenu().getMenuItemById('search').accelerator),'Shift+Command+S');
+  assert.equal(await app.evaluate(({Menu}) => Menu.getApplicationMenu().getMenuItemById('search').accelerator),'Shift+Command+L');
   assert.equal(await restarted.evaluate(async () => (await window.syncaDesktop.resetShortcuts()).config.search),'Meta+KeyF');
   assert.equal(await restarted.evaluate(async () => (await window.syncaDesktop.captureSettings()).shortcut),'Alt+Q');
   console.log('PASS real Electron process restart retains custom keys; reset restores defaults');
