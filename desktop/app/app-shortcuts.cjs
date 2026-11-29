@@ -1,8 +1,9 @@
 const fs = require('node:fs')
 const { randomUUID } = require('node:crypto')
-const { changeShortcut, defaultShortcuts, matchShortcut, readShortcuts, shortcutAccelerator } = require('./app-shortcuts-policy.cjs')
+const { captureShortcutChord, changeShortcut, defaultShortcuts, matchShortcut, readShortcuts, shortcutAccelerator, shortcutCommands } = require('./app-shortcuts-policy.cjs')
 
-function installAppShortcuts({ ipcMain, home, platform, file, prepareMenu, showSettings, setClearEnabled = () => {} }) {
+function installAppShortcuts({ ipcMain, home, platform, file, prepareMenu, showSettings,
+  setClearEnabled = () => {}, getCaptureShortcut = () => undefined }) {
   let config = defaultShortcuts(platform)
   try {
     config = readShortcuts(JSON.parse(fs.readFileSync(file, 'utf8')), platform) ?? config
@@ -10,7 +11,7 @@ function installAppShortcuts({ ipcMain, home, platform, file, prepareMenu, showS
     if (error.code !== 'ENOENT') console.warn('App shortcut preferences could not be read')
   }
 
-  let window, clearAvailable = false, recording = false
+  let window, clearAvailable = false, recording = null
   const page = () => window?.webContents
   const workspace = () => page() && !page().isDestroyed() && page().getURL() === home+'/'
   const foreground = () => workspace() && window.isVisible() && window.isFocused()
@@ -18,9 +19,9 @@ function installAppShortcuts({ ipcMain, home, platform, file, prepareMenu, showS
     event.senderFrame === event.sender.mainFrame && event.senderFrame.url === home+'/'
   const refreshMenu = () => prepareMenu(config, clearAvailable)()
 
-  function setRecording(active) {
-    recording = active
-    if (page() && !page().isDestroyed()) page().setIgnoreMenuShortcuts(active)
+  function setRecording(recorder) {
+    recording = recorder
+    if (page() && !page().isDestroyed()) page().setIgnoreMenuShortcuts(recorder !== null)
   }
 
   function send(action) { page().send('desktop:'+action) }
@@ -30,9 +31,22 @@ function installAppShortcuts({ ipcMain, home, platform, file, prepareMenu, showS
     else if (foreground() && (action !== 'clear-completed' || clearAvailable)) send(action)
   }
 
+  function captureConflict(accelerator) {
+    const chord = captureShortcutChord(accelerator, platform)
+    return !!chord && Object.values(config).includes(chord)
+  }
+
+  function consumeCaptureShortcut() {
+    if (recording === 'app' && foreground()) send('shortcut-capture-conflict')
+    return recording !== null
+  }
+
   function save(action, chord) {
     const result = changeShortcut(config, platform, action, chord)
     if ('error' in result) return result
+    const captureChord = captureShortcutChord(getCaptureShortcut(), platform)
+    if (captureChord && (action === null ? Object.values(result.config).includes(captureChord) : chord === captureChord))
+      return { error: 'capture' }
     const temp = file+'.'+randomUUID()+'.tmp'
     let menuChanged = false
     try {
@@ -56,9 +70,13 @@ function installAppShortcuts({ ipcMain, home, platform, file, prepareMenu, showS
   })
   handle('shortcuts', () => config)
   handle('shortcut-change', save)
-  handle('shortcut-record', active => {
-    if (typeof active !== 'boolean' || active && !foreground()) throw Error('Invalid recording state')
-    setRecording(active)
+  handle('shortcut-record', (recorder, active) => {
+    if (!['app', 'capture'].includes(recorder) || typeof active !== 'boolean')
+      throw Error('Invalid recording state')
+    if (active) {
+      if (!foreground() || recording && recording !== recorder) throw Error('Shortcut recorder unavailable')
+      setRecording(recorder)
+    } else if (recording === recorder) setRecording(null)
   })
   ipcMain.on('desktop:clear-available', (event, available) => {
     if (!trusted(event) || typeof available !== 'boolean' || available === clearAvailable) return
@@ -67,22 +85,32 @@ function installAppShortcuts({ ipcMain, home, platform, file, prepareMenu, showS
   })
 
   function beforeInput(event, input) {
-    if (recording || !foreground() || input.type !== 'keyDown') return
+    if (recording || !foreground()) return
+    // Let composing input reach Chromium while keeping the menu from claiming its chord.
+    page().setIgnoreMenuShortcuts(Boolean(input.isComposing))
+    if (input.type !== 'keyDown') return
     const action = matchShortcut(config, {
       key: input.key, code: input.code, control: input.control,
-      alt: input.alt, shift: input.shift, meta: input.meta,
+      alt: input.alt, shift: input.shift, meta: input.meta, composing: input.isComposing,
       repeat: input.isAutoRepeat, altGraph: input.modifiers?.includes('altGr'),
     }, true)
     if (!action) return
     // Own accelerator keydown, including repeats, before Electron or Chromium can act.
     event.preventDefault()
-    if (!input.isAutoRepeat && !input.isComposing && (action !== 'clear-completed' || clearAvailable)) send(action)
+    if (!input.isAutoRepeat && (action !== 'clear-completed' || clearAvailable)) send(action)
   }
 
   function attach(owner) {
     window = owner
+    // A previously configured global shortcut takes precedence over a newly introduced app default.
+    const captureChord = captureShortcutChord(getCaptureShortcut(), platform)
+    const conflict = captureChord && shortcutCommands.find(action => config[action] === captureChord)
+    if (conflict && 'error' in save(conflict, null)) {
+      config = { ...config, [conflict]: null }
+      refreshMenu()
+    }
     const contents = owner.webContents
-    const stop = () => setRecording(false)
+    const stop = () => setRecording(null)
     contents.on('before-input-event', beforeInput)
     const resetCommands = () => {
       stop()
@@ -99,13 +127,14 @@ function installAppShortcuts({ ipcMain, home, platform, file, prepareMenu, showS
     owner.on('hide', stop)
     owner.once('closed', () => {
       window = undefined
-      recording = clearAvailable = false
+      recording = null
+      clearAvailable = false
       refreshMenu()
     })
   }
 
   refreshMenu()
-  return { attach, menuAction, get recording() { return recording } }
+  return { attach, menuAction, captureConflict, consumeCaptureShortcut, get recording() { return recording !== null } }
 }
 
 module.exports = { installAppShortcuts, shortcutAccelerator }

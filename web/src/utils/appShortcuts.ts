@@ -2,7 +2,8 @@ export const shortcutCommands = ['search', 'sync', 'settings', 'clear-completed'
 export type ShortcutCommand = typeof shortcutCommands[number];
 export type ShortcutPlatform = 'web' | 'mac' | 'windows';
 export type ShortcutConfig = Record<ShortcutCommand, string | null>;
-export type ShortcutError = 'modifier' | 'unsupported' | 'duplicate' | 'system' | 'browser' | 'editing' | 'save';
+export type ShortcutError = 'modifier' | 'unsupported' | 'duplicate' | 'system' | 'browser' | 'editing' | 'capture' | 'save';
+export type ShortcutRecorder = 'app' | 'capture';
 export type ShortcutResult = { config: ShortcutConfig } | { error: ShortcutError };
 
 export interface ShortcutInput {
@@ -57,6 +58,15 @@ export function shortcutForKey(input: ShortcutInput) {
   return [...held, key].join('+');
 }
 
+export function normalizeShortcutInput(event: KeyboardEvent, mac: boolean): ShortcutInput {
+  return {
+    code: event.code, key: event.key, control: event.ctrlKey, alt: event.altKey,
+    shift: event.shiftKey, meta: event.metaKey, composing: event.isComposing || event.keyCode === 229,
+    // Firefox reports the Mac Option key as both Alt and AltGraph.
+    altGraph: !mac && event.getModifierState('AltGraph'), repeat: event.repeat,
+  };
+}
+
 export function ignoresShortcutInput(input: ShortcutInput) {
   return input.composing || input.altGraph || ['Dead', 'Process', 'Unidentified'].includes(input.key);
 }
@@ -72,7 +82,7 @@ function validateChord(chord: unknown, platform: ShortcutPlatform, command: Shor
   const meta = parts.includes('Meta');
   const primary = ctrl || meta;
   const allowedOrder = modifiers.filter(modifier => parts.includes(modifier)).join('+');
-  if (parts.join('+') !== allowedOrder) return 'unsupported';
+  if (chord !== (allowedOrder ? allowedOrder + '+' + key : key)) return 'unsupported';
   if (['ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'MetaLeft', 'MetaRight', 'AltLeft', 'AltRight',
     'Shift', 'Control', 'Meta', 'Alt', 'AltGraph'].includes(key)) return 'modifier';
   if (!isKeyCode(key)) return 'unsupported';
@@ -147,4 +157,19 @@ export function shortcutLabels(chord: string, mac: boolean) {
 export function shortcutAccelerator(chord: string | null, platform: ShortcutPlatform) {
   const label = shortcutAria(chord);
   return platform === 'mac' ? label?.replace('Meta+', 'Command+') : label;
+}
+
+/** Canonicalize the older, Electron-format global screenshot preference. */
+export function captureShortcutChord(accelerator: string | undefined, platform: ShortcutPlatform) {
+  if (!accelerator) return;
+  const parts = accelerator.split('+');
+  const key = parts.pop() ?? '';
+  if (!/^[A-Z0-9]$/i.test(key)) return;
+  const aliases: Record<string, typeof modifiers[number]> = {
+    commandorcontrol: platform === 'mac' ? 'Meta' : 'Control',
+    command: 'Meta', super: 'Meta', control: 'Control', shift: 'Shift', alt: 'Alt',
+  };
+  const held = parts.map(part => aliases[part.toLowerCase()]);
+  if (!held.length || held.some(modifier => !modifier)) return;
+  return [...modifiers.filter(modifier => held.includes(modifier)), logicalCode(key)].join('+');
 }

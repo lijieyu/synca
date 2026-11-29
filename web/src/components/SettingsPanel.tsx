@@ -2,7 +2,7 @@ import { CaptureSettings } from './CaptureSettings';
 import { SettingsSelect } from './SettingsSelect';
 import { KeyboardShortcuts } from './KeyboardShortcuts';
 import { activeShortcutDialog, useShortcutCommands } from '../hooks/useAppShortcuts';
-import type { ShortcutCommand, ShortcutConfig, ShortcutResult } from '../utils/appShortcuts';
+import type { ShortcutCommand, ShortcutConfig, ShortcutRecorder, ShortcutResult } from '../utils/appShortcuts';
 import { SettingsSurface, type SettingsAction } from './SettingsSurface';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -50,7 +50,7 @@ declare global {
       version: string;
       build?: string;
       captureSettings?: () => Promise<{shortcut:string;error:boolean}>;
-      captureShortcut?: (shortcut:string) => Promise<{shortcut:string;error:boolean}>;
+      captureShortcut?: (shortcut:string) => Promise<{shortcut:string;error:boolean;conflict?:'app'}>;
       captureStart?: () => Promise<unknown>;
       updateState?: () => Promise<import('./UpdateNotice').UpdateState>;
       updateAction?: (action: 'check' | 'download' | 'install') => Promise<import('./UpdateNotice').UpdateState>;
@@ -61,8 +61,8 @@ declare global {
       directory: () => Promise<Preferences>;
       shortcuts?: () => Promise<ShortcutConfig>;
       shortcutChange?: (action: ShortcutCommand | null, chord: string | null) => Promise<ShortcutResult>;
-      shortcutRecord?: (active: boolean) => Promise<void>;
-      subscribe: (event: ShortcutCommand | 'refresh' | 'update', listener: () => void) => () => void;
+      shortcutRecord?: (recorder: ShortcutRecorder, active: boolean) => Promise<void>;
+      subscribe: (event: ShortcutCommand | 'refresh' | 'update' | 'shortcut-capture-conflict', listener: () => void) => () => void;
       clearCompletedAvailable?: (available: boolean) => void;
       session: (token: string | null) => void;
       count: (count: number) => void;

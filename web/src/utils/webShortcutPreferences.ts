@@ -14,11 +14,19 @@ export function readWebShortcuts(storage: Pick<Storage, 'getItem'>) {
   catch { return defaultShortcuts('web'); }
 }
 
-export function saveWebShortcut(storage: Pick<Storage, 'getItem' | 'setItem'>, action: ShortcutCommand | null, chord: string | null): ShortcutResult {
+export async function saveWebShortcut(
+  storage: Pick<Storage, 'getItem' | 'setItem'>,
+  action: ShortcutCommand | null,
+  chord: string | null,
+  locks: Pick<LockManager, 'request'> | undefined,
+): Promise<ShortcutResult> {
+  if (!locks) return { error: 'save' };
   try {
-    const result = changeShortcut(storedShortcuts(storage), 'web', action, chord);
-    if ('config' in result) storage.setItem(WEB_SHORTCUTS_KEY, JSON.stringify(result.config));
-    return result;
+    return await locks.request(WEB_SHORTCUTS_KEY, () => {
+      const result = changeShortcut(storedShortcuts(storage), 'web', action, chord);
+      if ('config' in result) storage.setItem(WEB_SHORTCUTS_KEY, JSON.stringify(result.config));
+      return result;
+    });
   } catch {
     return { error: 'save' };
   }

@@ -32,7 +32,8 @@ function harness(t, options = {}) {
   let focused = true, ignoring = false, menu
   const handlers = new Map()
   const ipcMain = Object.assign(new EventEmitter(), { handle:(name,handler)=>handlers.set(name,handler), removeHandler:name=>handlers.delete(name) })
-  const shortcuts = installAppShortcuts({ ipcMain, home, platform:'mac', file,
+  const shortcuts = installAppShortcuts({ ipcMain, home, platform:options.platform ?? 'mac', file,
+    getCaptureShortcut: () => options.capture,
     prepareMenu: config => () => { menu = config },
   })
   shortcuts.attach(window)
@@ -56,6 +57,7 @@ test('main rejects subframes, foreign origins, invalid changes and malformed rec
   assert.throws(()=>h.invoke('shortcuts'))
   h.page.mainFrame.url = h.page.getURL()
   assert.deepEqual(h.invoke('shortcut-change','search','Meta+KeyW'),{error:'system'})
+  assert.deepEqual(h.invoke('shortcut-change','search','+F9'),{error:'unsupported'})
   assert.deepEqual(h.invoke('shortcut-change','sync','Meta+KeyF'),{error:'duplicate'})
   assert.deepEqual(h.invoke('shortcut-change','__proto__','F8'),{error:'unsupported'})
   assert.throws(()=>h.invoke('shortcut-record','yes'))
@@ -86,19 +88,21 @@ test('failed persistence preserves previous menu, binding and renderer config', 
 
 test('recording suppresses menu and native key dispatch until ended, including focus loss', t => {
   const h = harness(t)
-  h.invoke('shortcut-record',true)
+  h.invoke('shortcut-record','app',true)
   assert.equal(h.shortcuts.recording,true)
   assert.equal(h.ignoring(),true)
   assert.equal(h.press('KeyR','r',{meta:true}),false)
   h.shortcuts.menuAction('settings',{})
   assert.deepEqual(h.sent,[])
-  h.invoke('shortcut-record',false)
+  h.invoke('shortcut-record','app',false)
   assert.equal(h.ignoring(),false)
-  assert.equal(h.press('KeyR','r',{meta:true,isComposing:true}),true)
+  assert.equal(h.press('KeyR','r',{meta:true,isComposing:true}),false)
+  assert.equal(h.ignoring(),true,'native menu should also leave composing input alone')
   assert.equal(h.press('KeyR','r',{meta:true,isAutoRepeat:true}),true)
+  assert.equal(h.ignoring(),false)
   assert.equal(h.press('KeyR','r',{meta:true}),true)
   assert.deepEqual(h.sent,['desktop:sync'])
-  h.invoke('shortcut-record',true)
+  h.invoke('shortcut-record','app',true)
   h.blur()
   assert.equal(h.shortcuts.recording,false)
   assert.equal(h.ignoring(),false)
@@ -114,9 +118,63 @@ test('clear availability gates dispatch and resets when the workspace document c
   assert.equal(clear(),true)
   h.shortcuts.menuAction('clear-completed',{triggeredByAccelerator:true})
   assert.deepEqual(h.sent,['desktop:clear-completed'])
-  h.invoke('shortcut-record',true)
+  h.invoke('shortcut-record','app',true)
   h.page.emit('did-start-navigation',{url:'https://synca.example/ai',isMainFrame:true,isSameDocument:true})
   assert.equal(h.shortcuts.recording,false)
   assert.equal(clear(),true)
   assert.deepEqual(h.sent,['desktop:clear-completed'])
+})
+
+test('screenshot focus suspends app commands and cannot be released by stale app-recorder cleanup', t => {
+  const h = harness(t,{platform:'windows'})
+  h.invoke('shortcut-change','search','Alt+Shift+KeyR')
+  assert.equal(h.press('KeyR','R',{alt:true,shift:true}),true)
+  h.invoke('shortcut-record','capture',true)
+  assert.throws(() => h.invoke('shortcut-record','app',true))
+  h.invoke('shortcut-record','app',false)
+  assert.equal(h.ignoring(),true)
+  assert.equal(h.press('KeyR','R',{alt:true,shift:true}),false)
+  assert.deepEqual(h.sent,['desktop:search'])
+  h.invoke('shortcut-record','capture',false)
+  assert.equal(h.ignoring(),false)
+  assert.equal(h.press('KeyR','R',{alt:true,shift:true}),true)
+});
+
+test('an assigned screenshot shortcut is rejected from app settings and reported when OS consumes it', t => {
+  const h = harness(t,{capture:'Shift+Alt+R',platform:'windows'})
+  assert.deepEqual(h.invoke('shortcut-change','search','Alt+Shift+KeyR'),{error:'capture'})
+  assert.equal(h.invoke('shortcuts').search,'Control+KeyF')
+  assert.equal(h.shortcuts.consumeCaptureShortcut(),false)
+  h.invoke('shortcut-record','app',true)
+  assert.equal(h.shortcuts.consumeCaptureShortcut(),true)
+  assert.deepEqual(h.sent,['desktop:shortcut-capture-conflict'])
+  h.invoke('shortcut-record','app',false)
+  h.invoke('shortcut-record','capture',true)
+  assert.equal(h.shortcuts.consumeCaptureShortcut(),true)
+  assert.deepEqual(h.sent,['desktop:shortcut-capture-conflict'])
+});
+
+test('screenshot conflict lookup recognizes Electron modifiers and keeps commands platform-specific', t => {
+  const mac = harness(t,{platform:'mac'})
+  const windows = harness(t,{platform:'windows'})
+  for (const h of [mac,windows]) {
+    assert.equal(h.shortcuts.captureConflict('CommandOrControl+F'),true)
+    assert.equal(h.shortcuts.captureConflict('Alt+Shift+R'),false)
+    assert.equal(h.invoke('shortcut-change','search','Alt+Shift+KeyR').config.search,'Alt+Shift+KeyR')
+    assert.equal(h.shortcuts.captureConflict('Shift+Alt+R'),true)
+    assert.equal(h.shortcuts.captureConflict('CommandOrControl+F'),false)
+  }
+});
+
+test('a legacy screenshot binding stays in use and the conflicting app default becomes unassigned', t => {
+  for (const platform of ['mac','windows']) {
+    const h = harness(t,{capture:'CommandOrControl+F',platform})
+    const primary = platform === 'mac' ? {meta:true} : {control:true}
+    assert.equal(h.invoke('shortcuts').search,null)
+    assert.equal(h.menu().search,null)
+    assert.equal(JSON.parse(fs.readFileSync(h.file,'utf8')).search,null)
+    assert.equal(h.press('KeyF','f',primary),false)
+    assert.deepEqual(h.sent,[])
+    assert.deepEqual(h.invoke('shortcut-change',null,null),{error:'capture'})
+  }
 })

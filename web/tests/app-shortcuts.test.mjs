@@ -1,3 +1,4 @@
+import * as policy from '../src/utils/appShortcuts.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
@@ -57,20 +58,65 @@ test('configuration loading rejects invalid, duplicate and platform-conflicting 
   const config = defaultShortcuts('web');
   assert.equal(readShortcuts({...config, settings:config.search}, 'web'), null);
   assert.equal(readShortcuts({...config, search:'Control+KeyF'}, 'web'), null);
+  assert.equal(readShortcuts({...config, search:'+F9'}, 'web'), null);
   assert.equal(readShortcuts({...config, extra:'F8'}, 'web'), null);
   assert.deepEqual(readShortcuts({...config, search:null}, 'web'), {...config,search:null});
 });
 
-test('Web settings survive a new read, support unassign and reset, and surface storage failures', () => {
+function lockManager() {
+  const tails = new Map();
+  return { request(name, use) {
+    const task = (tails.get(name) ?? Promise.resolve()).then(use);
+    tails.set(name, task.catch(() => {}));
+    return task;
+  } };
+}
+
+test('Web settings survive a new read, support unassign and reset, and surface storage failures', async () => {
+  const locks = lockManager();
   const values = new Map();
   const storage = { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => { values.set(key,value); } };
   assert.deepEqual(readWebShortcuts(storage), defaultShortcuts('web'));
-  assert.deepEqual(saveWebShortcut(storage, 'search', 'F8'), {config:{...defaultShortcuts('web'),search:'F8'}});
+  assert.deepEqual(await saveWebShortcut(storage, 'search', 'F8', locks), {config:{...defaultShortcuts('web'),search:'F8'}});
   assert.equal(readWebShortcuts(storage).search, 'F8');
-  assert.deepEqual(saveWebShortcut(storage, 'search', null), {config:{...defaultShortcuts('web'),search:null}});
+  assert.deepEqual(await saveWebShortcut(storage, 'search', null, locks), {config:{...defaultShortcuts('web'),search:null}});
   assert.equal(readWebShortcuts(storage).search, null);
-  assert.deepEqual(saveWebShortcut(storage, null, null), {config:defaultShortcuts('web')});
+  assert.deepEqual(await saveWebShortcut(storage, null, null, locks), {config:defaultShortcuts('web')});
   values.set(WEB_SHORTCUTS_KEY, '{broken');
   assert.deepEqual(readWebShortcuts(storage), defaultShortcuts('web'));
-  assert.deepEqual(saveWebShortcut({...storage,setItem:()=>{throw Error('disabled');}}, 'search', 'F8'), {error:'save'});
+  assert.deepEqual(await saveWebShortcut({...storage,setItem:()=>{throw Error('disabled');}}, 'search', 'F8', locks), {error:'save'});
+});
+
+test('Mac Firefox Option uses physical shortcut codes while genuine Windows/Linux AltGr is ignored', () => {
+  const config = defaultShortcuts('web');
+  for (const [code, key, action] of [['KeyS', 'Í', 'search'], ['KeyR', 'Â', 'sync'], ['Comma', '¯', 'settings']]) {
+    const event = {code, key, altKey:true, ctrlKey:false, shiftKey:true, metaKey:false,
+      getModifierState: modifier => modifier === 'AltGraph'};
+    const mac = policy.normalizeShortcutInput(event, true);
+    assert.equal(matchShortcut(config, mac), action);
+    assert.equal(policy.ignoresShortcutInput(mac), false);
+    assert.equal(shortcutForKey(mac), config[action]);
+    const other = policy.normalizeShortcutInput(event, false);
+    assert.equal(matchShortcut(config, other), undefined);
+    assert.equal(policy.ignoresShortcutInput(other), true);
+  }
+});
+
+test('overlapping tabs preserve disjoint changes and enforce duplicate checks under the same lock', async () => {
+  for (const [otherChord, expectedSync] of [['F9', 'F9'], ['F8', 'Alt+Shift+KeyR']]) {
+    const locks = lockManager();
+    let raw = null, competing;
+    const storage = { getItem: () => raw, setItem: (_key, value) => { raw = value; } };
+    const firstTab = { ...storage, getItem: () => {
+      const current = raw;
+      competing = saveWebShortcut(storage, 'sync', otherChord, locks);
+      return current;
+    } };
+    const first = await saveWebShortcut(firstTab, 'search', 'F8', locks);
+    assert.equal(first.config?.search, 'F8');
+    const second = await competing;
+    assert.equal(second.error ?? second.config.sync, otherChord === 'F8' ? 'duplicate' : 'F9');
+    assert.equal(readWebShortcuts(storage).search, 'F8');
+    assert.equal(readWebShortcuts(storage).sync, expectedSync);
+  }
 });

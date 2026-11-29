@@ -88,7 +88,7 @@ try {
       BrowserWindow.getAllWindows()[0].webContents.emit('before-input-event',{preventDefault(){prevented=true;}},{type:'keyDown',key:'Backspace',meta:true,shift:true,control:false,alt:false,...extra});
       return prevented;
     },extra);
-    assert.equal(prevented,true,'native accelerator must be suppressed during IME/repeat');
+    assert.equal(prevented, Boolean(extra.isAutoRepeat), 'IME input reaches the editor and repeats cannot fall through to native accelerators');
     assert.equal(await page.getByRole('dialog').count(),0);
   }
   await native(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.show();w.focus();w.webContents.sendInputEvent({type:'keyDown',keyCode:'Backspace',modifiers:['meta','shift']});w.webContents.sendInputEvent({type:'keyUp',keyCode:'Backspace',modifiers:['meta','shift']});});

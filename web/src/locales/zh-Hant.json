@@ -16,6 +16,7 @@
   "shortcuts.error_system": "此快速鍵由系統保留。",
   "shortcuts.error_browser": "此快速鍵由瀏覽器或視窗保留。",
   "shortcuts.error_editing": "此快速鍵用於文字輸入或編輯。",
+  "shortcuts.error_capture": "此快速鍵已用於螢幕擷取。",
   "shortcuts.error_save": "無法儲存快速鍵，請再試一次。",
   "shortcuts.search": "搜尋",
   "shortcuts.sync": "同步",
@@ -638,6 +639,7 @@
     "title": "截圖",
     "shortcut": "截圖快速鍵",
     "help": "點擊輸入框並按下新的組合鍵。",
+    "app_conflict": "此快速鍵已分配給應用程式內的操作。",
     "conflict": "快速鍵被佔用或無法使用，已保留原設定，請換一組。",
     "description": "選視窗或區域，標註後複製或儲存。",
     "start": "開始截圖"

@@ -1,5 +1,5 @@
 const {app,BrowserWindow,desktopCapturer,screen,systemPreferences,globalShortcut,ipcMain,clipboard,ClipboardItem,nativeImage,dialog,shell}=require('electron');
-const fs=require('node:fs/promises'),path=require('node:path'),{promisify}=require('node:util'),{execFile}=require('node:child_process'),{pathToFileURL}=require('node:url');
+const fs=require('node:fs/promises'),prefsFs=require('node:fs'),{randomUUID}=require('node:crypto'),path=require('node:path'),{promisify}=require('node:util'),{execFile}=require('node:child_process'),{pathToFileURL}=require('node:url');
 const execute=promisify(execFile),{validateSelection}=require('./selection.cjs'),{pixels}=require('./geometry.cjs');
 const {isCaptureDocument}=require('./trusted-document.cjs');
 const DEFAULT='CommandOrControl+Shift+A';
@@ -58,16 +58,34 @@ function installCapture(mainWindow,cfg,services={}){
   }catch(error){cancel();await report(error);}finally{starting=false;}
  }
  function register(value){
-  let okay=false;try{okay=globalShortcut.register(value,()=>{if(!services.shortcutSuspended?.())void start();});}catch{}
-  if(!okay)return false;if(value!==shortcut)globalShortcut.unregister(shortcut);shortcut=value;shortcutError=false;return true;
+  try{return globalShortcut.register(value,()=>{if(!services.consumeShortcut?.())void start();});}
+  catch{return false;}
  }
- void fs.readFile(preferences,'utf8').then(text=>{const value=JSON.parse(text).shortcut;if(typeof value==='string'&&value.length<80)shortcut=value;}).catch(()=>{}).finally(()=>{if(!mainWindow.isDestroyed())shortcutError=!register(shortcut);});
+ function saveShortcut(value){
+  const temp=preferences+'.'+randomUUID()+'.tmp';
+  try{
+   prefsFs.writeFileSync(temp,JSON.stringify({shortcut:value}),{mode:0o600,flag:'wx'});
+   prefsFs.renameSync(temp,preferences);
+  }catch(error){
+   try{prefsFs.rmSync(temp,{force:true});}catch{}
+   throw error;
+  }
+ }
+ try{
+  const value=JSON.parse(prefsFs.readFileSync(preferences,'utf8')).shortcut;
+  if(typeof value==='string'&&value.length<80)shortcut=value;
+ }catch{}
+ shortcutError=!register(shortcut);
  ipcMain.handle('desktop:capture-settings',e=>{if(!trustedMain(e))throw Error('Untrusted');return{shortcut,error:shortcutError};});
- ipcMain.handle('desktop:capture-shortcut',async(e,value)=>{
+ ipcMain.handle('desktop:capture-shortcut',(e,value)=>{
   if(!trustedMain(e)||typeof value!=='string'||!/^(?:(?:CommandOrControl|Command|Control|Alt|Shift|Super)\+){1,4}[A-Z0-9]$/.test(value))throw Error('Invalid shortcut');
-  if(value===shortcut&&!shortcutError)return{shortcut,error:false};const old=shortcut;
+  if(value===shortcut&&!shortcutError)return{shortcut,error:false};
+  if(services.appShortcutConflict?.(value))return{shortcut,error:true,conflict:'app'};
   if(!register(value))throw Error('Shortcut unavailable');
-  try{await fs.writeFile(preferences,JSON.stringify({shortcut}),{mode:0o600});}catch(error){globalShortcut.unregister(shortcut);shortcut=old;shortcutError=!register(old);throw error;}
+  // Keep the previous binding registered until the new preference is durable.
+  try{saveShortcut(value);}catch(error){globalShortcut.unregister(value);throw error;}
+  if(value!==shortcut&&!shortcutError)globalShortcut.unregister(shortcut);
+  shortcut=value;shortcutError=false;
   return{shortcut,error:false};
  });
  ipcMain.handle('desktop:capture-start',e=>{if(!trustedMain(e))throw Error('Untrusted');void start();return{ok:true};});
@@ -93,6 +111,6 @@ function installCapture(mainWindow,cfg,services={}){
  });
  mainWindow.on('closed',()=>{cancel();globalShortcut.unregister(shortcut);ipcMain.removeListener('capture:cancel',onCancel);for(const channel of ['desktop:capture-settings','desktop:capture-shortcut','desktop:capture-start','capture:load','capture:finish'])ipcMain.removeHandler(channel);});
  app.once('will-quit',()=>{cancel();globalShortcut.unregister(shortcut);});
- return{start};
+ return{start,get shortcut(){return shortcut;}};
 }
 module.exports={installCapture,windowBounds};

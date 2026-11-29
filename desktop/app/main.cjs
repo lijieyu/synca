@@ -83,7 +83,6 @@ function createWindow() {
   }
   mainWindow = window
   const page = window.webContents
-  shortcuts.attach(window)
   page.on('will-navigate', (event, url) => {
     if (![home+'/',home+'/ai'].includes(url)) event.preventDefault()
   })
@@ -116,7 +115,11 @@ function createWindow() {
   window.on('close', event => { if(!quitting){event.preventDefault();window.hide()} })
   installPlatform(window,session.defaultSession,restore,showSettings,cfg)
   installUpdater(window,cfg,identity.version,()=>{quitting=true})
-  capture=installCapture(window,cfg,{ shortcutSuspended: () => shortcuts.recording })
+  capture=installCapture(window,cfg,{
+    consumeShortcut: shortcuts.consumeCaptureShortcut,
+    appShortcutConflict: shortcuts.captureConflict,
+  })
+  shortcuts.attach(window)
   window.on('closed', () => { mainWindow = undefined })
   void window.loadURL(home).catch(() => {})
 }
@@ -136,6 +139,7 @@ else {
     const platform = process.platform === 'darwin' ? 'mac' : 'windows'
     const zh = app.getLocale().startsWith('zh')
     shortcuts = installAppShortcuts({ ipcMain, home, platform, showSettings,
+      getCaptureShortcut: () => capture?.shortcut,
       file: path.join(app.getPath('userData'), 'app-shortcuts.json'),
       setClearEnabled: enabled => {
         const item = Menu.getApplicationMenu()?.getMenuItemById('clear-completed')

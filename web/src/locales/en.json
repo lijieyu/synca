@@ -16,6 +16,7 @@
   "shortcuts.error_system": "This shortcut is reserved for the system.",
   "shortcuts.error_browser": "This shortcut is reserved for the browser or window.",
   "shortcuts.error_editing": "This shortcut is used for text input or editing.",
+  "shortcuts.error_capture": "This shortcut is already used for screen capture.",
   "shortcuts.error_save": "Could not save the shortcut. Try again.",
   "shortcuts.search": "Search",
   "shortcuts.sync": "Sync",
@@ -638,6 +639,7 @@
     "title": "Screenshot",
     "shortcut": "Capture shortcut",
     "help": "Focus the field and press a new key combination.",
+    "app_conflict": "This shortcut is already used by an app action.",
     "conflict": "The shortcut is unavailable. Your previous setting is kept. Try another combination.",
     "description": "Select a window or region, annotate, then copy or save.",
     "start": "Capture screen"

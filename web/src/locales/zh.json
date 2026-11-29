@@ -16,6 +16,7 @@
   "shortcuts.error_system": "此快捷键由系统保留。",
   "shortcuts.error_browser": "此快捷键由浏览器或窗口保留。",
   "shortcuts.error_editing": "此快捷键用于文本输入或编辑。",
+  "shortcuts.error_capture": "此快捷键已用于截图。",
   "shortcuts.error_save": "快捷键未能保存，请重试。",
   "shortcuts.search": "搜索",
   "shortcuts.sync": "同步",
@@ -638,6 +639,7 @@
     "title": "截图",
     "shortcut": "截图快捷键",
     "help": "点击输入框并按下新的组合键。",
+    "app_conflict": "此快捷键已分配给应用内操作。",
     "conflict": "快捷键被占用或不可用，已保留原设置，请换一组。",
     "description": "选窗口或区域，标注后复制或保存。",
     "start": "开始截图"

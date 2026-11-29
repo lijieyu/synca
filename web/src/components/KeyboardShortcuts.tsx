@@ -25,7 +25,7 @@ export function KeyboardShortcuts() {
     if (!recordingRef.current) return;
     recordingRef.current = null;
     setRecording(null);
-    void recordNative?.(false).catch(() => {
+    void recordNative?.('app', false).catch(() => {
       if (!recordingRef.current) setError('save');
     });
   }, [recordNative]);
@@ -36,15 +36,19 @@ export function KeyboardShortcuts() {
       setError(undefined);
       stop();
     };
+    const unsubscribe = recordNative && desktop?.subscribe('shortcut-capture-conflict', () => {
+      if (recordingRef.current) setError('capture');
+    });
     window.addEventListener('blur', blur);
     return () => {
+      unsubscribe?.();
       window.removeEventListener('blur', blur);
       if (recordingRef.current) {
         recordingRef.current = null;
-        void recordNative?.(false).catch(() => {});
+        void recordNative?.('app', false).catch(() => {});
       }
     };
-  }, [recordNative, stop]);
+  }, [desktop, recordNative, stop]);
 
   async function begin(action: ShortcutCommand) {
     if (recordingRef.current?.action === action) {
@@ -58,7 +62,7 @@ export function KeyboardShortcuts() {
     setRecording(next);
     if (!recordNative) return;
     try {
-      await recordNative(true);
+      await recordNative('app', true);
       if (recordingRef.current === next) {
         next.ready = true;
         setRecording({ ...next });
@@ -110,7 +114,11 @@ export function KeyboardShortcuts() {
           <button type="button" className="shortcut-record-button" data-recording-shortcut={active || undefined}
             aria-pressed={active} aria-disabled={busy || undefined} aria-describedby="keyboard-shortcuts-note"
             aria-label={t('shortcuts.change_label', { action: t(labels[action]), keys: current })}
-            onClick={() => { if (!busy) void begin(action); }}
+            onClick={event => {
+              if (busy) return;
+              event.currentTarget.focus({ preventScroll: true });
+              void begin(action);
+            }}
             onBlur={() => { if (recordingRef.current?.action === action) { setError(undefined); stop(); } }}
             onKeyDown={event => {
               if (recordingRef.current?.action !== action) return;

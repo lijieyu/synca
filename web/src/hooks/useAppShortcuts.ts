@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
-import { defaultShortcuts, matchShortcut, readShortcuts, shortcutCommands } from '../utils/appShortcuts';
-import type { ShortcutCommand, ShortcutConfig, ShortcutInput, ShortcutPlatform, ShortcutResult } from '../utils/appShortcuts';
+import { defaultShortcuts, matchShortcut, normalizeShortcutInput, readShortcuts, shortcutCommands } from '../utils/appShortcuts';
+import type { ShortcutCommand, ShortcutConfig, ShortcutPlatform, ShortcutResult } from '../utils/appShortcuts';
 import { readWebShortcuts, saveWebShortcut, WEB_SHORTCUTS_KEY } from '../utils/webShortcutPreferences';
 
 const desktop = window.syncaDesktop;
 const platform: ShortcutPlatform = desktop ? desktop.platform === 'macOS' ? 'mac' : 'windows' : 'web';
+const mac = desktop ? platform === 'mac' : /Mac/.test(navigator.platform);
 const bridge = desktop?.shortcuts && desktop.shortcutChange && desktop.shortcutRecord ? {
   load: desktop.shortcuts, change: desktop.shortcutChange, record: desktop.shortcutRecord,
 } : null;
@@ -38,9 +39,9 @@ if (!desktop) window.addEventListener('storage', event => {
 async function updateShortcut(action: ShortcutCommand | null, chord: string | null): Promise<ShortcutResult> {
   try {
     if (desktop && !bridge) return { error: 'save' };
-    const result = bridge ? await bridge.change(action, chord) : saveWebShortcut(window.localStorage, action, chord);
+    const result = await (bridge ? bridge.change(action, chord) : saveWebShortcut(window.localStorage, action, chord, navigator.locks));
     if ('config' in result) {
-      const config = readShortcuts(result.config, platform);
+      const config = bridge ? readShortcuts(result.config, platform) : readWebConfig();
       if (!config) return { error: 'save' };
       publish({ config, availability: 'ready' });
     }
@@ -63,12 +64,8 @@ export function useShortcutPreferences() {
   return { ...snapshot, updateShortcut, recordNative: bridge?.record };
 }
 
-export function shortcutInput(event: KeyboardEvent): ShortcutInput {
-  return {
-    code: event.code, key: event.key, control: event.ctrlKey, alt: event.altKey,
-    shift: event.shiftKey, meta: event.metaKey, composing: event.isComposing || event.keyCode === 229,
-    altGraph: event.getModifierState('AltGraph'), repeat: event.repeat,
-  };
+export function shortcutInput(event: KeyboardEvent) {
+  return normalizeShortcutInput(event, mac);
 }
 
 export function activeShortcutDialog() {
