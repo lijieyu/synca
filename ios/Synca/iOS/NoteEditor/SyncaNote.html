@@ -1,0 +1,16 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src synca-note:; frame-src 'none'; form-action 'none'; base-uri 'none'">
+<style>
+:root{color-scheme:light dark;font:-apple-system-body;color:CanvasText;background:Canvas}*{box-sizing:border-box}
+body{margin:0}.tiptap{min-height:100vh;outline:none;padding:8px 16px 32px;line-height:1.5;overflow-wrap:anywhere;caret-color:AccentColor}
+.tiptap:has(>p:only-child>br:only-child)::before{content:attr(data-placeholder);position:absolute;white-space:pre-line;color:GrayText;pointer-events:none;padding-top:.5em}.tiptap:focus::before{display:none}
+p,ul,ol,blockquote,pre,table{margin:.5em 0}h1,h2,h3{line-height:1.2}pre{white-space:pre-wrap;background:color-mix(in srgb,GrayText 12%,transparent);padding:10px;border-radius:8px}
+blockquote{border-inline-start:3px solid GrayText;padding-inline-start:.8em;margin-inline:0}
+table{border-collapse:collapse;width:100%;table-layout:fixed}td,th{border:1px solid GrayText;padding:4px}td p,th p{margin:0}.task-list-item{display:flex;align-items:baseline;gap:.5em}.task-list-item input{width:1.2em;height:1.2em}
+.markdown-image-row{display:flex;flex-wrap:wrap;align-items:start;gap:6px;margin:12px 0}.image-tile{position:relative;width:clamp(100px,31%,200px);min-width:0}.image-tile:only-child{width:min(72%,320px)}
+.picture,.picture img{display:block;width:100%;border-radius:8px}.picture{padding:0;border:0;background:transparent}.picture img{max-height:280px;object-fit:contain;min-height:56px}
+.handle,summary{position:absolute;top:0;min-width:44px;min-height:44px;border:0;border-radius:9px;background:#222b;color:white;font-size:18px;text-align:center;line-height:44px;padding:0}
+.handle{left:0;touch-action:none}.moving{outline:2px solid Highlight}.image-tile summary{right:0;list-style:none}summary::-webkit-details-marker{display:none}
+.actions{position:absolute;right:0;top:44px;min-width:110px;z-index:2;background:Canvas;border:1px solid GrayText;border-radius:10px;overflow:hidden}.actions button{display:block;border:0;min-height:44px;width:100%;background:Canvas;color:CanvasText;font:inherit}
+.note-match{background:#ffe275;color:#161616}.note-match-current{background:#ffac42;color:#161616;outline:2px solid #915100}.ProseMirror-selectednode{outline:2px solid Highlight}
+</style></head><body><main id="note"></main><script src="SyncaNote.js"></script></body></html>

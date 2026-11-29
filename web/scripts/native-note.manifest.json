@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "algorithm": "sha256",
+  "inputs": {
+    "web/package-lock.json": "68e0a8668b8202142f7697bc94dcd86ad26ba436c843462164f9878556b596e3",
+    "web/scripts/build-native-note.mjs": "4cd41a66ddc853dbd5d3f4945d01a01e265d6c82378dac6fd5292115c0f69448",
+    "web/src/markdown/editorDocument.ts": "4c54f3511b70ba3f67c307ce8bd85df162383f53f789001afbb4306fcc597a3e",
+    "web/src/markdown/editorExtensions.ts": "b071565226091b2b88606ed122050b13b80d49ad314c8be77151479f429d2d19",
+    "web/src/markdown/editorSearch.ts": "fa11a76b0597964c861f6b0ad679b8c2d2e1470f33472daef0a2da999857f7c2",
+    "web/src/markdown/parse.ts": "098534d6aa01cd64cf6442884d9e0f2a9976708118ee611e652fa5bd05709fc6",
+    "web/src/native-note/editor.ts": "1cf6673824034c37c8e8bc3a1790fdb939b503cdc618bf6a6f395f5ee06072e5",
+    "web/src/utils/editorImageActions.ts": "d22f82a535be66cc77a28fa062e9fc84f67d083305d5799e4de495675455124a",
+    "web/src/utils/imageDropTarget.ts": "56943fa30569237bbc53e12f3ace64d316fc5f3b5ad3117b643c92f81696c213",
+    "web/src/utils/imageGeometry.ts": "4c555430d876e99e956561ab1af3f55300a59454fd2c6bceab1eb6487ebfbd44",
+    "web/src/utils/messageSearch.ts": "d0048966bae746d587587106dc54f990c772cbfcfbd248797301ab76e627bffb",
+    "web/src/utils/noteSearch.ts": "85aef37d2a4a3e41e48bde69f15d319e333391d62ec1c0e65fe1c1cf6ab9d1d5"
+  },
+  "output": {
+    "path": "ios/Synca/iOS/NoteEditor/SyncaNote.js",
+    "sha256": "1fc4c56411406d52cad708ec62bf8cd51dba6d867ed3132201b98765f6853c0a"
+  }
+}
