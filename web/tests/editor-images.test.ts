@@ -40,3 +40,27 @@ test('move image out of a row and reject invalid or same-position moves',()=>{
  assert.equal(moveImage(state.tr,50,0,'inside',0),null);
  assert.equal(moveImage(state.tr,1,0,'inside',0),null);
 });
+test('table cells reject unrepresentable blocks and retain pasted code as literal cell text',()=>{
+ const doc=schema.nodeFromJSON(markdownToEditor('| a |\n| - |\n| b |'));doc.check();
+ const cell=schema.nodes.tableCell;
+ for(const type of ['horizontalRule','blockquote','codeBlock','table']){
+  const invalid=cell.create(null,schema.nodes[type].createAndFill());assert.throws(()=>invalid.check(),type);
+ }
+ const text='# comment\n\n  indented\n> quoted\n---';
+ const table=doc.toJSON();table.content[0].content[1].content[0].content=[{type:'paragraph',content:[{type:'text',text}]}];
+ const saved=editorToMarkdown(table),reopened=schema.nodeFromJSON(markdownToEditor(saved));
+ assert.equal(reopened.child(0).child(1).child(0).textContent,text);
+});
+test('source fallback nodes and code metadata survive the actual editor schema',()=>{
+ const source='A footnote[^n]\n\n[^n]: full note\n\n[unused]: https://example.org\n\n```js title="keep"\n# literal\n```';
+ const doc=schema.nodeFromJSON(markdownToEditor(source));doc.check();
+ const saved=editorToMarkdown(doc.toJSON());
+ for(const expected of ['[^n]','[^n]: full note','[unused]: https://example.org','title="keep"'])assert.ok(saved.includes(expected),expected);
+});
+test('images can move before the first text block and undo restores the exact document',()=>{
+ let state=EditorState.create({schema,doc:schema.nodeFromJSON(markdownToEditor(`first\n\n![a](${a})`)),plugins:[history()]});
+ const before=state.doc;let from=0;state.doc.descendants((n,p)=>{if(n.type.name==='ownedImage')from=p;});
+ const tr=moveImage(state.tr,from,0,'before',0);assert.ok(tr);state=state.apply(tr);
+ assert.equal(state.doc.firstChild?.type.name,'imageRow');assert.equal(state.doc.lastChild?.textContent,'first');
+ assert.equal(undo(state,tr=>{state=state.apply(tr);}),true);assert.ok(state.doc.eq(before));
+});

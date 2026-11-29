@@ -596,7 +596,9 @@
     "other_device": "其他设备",
     "editor_error": "暂时无法保存这次编辑，请保留当前页面并重试。",
     "image_separate_row": "将图片移到单独一行",
-    "search_unavailable": "便笺暂时无法载入，其他搜索结果仍可使用。"
+    "search_unavailable": "便笺暂时无法载入，其他搜索结果仍可使用。",
+    "too_long": "内容过长",
+    "too_long_detail": "便笺最多保存 250,000 个字符。内容已保留在本机，请缩短后自动同步。"
   },
   "updates": {
     "idle": "检查是否有新版本",
@@ -629,5 +631,6 @@
   },
   "storage.remove_draft_image": "移除{{name}}",
   "storage.image_selection_limit": "每条记录最多可选择 12 张图片",
-  "storage.unsupported_image": "暂不支持这种图片格式"
+  "storage.unsupported_image": "暂不支持这种图片格式",
+  "storage.image_batch_too_large": "单条记录的图片合计不能超过 200 MB"
 }

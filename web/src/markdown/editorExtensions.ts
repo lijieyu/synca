@@ -1,4 +1,5 @@
 import {Node,InputRule,mergeAttributes} from '@tiptap/core';
+import CodeBlock from '@tiptap/extension-code-block';
 import StarterKit from '@tiptap/starter-kit';
 import {ListItem,type ListItemOptions} from '@tiptap/extension-list';
 import {Table,TableRow,TableCell,TableHeader} from '@tiptap/extension-table';
@@ -35,9 +36,9 @@ const CheckedListItem=ListItem.extend<ListItemOptions&{taskLabel:string}>({
  }})];},
 });
 const alignment={textAlign:{default:null,parseHTML:(element:HTMLElement)=>element.style.textAlign||null,renderHTML:(attrs:Record<string,unknown>)=>attrs.textAlign?{style:`text-align:${attrs.textAlign}`}:{}}};
-const AlignedCell=TableCell.extend({addAttributes(){return {...this.parent?.(),...alignment};}});
-const AlignedHeader=TableHeader.extend({addAttributes(){return {...this.parent?.(),...alignment};}});
-export function editorExtensions(taskLabel='Toggle task'){return [StarterKit.configure({listItem:false,link:{openOnClick:false,isAllowedUri:(url,context)=>context.defaultValidate(url)&&/^(?:https?:\/\/|mailto:|tel:)/i.test(url)}}),CheckedListItem.configure({taskLabel}),Table.configure({resizable:false}),TableRow,AlignedCell,AlignedHeader,ImageRow,OwnedImage,RawBlock,RawInline];}
+const AlignedCell=TableCell.extend({content:'paragraph | imageRow',addAttributes(){return {...this.parent?.(),...alignment};}});
+const AlignedHeader=TableHeader.extend({content:'paragraph | imageRow',addAttributes(){return {...this.parent?.(),...alignment};}});
+export function editorExtensions(taskLabel='Toggle task'){return [StarterKit.configure({codeBlock:false,listItem:false,link:{openOnClick:false,isAllowedUri:(url,context)=>context.defaultValidate(url)&&/^(?:https?:\/\/|mailto:|tel:)/i.test(url)}}),CodeBlock.extend({addAttributes(){return {...this.parent?.(),meta:{default:null}};}}),CheckedListItem.configure({taskLabel}),Table.configure({resizable:false}),TableRow,AlignedCell,AlignedHeader,ImageRow,OwnedImage,RawBlock,RawInline];}
 
 /** Move a single image using ProseMirror mapping so both row grouping and undo are atomic. */
 export function moveImage(tr:Transaction,from:number,rowPosition:number,mode:'inside'|'before'|'after',index:number):Transaction|null {

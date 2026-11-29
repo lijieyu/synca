@@ -17,3 +17,6 @@
 .markdown-image-row[data-drop=before]::before{top:-7px}.markdown-image-row[data-drop=after]::after{bottom:-7px}
 .scratch-editor .ProseMirror-selectednode{outline:2px solid var(--accent-color);border-radius:8px}
 @media(max-width:600px){.scratch-editor{padding:16px;font-size:14px}.markdown-image-row{gap:6px}.markdown-image-row .image-row-break{opacity:1}}
+
+.scratch-editor > [data-drop="before"] {box-shadow:0 -3px 0 var(--accent-color, #2f80ed);}
+.scratch-editor > [data-drop="after"] {box-shadow:0 3px 0 var(--accent-color, #2f80ed);}

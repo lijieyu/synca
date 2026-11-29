@@ -3,7 +3,7 @@ import {createPortal} from 'react-dom';
 import {useTranslation} from 'react-i18next';
 import {ImagePlus} from 'lucide-react';
 import {api,ScratchConflict,type SyncaMessage} from '../api/client';
-import {acceptedDraft,remoteDraft,localScratchCopies,persistScratchDraft,mergeScratchContent,type ScratchDraft,type ScratchDocument} from '../utils/scratchpad';
+import {acceptedDraft,remoteDraft,localScratchCopies,persistScratchDraft,CompositionGate,mergedConflictDraft,chooseCloudDraft,canSaveScratch,type ScratchDraft,type ScratchDocument} from '../utils/scratchpad';
 import {MarkdownEditor,type MarkdownEditorHandle} from './MarkdownEditor';
 import {Modal} from './Modal';
 import './Scratchpad.css';
@@ -17,9 +17,18 @@ export function Scratchpad({account,searchText,searchNonce,active=true}:{account
  const [status,setStatus]=useState('scratch.local');const [error,setError]=useState('');const [remote,setRemote]=useState<ScratchDocument>();
  const [resolveOpen,setResolveOpen]=useState(false);const [uploading,setUploading]=useState(false);
  const editor=useRef<MarkdownEditorHandle>(null);const [headerHost,setHeaderHost]=useState<HTMLElement|null>(null);
+ const consumedSearch=useRef('');
  function persist(next:ScratchDraft){current.current=next;setDraft(next);try{persistScratchDraft(localStorage,key,writer.current,next);localSaveFailed.current=false;}catch{localSaveFailed.current=true;setError(t('scratch.local_error'));}}
+ function conflict(value:ScratchDocument){
+  if(composition.current.defer(value))return;
+  const merged=mergedConflictDraft(current.current,value);
+  if(merged){persist(merged);setStatus('scratch.local');}
+  else{blocked.current=true;setRemote(value);setResolveOpen(true);setStatus('scratch.conflict');}
+ }
  async function sync(){
-  if(!sameSession()||busy.current||blocked.current||!alive.current||composing.current)return;busy.current=true;
+  if(!sameSession()||busy.current||blocked.current||!alive.current||composition.current.active)return;
+  if(current.current.dirty&&!canSaveScratch(current.current.content)){setStatus('scratch.too_long');setError(t('scratch.too_long_detail'));return;}
+  busy.current=true;
   const snapshot={...current.current};
   try{
    if(snapshot.dirty){
@@ -27,19 +36,17 @@ export function Scratchpad({account,searchText,searchNonce,active=true}:{account
     if(!alive.current||!sameSession())return;
     persist({...acceptedDraft(current.current,snapshot.content,result),baseContent:result.content});
    }else{
-    const result=await api.getScratchpad(account);if(!alive.current||!sameSession()||composing.current)return;
+    const result=await api.getScratchpad(account);if(!alive.current||!sameSession()||composition.current.active)return;
     persist(remoteDraft(current.current,result));
    }
    setStatus(current.current.dirty?(localSaveFailed.current?'scratch.local_error':'scratch.local'):'scratch.saved');if(!localSaveFailed.current)setError('');
   }catch(e){if(!alive.current||!sameSession())return;
    if(e instanceof ScratchConflict){
-    const merged=mergeScratchContent(current.current.baseContent,current.current.content,e.current.content);
-    if(merged!==null){persist({...current.current,content:merged,revision:e.current.revision,baseContent:e.current.content,dirty:true,preserveCurrent:true});setStatus('scratch.local');}
-    else{blocked.current=true;setRemote(e.current);setResolveOpen(true);setStatus('scratch.conflict');}
+    conflict(e.current);
    }else{setStatus(localSaveFailed.current?'scratch.local_error':'scratch.local');setError(t(localSaveFailed.current?'scratch.local_error':'scratch.offline'));}
   }finally{busy.current=false;}
  }
- const composing=useRef(false);
+ const composition=useRef(new CompositionGate<ScratchDocument>());
  const syncRef=useRef(sync);syncRef.current=sync;
  useEffect(()=>{
   alive.current=true;setHeaderHost(document.getElementById('scratch-header-tools'));
@@ -51,8 +58,11 @@ export function Scratchpad({account,searchText,searchNonce,active=true}:{account
   return()=>{alive.current=false;clearInterval(timer);window.removeEventListener('synca:scratch-refresh',wake);window.removeEventListener('online',wake);document.removeEventListener('visibilitychange',wake);window.removeEventListener('storage',storage);};
  },[key]);
  useEffect(()=>{if(!draft.dirty)return;const timer=setTimeout(()=>void syncRef.current(),700);return()=>clearTimeout(timer);},[draft]);
- useEffect(()=>{if(active&&searchText&&!draft.dirty)editor.current?.focusMatch(searchText);},[active,searchText,searchNonce,draft.revision]);
- function edit(content:string){if(!sameSession())return;persist({...current.current,baseContent:current.current.dirty?current.current.baseContent:current.current.content,content,dirty:true});setStatus(localSaveFailed.current?'scratch.local_error':'scratch.local');}
+ useEffect(()=>{
+  const request=JSON.stringify([searchText,searchNonce]);
+  if(active&&searchText&&consumedSearch.current!==request&&!document.querySelector('[role="dialog"]')&&editor.current?.focusMatch(searchText))consumedSearch.current=request;
+ },[active,searchText,searchNonce,draft.content]);
+ function edit(content:string){if(!sameSession())return;persist({...current.current,baseContent:current.current.dirty?current.current.baseContent:current.current.content,content,dirty:true});setStatus(!canSaveScratch(content)?'scratch.too_long':localSaveFailed.current?'scratch.local_error':'scratch.local');setError(!canSaveScratch(content)?t('scratch.too_long_detail'):localSaveFailed.current?t('scratch.local_error'):'');}
  async function upload(files:File[]):Promise<SyncaMessage[]>{
   if(!sameSession()||uploading)return [];setUploading(true);setError('');const assets:SyncaMessage[]=[];
   try{for(const file of files){const asset=await api.uploadScratchImage(account,file);if(!alive.current||!sameSession())return [];assets.push(asset);}}
@@ -66,7 +76,7 @@ export function Scratchpad({account,searchText,searchNonce,active=true}:{account
   try{
    const cloud=await api.preserveScratchCopy(account,local);if(!alive.current||!sameSession())return;
    if(current.current.content!==local){setError(t('scratch.finish_current'));return;}
-   persist({...cloud,dirty:false});setRemote(undefined);setResolveOpen(false);blocked.current=false;setStatus('scratch.saved');
+   persist(chooseCloudDraft(current.current,cloud));setRemote(undefined);setResolveOpen(false);blocked.current=false;setStatus('scratch.saved');
   }catch{setError(t('scratch.offline'));}finally{busy.current=false;}
  }
  function useLocal(){if(!remote||!sameSession())return;persist({...current.current,revision:remote.revision,baseContent:remote.content,dirty:true,preserveCurrent:true});setRemote(undefined);setResolveOpen(false);blocked.current=false;void syncRef.current();}
@@ -77,7 +87,7 @@ export function Scratchpad({account,searchText,searchNonce,active=true}:{account
   {headerHost?createPortal(header,headerHost):<header className="scratch-inline-header">{header}</header>}
   {remote&&<div className="scratch-notice" role="status">{t('scratch.concurrent_notice')} <button onClick={()=>setResolveOpen(true)}>{t('scratch.resolve')}</button></div>}
   {error&&<p className="scratch-notice" role="alert">{error}</p>}
-  <MarkdownEditor disabled={!active} ref={editor} onCompositionChange={active=>{composing.current=active;}} value={draft.content} onChange={edit} onImages={upload} onError={()=>setError(t('scratch.editor_error'))} label={t('scratch.editor')} placeholder={t('scratch.placeholder')}/>
+  <MarkdownEditor disabled={!active} ref={editor} onCompositionChange={active=>{if(active)composition.current.start();else{const pending=composition.current.finish();if(alive.current&&sameSession()&&pending)conflict(pending);void syncRef.current();}}} value={draft.content} onChange={edit} onImages={upload} onError={()=>setError(t('scratch.editor_error'))} label={t('scratch.editor')} placeholder={t('scratch.placeholder')}/>
   {active&&resolveOpen&&remote&&<Modal title={t('scratch.concurrent_title')} message={t('scratch.concurrent_detail')} confirmText={t('scratch.use_local')} cancelText={t('scratch.keep_editing')} onConfirm={useLocal} onCancel={()=>setResolveOpen(false)} leadingActionText={t('scratch.use_cloud')} onLeadingAction={()=>void useCloud()} size="large"><div className="scratch-comparison"><section><h3>{t('scratch.this_device')}</h3><pre>{draft.content}</pre></section><section><h3>{t('scratch.other_device')}</h3><pre>{remote.content}</pre></section></div></Modal>}
  </section>;
 }

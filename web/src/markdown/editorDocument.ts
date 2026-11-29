@@ -13,6 +13,7 @@ const markTypes:Record<string,string>={strong:'bold',emphasis:'italic',delete:'s
 /** Reuse the reader's safe CommonMark interpretation; never parse saved HTML into DOM. */
 export function markdownToEditor(source:string):EditorNode {
  function inline(node:MarkdownNode,marks:EditorMark[]=[]):EditorNode[] {
+  if(node.type==='sourceInline'||node.type==='html')return [{type:'rawInline',attrs:{source:node.source??node.value??''}}];
   if(markTypes[node.type])return (node.children??[]).flatMap(n=>inline(n,[...marks,{type:markTypes[node.type]}]));
   if(node.type==='link')return (node.children??[]).flatMap(n=>inline(n,[...marks,{type:'link',attrs:{href:node.url,title:node.title??null}}]));
   if(node.type==='inlineCode')return node.value?[{type:'text',text:node.value,marks:[...marks,{type:'code'}]}]:[];
@@ -41,14 +42,20 @@ export function markdownToEditor(source:string):EditorNode {
    case 'blockquote':return [{type:'blockquote',content:children()}];
    case 'list':return [{type:node.ordered?'orderedList':'bulletList',attrs:node.ordered?{start:node.start??1}:{},content:children()}];
    case 'listItem':{const content=children();if(content[0]?.type!=='paragraph')content.unshift({type:'paragraph'});return [{type:'listItem',attrs:{checked:node.checked??null},content}];}
-   case 'code':return [{type:'codeBlock',attrs:{language:node.lang??null},content:node.value?[{type:'text',text:node.value}]:[]}];
+   case 'code':return [{type:'codeBlock',attrs:{language:node.lang??null,meta:node.meta??null},content:node.value?[{type:'text',text:node.value}]:[]}];
    case 'thematicBreak':return [{type:'horizontalRule'}];
-   case 'table':return [{type:'table',content:(node.children??[]).map((row,index)=>({type:'tableRow',content:(row.children??[]).map((cell,column)=>({type:index===0?'tableHeader':'tableCell',attrs:{textAlign:node.align?.[column]??null},content:textBlocks(cell)}))}))}];
+   case 'table':return [{type:'table',content:(node.children??[]).map((row,index)=>({type:'tableRow',content:(row.children??[]).map((cell,column)=>({type:index===0?'tableHeader':'tableCell',attrs:{textAlign:node.align?.[column]??null},content:cellBlocks(cell)}))}))}];
+   case 'sourceBlock':return [{type:'rawBlock',attrs:{source:node.source??''}}];
    case 'html':return [{type:'rawBlock',attrs:{source:node.value??''}}];
    default:return node.value?[{type:'paragraph',content:[{type:'text',text:node.value}]}]:children();
   }
  }
- const content=parseMarkdown(source).children.flatMap(block);
+ function cellBlocks(cell:MarkdownNode):EditorNode[]{
+  const blocks=textBlocks(cell);
+  // GFM cells have one inline flow. Mixed image/text source stays lossless and literal.
+  return blocks.length===1?blocks:[{type:'paragraph',content:[{type:'rawInline',attrs:{source:source.slice(cell.position?.start.offset,cell.position?.end.offset)}}]}];
+ }
+ const content=parseMarkdown(source,true).children.flatMap(block);
  return {type:'doc',content:content.length?content:[{type:'paragraph'}]};
 }
 
@@ -74,7 +81,7 @@ export function editorToMarkdown(doc:EditorNode):string {
    case 'blockquote':return {type:'blockquote',children:children()};
    case 'bulletList':case 'orderedList':return {type:'list',ordered:n.type==='orderedList',start:n.type==='orderedList'?n.attrs?.start??1:null,spread:false,children:children()};
    case 'listItem':return {type:'listItem',checked:typeof n.attrs?.checked==='boolean'?n.attrs.checked:null,spread:false,children:children()};
-   case 'codeBlock':return {type:'code',lang:n.attrs?.language??null,meta:null,value:(n.content??[]).map(c=>c.text??'').join('')};
+   case 'codeBlock':return {type:'code',lang:n.attrs?.language??null,meta:n.attrs?.meta??null,value:(n.content??[]).map(c=>c.text??'').join('')};
    case 'horizontalRule':return {type:'thematicBreak'};
    case 'hardBreak':return {type:'break'};
    case 'imageRow':return {type:'paragraph',children:children().flatMap((c,i)=>i?[{type:'text',value:' '},c]:[c])};
@@ -82,7 +89,9 @@ export function editorToMarkdown(doc:EditorNode):string {
    case 'rawInline':case 'rawBlock':return {type:'html',value:String(n.attrs?.source??'')};
    case 'table':return {type:'table',align:(n.content?.[0]?.content??[]).map(c=>c.attrs?.textAlign??null),children:children()};
    case 'tableRow':return {type:'tableRow',children:children()};
-   case 'tableCell':case 'tableHeader':return {type:'tableCell',children:(n.content??[]).flatMap((c,i)=>[...(i?[{type:'text',value:' '}]:[]),...(c.content??[]).flatMap((child,j)=>[...(c.type==='imageRow'&&j?[{type:'text',value:' '}]:[]),node(child)])])};
+   case 'tableCell':case 'tableHeader':
+    if(n.content?.length!==1||!['paragraph','imageRow'].includes(n.content[0].type))throw new Error('Unsupported table cell blocks');
+    return {type:'tableCell',children:(n.content??[]).flatMap((c,i)=>[...(i?[{type:'text',value:' '}]:[]),...(c.content??[]).flatMap((child,j)=>[...(c.type==='imageRow'&&j?[{type:'text',value:' '}]:[]),node(child)])])};
    default:throw new Error(`Unsupported editor node: ${n.type}`);
   }
  }

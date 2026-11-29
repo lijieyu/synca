@@ -43,3 +43,21 @@ export function persistScratchDraft(storage:Storage,key:string,writer:string,dra
   storage.setItem(key,JSON.stringify({...draft,...(draft.adoptedDrafts||Object.keys(adopted).length?{adoptedDrafts:{...adopted,...draft.adoptedDrafts}}:{})}));storage.removeItem(own);
  }
 }
+
+export const SCRATCH_MAX_LENGTH=250_000;
+export const canSaveScratch=(content:string)=>content.length<=SCRATCH_MAX_LENGTH;
+/** Hold conflict revisions until the IME's final document update has landed. */
+export class CompositionGate<T> {
+ active=false;
+ private pending:T|undefined;
+ start(){this.active=true;}
+ defer(value:T){if(!this.active)return false;this.pending=value;return true;}
+ finish(){this.active=false;const value=this.pending;this.pending=undefined;return value;}
+}
+export function mergedConflictDraft(current:ScratchDraft,remote:ScratchDocument):ScratchDraft|null {
+ const content=mergeScratchContent(current.baseContent,current.content,remote.content);
+ return content===null?null:{...current,content,revision:remote.revision,baseContent:remote.content,dirty:true,preserveCurrent:true};
+}
+export function chooseCloudDraft(current:ScratchDraft,remote:ScratchDocument):ScratchDraft {
+ return {...remote,dirty:false,adoptedDrafts:current.adoptedDrafts};
+}

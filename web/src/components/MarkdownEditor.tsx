@@ -1,4 +1,4 @@
-import {forwardRef,useEffect,useImperativeHandle,useRef} from 'react';
+import {forwardRef,useEffect,useImperativeHandle,useRef,useState} from 'react';
 import {EditorContent,NodeViewWrapper,ReactNodeViewRenderer,useEditor,type NodeViewProps} from '@tiptap/react';
 import {Slice} from '@tiptap/pm/model';
 import {TextSelection} from '@tiptap/pm/state';
@@ -10,7 +10,7 @@ import {editorExtensions,OwnedImage,moveImage} from '../markdown/editorExtension
 import './MarkdownEditor.css';
 import {useTranslation} from 'react-i18next';
 
-export interface MarkdownEditorHandle {chooseImages:()=>void;focusMatch:(text:string)=>void}
+export interface MarkdownEditorHandle {chooseImages:()=>void;focusMatch:(text:string)=>boolean}
 interface Props {
  value:string;
  onChange:(source:string)=>void;
@@ -25,7 +25,12 @@ type DropTarget={row:number;mode:'inside'|'before'|'after';index:number;element:
 
 function imageDropTarget(view:EditorView,event:DragEvent):DropTarget|null {
  const element=(event.target as Element|null)?.closest<HTMLElement>('[data-image-row]');
- if(!element||!view.dom.contains(element))return null;
+ if(!element||!view.dom.contains(element)){
+  const at=view.posAtCoords({left:event.clientX,top:event.clientY});if(!at)return null;
+  const resolved=view.state.doc.resolve(at.pos);if(!resolved.depth)return null;
+  const row=resolved.before(1),block=view.nodeDOM(row);if(!(block instanceof HTMLElement))return null;
+  const rect=block.getBoundingClientRect();return {row,mode:event.clientY<rect.top+rect.height/2?'before':'after',index:0,element:block};
+ }
  const rect=element.getBoundingClientRect();
  const edge=Math.min(24,rect.height*.2);
  const mode=event.clientY<rect.top+edge?'before':event.clientY>rect.bottom-edge?'after':'inside';
@@ -39,6 +44,8 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
  const {t}=useTranslation();
  const latest=useRef(props);latest.current=props;
  const lastEmitted=useRef(props.value);
+ const [compositionEpoch,setCompositionEpoch]=useState(0);
+ const [initialDocument]=useState(()=>markdownToEditor(props.value));
  const dragged=useRef<number|null>(null);
  const dropElement=useRef<HTMLElement|null>(null);
  const uploads=useRef(new Set<{pos:number}>());
@@ -60,11 +67,15 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
  }
  const editor=useEditor({
   extensions:editorExtensions(t('message_task.label')).map(extension=>extension.name==='ownedImage'?OwnedImage.extend({addNodeView(){return ReactNodeViewRenderer(ImageView);}}):extension),
-  content:markdownToEditor(props.value),
+  content:initialDocument,
   editable:!props.disabled,
   editorProps:{
    attributes:{class:'message-markdown scratch-editor',role:'textbox','aria-multiline':'true','aria-label':props.label,'data-placeholder':props.placeholder,spellcheck:'true'},
-   handlePaste:(_view,event)=>{
+   handlePaste:(view,event)=>{
+    if(view.state.selection.$from.parent.type.spec.code)return false;
+    const position=view.state.selection.$from;
+    const inCell=Array.from({length:position.depth},(_,index)=>position.node(index+1).type.name).some(name=>name==='tableCell'||name==='tableHeader');
+    if(inCell){const text=event.clipboardData?.getData('text/plain');if(text){view.dispatch(view.state.tr.insertText(text).scrollIntoView());return true;}}
     const files=[...(event.clipboardData?.files??[])].filter(f=>f.type.startsWith('image/'));
     if(files.length){void upload(files);return true;}
     const text=event.clipboardData?.getData('text/plain');
@@ -72,6 +83,11 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
      const content=editor?.schema.nodeFromJSON(markdownToEditor(text));
      if(content){editor?.view.dispatch(editor.state.tr.replaceSelection(new Slice(content.content,0,0)).scrollIntoView());return true;}
     }
+    return false;
+   },
+   handleKeyDown:(view,event)=>{
+    const at=view.state.selection.$from;
+    if(event.key==='Enter'&&!event.metaKey&&!event.ctrlKey&&Array.from({length:at.depth},(_,i)=>at.node(i+1).type.name).some(n=>n==='tableCell'||n==='tableHeader')){view.dispatch(view.state.tr.insertText('\n'));return true;}
     return false;
    },
    handleClick:(view,pos,event)=>{
@@ -82,7 +98,7 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
     }
     return false;
    },
-   handleDOMEvents:{compositionstart:()=>{latest.current.onCompositionChange?.(true);return false;},compositionend:()=>{setTimeout(()=>latest.current.onCompositionChange?.(false),0);return false;},dragover:(view,event)=>{
+   handleDOMEvents:{compositionstart:()=>{latest.current.onCompositionChange?.(true);return false;},compositionend:()=>{setTimeout(()=>{if(!editor?.isDestroyed){latest.current.onCompositionChange?.(false);setCompositionEpoch(value=>value+1);}},0);return false;},dragover:(view,event)=>{
     clearDrop();if(dragged.current===null)return false;
     const target=imageDropTarget(view,event);if(target){event.preventDefault();target.element.setAttribute('data-drop',target.mode);dropElement.current=target.element;}return false;
    },dragleave:()=>{clearDrop();return false;},dragend:()=>{clearDrop();dragged.current=null;return false;}},
@@ -93,8 +109,6 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
     if(from===null)return false;
     const target=imageDropTarget(view,event);
     if(target){const tr=moveImage(view.state.tr,from,target.row,target.mode,target.index);if(tr)view.dispatch(tr);return true;}
-    const at=view.posAtCoords({left:event.clientX,top:event.clientY});
-    if(at){const resolved=view.state.doc.resolve(at.pos);if(resolved.depth>0){const tr=moveImage(view.state.tr,from,resolved.before(1),'after',0);if(tr)view.dispatch(tr);}}
     return true;
    },
   },
@@ -107,7 +121,9 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
  });
  async function upload(files:File[]){
   if(!editor||editor.isDestroyed||latest.current.disabled)return;
-  const pending={pos:editor.state.selection.to};uploads.current.add(pending);
+  const at=editor.state.selection.$to;
+  const inCell=Array.from({length:at.depth},(_,i)=>at.node(i+1).type.name).some(n=>n==='tableCell'||n==='tableHeader');
+  const pending={pos:inCell?at.after(1):editor.state.selection.to};uploads.current.add(pending);
   try{
    const assets=await latest.current.onImages(files);
    if(editor.isDestroyed||!assets.length)return;
@@ -115,13 +131,14 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
   }catch(error){if(!editor.isDestroyed)latest.current.onError(error);}finally{uploads.current.delete(pending);}
  }
  useImperativeHandle(ref,()=>({chooseImages:()=>fileInput.current?.click(),focusMatch:(text:string)=>{
-  if(!editor||!text)return;let plain='';const positions:number[]=[];
+  if(!editor||!text)return false;let plain='';const positions:number[]=[];
   editor.state.doc.descendants((node,pos)=>{
    if(node.isBlock&&plain&&!plain.endsWith('\n')){plain+='\n';positions.push(pos);}
    if(node.isText){plain+=node.text;for(let i=0;i<(node.text?.length??0);i++)positions.push(pos+i);}
   });
   const index=plain.toLocaleLowerCase().indexOf(text.toLocaleLowerCase());
   if(index>=0){editor.commands.setTextSelection({from:positions[index],to:positions[index+text.length-1]+1});editor.commands.scrollIntoView();editor.commands.focus();}
+  return index>=0;
  }}),[editor]);
  useEffect(()=>{if(editor)editor.setEditable(!props.disabled,false);},[editor,props.disabled]);
  useEffect(()=>{
@@ -129,6 +146,6 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
   // Acknowledge local saves without resetting selection/history; only remote changes replace content.
   if(editor.view.composing)return;
   lastEmitted.current=props.value;editor.chain().setContent(markdownToEditor(props.value),{emitUpdate:false}).setMeta('addToHistory',false).run();editor.view.dom.dataset.empty=String(editor.isEmpty);
- },[editor,props.value]);
+ },[editor,props.value,compositionEpoch]);
  return <div className="scratch-editor-surface"><EditorContent editor={editor}/><input ref={fileInput} type="file" accept="image/*" multiple hidden onChange={event=>{void upload([...event.target.files??[]]);event.target.value='';}}/></div>;
 });

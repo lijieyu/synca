@@ -17,6 +17,7 @@ export interface MarkdownNode {
  title?:string;
  alt?:string;
  lang?:string;
+ meta?:string;
  source?:string;
  position?:{start:{offset:number};end:{offset:number}};
 }
@@ -26,13 +27,13 @@ const safeLink=(url:string)=>/^(?:https?:\/\/|mailto:|tel:)/i.test(url);
 type InputNode=Root|RootContent|PhrasingContent;
 
 /** Pure CommonMark/GFM parser shared by React and the bundled JavaScriptCore runtime. */
-export function parseMarkdown(source:string):MarkdownDocument {
- try{return parseDocument(source);}catch{
+export function parseMarkdown(source:string,editing=false):MarkdownDocument {
+ try{return parseDocument(source,editing);}catch{
   // Malformed/deep documents must never take down a feed row or discard editable source.
   return {version:1,type:'root',plain:true,children:[{type:'paragraph',children:[{type:'text',value:source}]}]};
  }
 }
-function parseDocument(source:string):MarkdownDocument {
+function parseDocument(source:string,editing:boolean):MarkdownDocument {
  const tree=fromMarkdown(source,options);
  const definitions=new Map<string,Definition>();
  function collect(node:InputNode,depth=0){
@@ -42,8 +43,9 @@ function parseDocument(source:string):MarkdownDocument {
  }
  collect(tree);
  function normalize(node:InputNode):MarkdownNode[] {
-  if(node.type==='definition')return [];
   const start=node.position?.start.offset,end=node.position?.end.offset;
+  if(editing&&['definition','footnoteDefinition','footnoteReference','linkReference','imageReference'].includes(node.type))return [{type:(node.type==='definition'||node.type==='footnoteDefinition')?'sourceBlock':'sourceInline',source:source.slice(start,end)}];
+  if(node.type==='definition')return [];
   const result:MarkdownNode={type:node.type};
   if(start!==undefined&&end!==undefined)result.position={start:{offset:start},end:{offset:end}};
   if('value'in node)result.value=node.value;
@@ -58,7 +60,7 @@ function parseDocument(source:string):MarkdownDocument {
    }
   }
   if(node.type==='table')result.align=node.align??[];
-  if(node.type==='code'&&node.lang)result.lang=node.lang;
+  if(node.type==='code'){if(node.lang)result.lang=node.lang;if(editing&&node.meta)result.meta=node.meta;}
   if(node.type==='image'||node.type==='imageReference'){
    result.type='image';result.alt=node.alt??'';result.source=source.slice(start,end);
    const definition=node.type==='imageReference'?definitions.get(node.identifier.toUpperCase()):node;
@@ -66,7 +68,7 @@ function parseDocument(source:string):MarkdownDocument {
   }
   if(node.type==='link'||node.type==='linkReference'){
    const definition=node.type==='linkReference'?definitions.get(node.identifier.toUpperCase()):node;
-   if(!definition||!safeLink(definition.url))return result.children??[];
+   if(!definition||!safeLink(definition.url))return editing?[{type:'sourceInline',source:source.slice(start,end)}]:result.children??[];
    result.type='link';result.url=definition.url;if(definition.title)result.title=definition.title;
   }
   return [result];

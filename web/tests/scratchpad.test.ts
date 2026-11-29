@@ -45,3 +45,29 @@ test('an adopted offline draft does not reappear after it was edited and success
  storage.setItem('account:draft:old-tab',JSON.stringify(later));
  assert.equal(localScratchCopies(storage,'account')[0].content,'different unsynced edits');
 });
+test('a conflict arriving during composition waits for final input before advancing revision',async()=>{
+ const {CompositionGate,mergedConflictDraft}=await import('../src/utils/scratchpad.ts');
+ const gate=new CompositionGate<{content:string;revision:number}>();
+ let local={content:'FIRST\nlast',baseContent:'first\nlast',revision:1,dirty:true};
+ gate.start();assert.equal(gate.defer({content:'first\nLAST',revision:2}),true);
+ assert.equal(local.revision,1);
+ local={...local,content:'FIRST中文\nlast'};
+ const pending=gate.finish();assert.ok(pending);const next=mergedConflictDraft(local,pending);assert.ok(next);
+ assert.equal(next.content,'FIRST中文\nLAST');assert.equal(next.revision,2);
+ assert.equal(gate.finish(),undefined);
+});
+test('oversize serialized content is retained locally and becomes saveable after shortening',async()=>{
+ const {canSaveScratch}=await import('../src/utils/scratchpad.ts');
+ assert.equal(canSaveScratch('a'.repeat(250000)),true);assert.equal(canSaveScratch('a'.repeat(250001)),false);
+});
+test('choosing cloud acknowledges only the recovered offline draft, never later edits',async()=>{
+ const {chooseCloudDraft}=await import('../src/utils/scratchpad.ts');
+ const map=new Map<string,string>();const storage={get length(){return map.size;},key:(i:number)=>[...map.keys()][i]??null,getItem:(key:string)=>map.get(key)??null,setItem:(key:string,value:string)=>{map.set(key,value);},removeItem:(key:string)=>{map.delete(key);}} as Storage;
+ persistScratchDraft(storage,'account','old',{content:'offline',revision:1,dirty:true});
+ const old=localScratchCopies(storage,'account')[0];
+ const current={...old,adoptedDrafts:{[old.id]:old.created_at}};
+ persistScratchDraft(storage,'account','new',chooseCloudDraft(current,{content:'cloud',revision:3}));
+ assert.deepEqual(localScratchCopies(storage,'account'),[]);
+ storage.setItem(old.id,JSON.stringify({...old,content:'later',created_at:'2099-01-01T00:00:00Z'}));
+ assert.equal(localScratchCopies(storage,'account')[0].content,'later');
+});

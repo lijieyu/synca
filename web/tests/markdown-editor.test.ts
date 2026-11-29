@@ -43,3 +43,10 @@ test('table alignment, ordered tasks, escaped punctuation and code language surv
  assert.equal(nodes.find(n=>n.type==='code')?.lang,'swift');
  assert.ok(nodes.some(n=>n.value==='*literal*'));
 });
+test('unrelated edits retain link definitions, footnotes, unsafe links and code metadata',()=>{
+ const original='A footnote[^n] and [reference][target].\n\n[^n]: footnote body\n\n[target]: https://example.org "target"\n\n[standalone]: https://example.net\n\n[bad](javascript:alert%281%29)\n\n```js title="demo"\nlet a = 1;\n```';
+ let doc=markdownToEditor(original);doc.content!.push({type:'paragraph',content:[{type:'text',text:'unrelated edit'}]});
+ let saved=editorToMarkdown(doc);
+ for(const expected of ['[^n]','[^n]: footnote body','[reference][target]','[target]: https://example.org "target"','[standalone]: https://example.net','[bad](javascript:alert%281%29)','title="demo"'])assert.ok(saved.includes(expected),expected+'\n'+saved);
+ assert.equal(editorToMarkdown(markdownToEditor(saved)),saved);
+});
