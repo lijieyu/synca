@@ -5,10 +5,10 @@
 @media(max-width:600px){.markdown-image-row{gap:6px}}
 .owned-image-frame{display:block;position:relative;line-height:0;max-width:100%;width:fit-content}
 .markdown-image-row .owned-image-frame{width:100%}
-.image-copy-button{position:absolute;right:5px;top:5px;display:flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:1px solid var(--border-color);border-radius:6px;background:var(--card-bg-color);color:var(--text-main);opacity:0;cursor:pointer;transition:opacity .12s ease}
-.owned-image-frame:hover>.image-copy-button,.owned-image-frame:focus-within>.image-copy-button{opacity:1}
+.image-toolbar{position:absolute;right:5px;top:5px;display:flex;align-items:center;gap:1px;padding:2px;border:1px solid var(--border-color);border-radius:7px;background:var(--card-bg-color);box-shadow:0 2px 6px #0002;color:var(--text-main);opacity:0;z-index:2;transition:opacity .12s ease}
+.image-toolbar .image-copy-button{display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:4px;background:transparent;color:inherit;cursor:pointer}
+.owned-image-frame:hover>.image-toolbar,.owned-image-frame:focus-within>.image-toolbar{opacity:1}
 .image-copy-button:focus-visible{outline:2px solid var(--accent-color);outline-offset:2px}
 .message-bubble .markdown-image-row{flex-wrap:wrap}
 .message-bubble .record-image-row>*{flex:0 0 var(--record-image-width,var(--image-width,160px));min-width:0;max-width:100%}
-@media(hover:none){.image-copy-button{opacity:1}}
-
+@media(hover:none){.image-toolbar{opacity:1}}
