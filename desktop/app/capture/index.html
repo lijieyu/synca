@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'"><link rel="stylesheet" href="style.css"></head><body>
 <img id="background" alt="" draggable="false"><canvas id="screen" aria-label="Screenshot selection"></canvas>
 <div id="hint" role="status"></div><div id="size"></div>
-<div id="magnifier" hidden aria-hidden="true"><canvas id="zoom" width="120" height="98"></canvas><span id="zoom-position"></span></div>
+<div id="magnifier" hidden aria-hidden="true"><div id="zoom-pane"><canvas id="zoom" width="120" height="98"></canvas><div id="zoom-crosshair"></div><div id="zoom-target"></div></div><span id="zoom-position"></span></div>
 <div id="toolbar" role="toolbar" hidden>
 <button id="annotate" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1"/></svg></button>
 <button id="arrow" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M5 19 19 5M8 5h11v11"/></svg></button>

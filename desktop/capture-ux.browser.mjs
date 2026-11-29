@@ -7,8 +7,8 @@ import {chromium} from 'playwright-core';
 const out=process.env.SYNCA_CAPTURE_DIR||'/private/tmp/synca-capture-ux';await fs.mkdir(out,{recursive:true});
 const browser=await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});
 try {
- for(const platform of ['macOS','Windows']) {
-  const page=await browser.newPage({viewport:{width:1100,height:720},deviceScaleFactor:2});page.setDefaultTimeout(4000);
+ for(const platform of ['macOS','Windows']) for(const dpr of [1,1.25,2]) {
+  const page=await browser.newPage({viewport:{width:1100,height:720},deviceScaleFactor:dpr});page.setDefaultTimeout(4000);
   await page.addInitScript(platform=>{
    const canvas=document.createElement('canvas');canvas.width=2200;canvas.height=1440;const c=canvas.getContext('2d');c.scale(2,2);c.fillStyle='#e9edf5';c.fillRect(0,0,1100,720);c.fillStyle='#fff';c.beginPath();c.roundRect(80,130,800,430,18);c.fill();c.fillStyle='#252334';c.font='bold 30px sans-serif';c.fillText('Synca · 捕捉想法，留住重点',120,205);c.font='18px sans-serif';c.fillStyle='#747080';c.fillText('选择窗口，或拖动框选区域',120,247);c.fillStyle='#ede7fa';c.fillRect(120,300,710,150);c.fillStyle='#6d43bd';c.fillRect(120,300,6,150);c.font='22px sans-serif';c.fillText('本地测试画面 · 不含真实用户内容',150,380);
    window.payload={png:canvas.toDataURL(),display:{x:0,y:0,width:1100,height:720},windows:[{x:80,y:130,width:800,height:430}],cursor:{x:300,y:300},language:'zh',platform};
@@ -40,11 +40,11 @@ try {
 
   // Re-select outside the existing window and inspect magnifier during region drag.
   await page.mouse.move(50,70);await page.mouse.down();await page.mouse.move(430,370,{steps:12});
-  await page.locator('#magnifier').waitFor();const lens=await page.locator('#magnifier').boundingBox();assert.equal(lens.width,lens.height,'magnifier including coordinates is square');const zoom=await page.locator('#zoom').boundingBox();const coordinates=await page.locator('#zoom-position').boundingBox();assert.equal(zoom.y+zoom.height,coordinates.y,'coordinates are below the full image viewport');assert.equal(zoom.height,98);assert.equal(await page.locator('#zoom').evaluate(el=>{const c=el.getContext('2d');const at=y=>[...c.getImageData(8,y,1,1).data].slice(0,3);return JSON.stringify(at(49))!==JSON.stringify(at(60));}),true,'crosshair uses the image-pane vertical center');assert.match(await page.locator('#zoom-position').innerText(),/\d+, \d+ px/);await page.screenshot({path:path.join(out,platform+'-magnifier.png')});
+  await page.locator('#magnifier').waitFor();const lens=await page.locator('#magnifier').boundingBox();assert.equal(lens.width,lens.height,'magnifier including coordinates is square');const target=await page.locator('#zoom-target').boundingBox();const pane=await page.locator('#zoom-pane').boundingBox();assert.ok(target&&pane,'reticle has a dedicated image-pane anchor');assert.equal(target.x+target.width/2,pane.x+pane.width/2,'reticle is horizontally centered');assert.equal(target.y+target.height/2,pane.y+pane.height/2,'reticle is vertically centered above coordinates');const zoom=await page.locator('#zoom').boundingBox();const coordinates=await page.locator('#zoom-position').boundingBox();assert.equal(zoom.y+zoom.height,coordinates.y,'coordinates are below the full image viewport');assert.equal(zoom.height,98);assert.deepEqual(await page.locator('#zoom').evaluate(el=>[el.width,el.height]),[Math.round(120*dpr),Math.round(98*dpr)],'image backing follows device scale');const cross=await page.locator('#zoom-crosshair').boundingBox();assert.deepEqual(cross,pane,'crosshair and white target share the image viewport');assert.match(await page.locator('#zoom-position').innerText(),/\d+, \d+ px/);await page.screenshot({path:path.join(out,platform+'-magnifier.png')});await page.locator('#magnifier').screenshot({path:path.join(out,platform+'-magnifier-detail.png')});
   await page.mouse.move(730,520,{steps:4});await page.mouse.up();await page.locator('#magnifier').waitFor({state:'hidden'});
   assert.equal(await page.locator('#size').innerText(),'1360 × 900 px');
   await page.mouse.move(730,520);await page.mouse.down();await page.mouse.move(750,540);await page.locator('#magnifier').waitFor();await page.mouse.up();
-  const backing=await page.locator('#screen').evaluate(el=>[el.width,el.height]);assert.deepEqual(backing,[2200,1440]);
+  const backing=await page.locator('#screen').evaluate(el=>[el.width,el.height]);assert.deepEqual(backing,[Math.round(1100*dpr),Math.round(720*dpr)]);
   await page.keyboard.press(platform==='macOS'?'Meta+s':'Control+s');await page.waitForFunction(()=>window.finished?.action==='save');
   const result=await page.evaluate(async()=>{const i=new Image();i.src=window.finished.png;await i.decode();return {width:i.width,height:i.height};});assert.deepEqual(result,{width:1400,height:940});
   await page.evaluate(()=>window.resetCapture());assert.equal(await page.locator('#background').getAttribute('src'),null);assert.equal(await page.locator('#zoom').evaluate(el=>el.getContext('2d').getImageData(60,60,1,1).data[3]),0,'reset clears magnifier pixels');assert.equal(await page.locator('#toolbar').isVisible(),false);
@@ -68,6 +68,6 @@ try {
   await page.locator('#annotate').click();await page.locator('#annotation-options').waitFor();const narrowOptions=await page.locator('#annotation-options').boundingBox();assert.ok(narrowOptions.y+narrowOptions.height<narrowBar.y,'outside-above tools expand upwards');
   const policy=await page.locator('meta[http-equiv=Content-Security-Policy]').getAttribute('content');assert.match(policy,/connect-src 'none'/);assert.match(policy,/base-uri 'none'/);assert.match(policy,/form-action 'none'/);
   await page.keyboard.press('Escape');assert.equal(await page.evaluate(()=>window.cancelled),true);
-  console.log('PASS',platform,'toolbar, Retina, magnifier, resize, save shortcut, pixel dimensions, reset/reuse');await page.close();
+  console.log('PASS',platform,dpr,'toolbar, Retina, magnifier, resize, save shortcut, pixel dimensions, reset/reuse');await page.close();
  }
 }finally{await browser.close();}

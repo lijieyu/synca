@@ -17,12 +17,14 @@ function place(element,x,y){element.style.left=Math.max(EDGE,Math.min(innerWidth
 function magnify(){
  const visible=drag?.active&&['region','resize'].includes(drag.type)&&pointer;
  $('magnifier').hidden=!visible;if(!visible)return;
- const zoom=$('zoom'),c=zoom.getContext('2d'),centerX=zoom.width/2,centerY=zoom.height/2,offsetY=(zoom.height-ZOOM_PIXELS*ZOOM_SCALE)/2,sx=image.naturalWidth/data.display.width,sy=image.naturalHeight/data.display.height;
+ const zoom=$('zoom'),w=zoom.clientWidth,h=zoom.clientHeight,scale=devicePixelRatio,c=zoom.getContext('2d');
+ if(zoom.width!==Math.round(w*scale)||zoom.height!==Math.round(h*scale)){zoom.width=Math.round(w*scale);zoom.height=Math.round(h*scale);}
+ c.setTransform(scale,0,0,scale,0,0);
+ const extent=ZOOM_PIXELS*ZOOM_SCALE,offsetX=(w-extent)/2,offsetY=(h-extent)/2,sx=image.naturalWidth/data.display.width,sy=image.naturalHeight/data.display.height;
  const x=Math.min(image.naturalWidth-1,Math.floor(pointer.x*sx)),y=Math.min(image.naturalHeight-1,Math.floor(pointer.y*sy)),half=Math.floor(ZOOM_PIXELS/2);
- c.imageSmoothingEnabled=false;c.fillStyle='#333';c.fillRect(0,0,zoom.width,zoom.height);
- c.drawImage(image,x-half,y-half,ZOOM_PIXELS,ZOOM_PIXELS,0,offsetY,120,120);
- c.strokeStyle='#0002';c.lineWidth=1;for(let i=0;i<=120;i+=ZOOM_SCALE){c.beginPath();c.moveTo(i+.5,0);c.lineTo(i+.5,zoom.height);c.moveTo(0,i+.5+offsetY);c.lineTo(zoom.width,i+.5+offsetY);c.stroke();}
- c.strokeStyle='#fff';c.strokeRect(half*ZOOM_SCALE+.5,half*ZOOM_SCALE+.5+offsetY,ZOOM_SCALE-1,ZOOM_SCALE-1);c.strokeStyle='#7046ce';c.lineWidth=1;c.beginPath();c.moveTo(centerX,0);c.lineTo(centerX,centerY-8);c.moveTo(centerX,centerY+8);c.lineTo(centerX,zoom.height);c.moveTo(0,centerY);c.lineTo(centerX-8,centerY);c.moveTo(centerX+8,centerY);c.lineTo(zoom.width,centerY);c.stroke();
+ c.imageSmoothingEnabled=false;c.fillStyle='#333';c.fillRect(0,0,w,h);
+ c.drawImage(image,x-half,y-half,ZOOM_PIXELS,ZOOM_PIXELS,offsetX,offsetY,extent,extent);
+ c.strokeStyle='#0002';c.lineWidth=1/scale;for(let i=0;i<=extent;i+=ZOOM_SCALE){c.beginPath();c.moveTo(i+offsetX+.5/scale,0);c.lineTo(i+offsetX+.5/scale,h);c.moveTo(0,i+offsetY+.5/scale);c.lineTo(w,i+offsetY+.5/scale);c.stroke();}
  $('zoom-position').textContent=`${x}, ${y} px`;
  const box=$('magnifier'),left=pointer.x+24+box.offsetWidth>innerWidth-EDGE?pointer.x-box.offsetWidth-24:pointer.x+24,top=pointer.y+24+box.offsetHeight>innerHeight-EDGE?pointer.y-box.offsetHeight-24:pointer.y+24;place(box,left,top);
 }
