@@ -61,17 +61,7 @@ struct MessageBubbleView: View {
         URL(fileURLWithPath: fileName).pathExtension.uppercased()
     }
 
-    private var linkedNSAttributedText: NSAttributedString {
-        #if os(iOS)
-        MessageMarkdownRenderer.render(messageText, baseColor: message.isCleared ? .secondaryLabel : .label)
-        #else
-        MessageMarkdownRenderer.render(messageText, baseColor: message.isCleared ? .secondaryLabelColor : .labelColor)
-        #endif
-    }
-
-    enum SaveStatus {
-        case none, saving, success, error
-    }
+    enum SaveStatus { case none, saving, success, error }
 
     var body: some View {
         VStack(alignment: .leading, spacing: contentSpacing) {
@@ -257,38 +247,26 @@ struct MessageBubbleView: View {
     
     private var textContent: some View {
         VStack(alignment: .leading, spacing: 4) {
-            markdownDocument
+            if !caption.isEmpty {
+                markdownDocument
                 .fixedSize(horizontal: false, vertical: true)
                 .background(GeometryReader { geometry in
                     Color.clear.preference(key: MarkdownHeightPreference.self, value: geometry.size.height)
                 })
-                .opacity(!isTextExpanded && textOverflows ? 0 : 1)
-                .allowsHitTesting(isTextExpanded || !textOverflows)
-                .accessibilityHidden(!isTextExpanded && textOverflows)
-                .frame(maxHeight: isTextExpanded ? nil : collapsedMarkdownHeight, alignment: .top)
-                .clipped()
-                .contentShape(Rectangle())
-                .overlay(alignment: .topLeading) {
-                    if !isTextExpanded && textOverflows {
-                        #if os(iOS)
-                        LinkTextView(attributedText: linkedNSAttributedText, maximumNumberOfLines: 6)
-                        #else
-                        MacSelectableText(attributedText: linkedNSAttributedText,
-                            color: message.isCleared ? .secondary : .primary, font: .body,
-                            maximumNumberOfLines: 6, contextMenuActions: macMessageMenuActions)
-                        #endif
-                    }
-                }
-                .onPreferenceChange(MarkdownHeightPreference.self) { height in
-                    markdownHeight = height
-                    textOverflows = height > collapsedMarkdownHeight + 1
-                    if revealSearchText && textOverflows { isTextExpanded = true }
-                }
+                .frame(maxHeight: isTextExpanded || pureImageRecord ? nil : captionLimit, alignment: .top)
+                .clipped().contentShape(Rectangle())
+                .onPreferenceChange(MarkdownHeightPreference.self) { height in markdownHeight = height }
+                .onPreferenceChange(RecordRowBounds.self) { inlineRows = $0 }
+            }
+            if let composition, !composition.imageIDs.isEmpty, APIClient.shared.currentUserId == message.userId {
+                RecordImageRows(ids: composition.imageIDs, store: .shared(account: message.userId),
+                                rowLimit: isTextExpanded ? nil : visibleRows, didMeasure: { rowHeights = $0 })
+            }
             if let markdownTaskError {
                 Text(markdownTaskError).font(.footnote).foregroundStyle(.secondary)
                     .accessibilityAddTraits(.updatesFrequently)
             }
-            if textOverflows || isTextExpanded {
+            if !pureImageRecord && (textOverflows || isTextExpanded) {
                 Button {
                     let collapsing = isTextExpanded
                     isTextExpanded.toggle()
@@ -307,6 +285,10 @@ struct MessageBubbleView: View {
                 #endif
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
+        .coordinateSpace(name: recordSpace)
+        .background(GeometryReader { proxy in
+            Color.clear.onAppear { readingWidth = proxy.size.width }.onChange(of: proxy.size.width) { readingWidth = $0 }
+        })
         .overlay(alignment: .topLeading) {
             if revealSearchText && searchMatchedText != nil {
                 VStack(spacing: 0) {
@@ -324,34 +306,59 @@ struct MessageBubbleView: View {
         }
     }
 
-    @State private var textOverflows = false
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    private var collapsedMarkdownHeight: CGFloat {
-        #if os(iOS)
-        UIFont.preferredFont(forTextStyle: .body).lineHeight * 6
-        #else
-        ceil(NSFont.preferredFont(forTextStyle: .body).boundingRectForFont.height) * 6
-        #endif
+    @Namespace private var recordSpace
+    @State private var inlineRows: [CGRect] = []
+    @State private var readingWidth: CGFloat = 320
+    @State private var rowHeights: [CGFloat] = []
+    @ScaledMetric(relativeTo: .body) private var minimumReadingHeight: CGFloat = 230
+    private var readingHeight: CGFloat { min(max(450, minimumReadingHeight), max(minimumReadingHeight, readingWidth * 0.88)) }
+    private var composition: RecordComposition? { RecordComposition.split(messageText, ids: message.composedImageIds) }
+    private var caption: String { composition?.caption ?? messageText }
+    private var captionLimit: CGFloat {
+        if composition != nil { return max(72, min(readingHeight, readingHeight * 1.5 - (rowHeights.first ?? 160) - 8)) }
+        guard !inlineRows.isEmpty else { return readingHeight }
+        let limit = readingHeight * 1.5
+        let rows = inlineRows.sorted { $0.minY < $1.minY }
+        for (index, row) in rows.enumerated() where row.minY < limit && row.maxY > limit {
+            return index == 0 ? row.maxY : rows[index - 1].maxY
+        }
+        return limit
+    }
+    private var visibleRows: Int? {
+        guard composition != nil, !caption.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        var used = min(markdownHeight, captionLimit)
+        for (index, height) in rowHeights.enumerated() {
+            used += 8 + height
+            if index > 0 && used > readingHeight * 1.5 { return index }
+        }
+        return nil
+    }
+    private var textOverflows: Bool { !pureImageRecord && (markdownHeight > captionLimit + 1 || visibleRows != nil) }
+    private var pureImageRecord: Bool {
+        if let composition { return composition.caption.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        guard MarkdownImageCandidate.containsImageSyntax(messageText) else { return false }
+        let value = copyContent
+        return value.text.isEmpty && !value.ids.isEmpty
     }
     private var markdownDocument: some View {
-        var view = MarkdownDocumentView(source: messageText, secondary: message.isCleared,
+        var view = MarkdownDocumentView(source: caption, secondary: message.isCleared,
             taskBusy: markdownTaskBusy, tasksEnabled: message.canEditText,
             onToggleTask: { offset in Task { await toggleMarkdownTask(offset) } },
-            searchText: searchMatchedText, onSearchOffset: { searchTextOffset = $0 })
+            imageAccount: APIClient.shared.currentUserId == message.userId ? message.userId : nil, recordSpace: recordSpace, searchText: searchMatchedText, onSearchOffset: { searchTextOffset = $0 })
         #if os(macOS)
         view.contextMenuActions = macMessageMenuActions
         #endif
         let content: AnyView
         if let account = APIClient.shared.currentUserId,
-           MarkdownImageCandidate.containsImageSyntax(messageText) {
-            content = AnyView(AuthenticatedMarkdownAssets(account: account, source: messageText) { urls in
+           MarkdownImageCandidate.containsImageSyntax(caption) {
+            content = AnyView(AuthenticatedMarkdownAssets(account: account, source: caption) { urls in
                 var resolved = view
                 resolved.imageURL = { urls[$0] }
                 return resolved
             }.id(account))
         } else { content = AnyView(view) }
         return content
-            .onChange(of: dynamicTypeSize) { _ in textOverflows = markdownHeight > collapsedMarkdownHeight + 1 }
+            .onChange(of: textOverflows) { if $0 && revealSearchText { isTextExpanded = true } }
             .onChange(of: message.textContent) { _ in
                 if !markdownTaskBusy { optimisticMarkdown = nil }
             }
@@ -420,10 +427,10 @@ struct MessageBubbleView: View {
                 Button(action: onEdit) { Label("message_edit.title", image: "EditOutline") }
             }
             Button {
-                copyText(messageText)
+                copyRecord()
             } label: {
                 Label("common.copy", image: "CopyOutline")
-            }
+            }.disabled(!canCopyRecord)
             
             Divider()
             
@@ -527,7 +534,7 @@ struct MessageBubbleView: View {
             if message.canEditText, let onEdit {
                 actions.append(.init(String(syncaLocalized: "message_edit.title"), assetName: "EditOutline", action: onEdit))
             }
-            actions.append(.init(String(syncaLocalized: "common.copy"), assetName: "CopyOutline") { copyText(messageText) })
+            actions.append(.init(String(syncaLocalized: "common.copy"), assetName: "CopyOutline", isEnabled: canCopyRecord) { copyRecord() })
         } else if !message.isAttachmentExpired {
             if message.type == .image, let value = message.imageUrl, let url = URL(string: value) {
                 actions.append(.init(String(syncaLocalized: "common.copy"), assetName: "CopyOutline") { copyImage(from: url) })
@@ -649,16 +656,14 @@ struct MessageBubbleView: View {
 
     private var copyTextButton: some View {
         Button {
-            copyText(messageText)
-            withAnimation { copied = true }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
+            copyRecord()
         } label: {
             copyActionIcon
                 .frame(width: actionTargetSize, height: actionTargetSize).contentShape(Rectangle())
                 .foregroundStyle(copied ? .green : .secondary)
                 .accessibilityLabel(Text(copied ? "message_bubble.copied" : "common.copy"))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.plain).disabled(!canCopyRecord)
     }
 
     private var copyImageButton: some View {
@@ -754,6 +759,37 @@ struct MessageBubbleView: View {
 
     // MARK: - Helper Methods
     
+    private var copyContent: (text: String, ids: [String]) {
+        let source = caption
+        if !MarkdownImageCandidate.containsImageSyntax(source) && source.range(of: "synca-image:", options: .caseInsensitive) == nil {
+            return (source.trimmingCharacters(in: .whitespacesAndNewlines), composition?.imageIDs ?? [])
+        }
+        let parsed = MarkdownImageCandidate.containsImageSyntax(source) ? MarkdownParser.shared.parse(source)
+            : MarkdownDocument(version: 1, type: "root", plain: true, children: [])
+        let result = parsed.clipboardContent(from: source)
+        return (result.text, result.ids + (composition?.imageIDs ?? []))
+    }
+    private var canCopyRecord: Bool { !copyContent.text.isEmpty || copyContent.ids.count == 1 }
+    private func copyRecord() {
+        let value = copyContent
+        if !value.text.isEmpty {
+            copyText(value.text)
+            withAnimation { copied = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
+        } else if value.ids.count == 1, APIClient.shared.currentUserId == message.userId {
+            Task {
+                let store = ScratchpadStore.shared(account: message.userId)
+                await store.loadPreviewImages()
+                guard APIClient.shared.currentUserId == message.userId,
+                      let asset = store.images.first(where: { $0.id.lowercased() == value.ids[0] }), !asset.isAttachmentExpired,
+                      let url = store.previewImageURL(id: asset.id) else {
+                    SyncManager.shared.showErrorFeedback(String(syncaLocalized: "message_bubble.copy_image_failed")); return
+                }
+                copyImage(from: url, asset: asset)
+            }
+        }
+    }
+
     private func copyText(_ text: String) {
         #if os(iOS)
         UIPasteboard.general.string = text
@@ -766,8 +802,9 @@ struct MessageBubbleView: View {
         #endif
     }
 
-    private func copyImage(from url: URL) {
-        guard !message.isAttachmentExpired, (try? APIClient.shared.attachmentSession(for: url)) != nil else { return }
+    private func copyImage(from url: URL, asset: SyncaMessage? = nil) {
+        let asset = asset ?? message
+        guard !asset.isAttachmentExpired, let session = try? APIClient.shared.attachmentSession(for: url) else { return }
         if let cachedData = ImageCache.getCachedData(for: url, authorizationToken: APIClient.shared.token) {
             finishCopyingImage(cachedData, operationID: nil)
             return
@@ -782,6 +819,7 @@ struct MessageBubbleView: View {
                     for: url,
                     authorizationToken: APIClient.shared.token
                 )
+                guard APIClient.shared.isCurrentSession(session), !asset.isAttachmentExpired else { return }
                 finishCopyingImage(data, operationID: operationID)
             } catch {
                 SyncManager.shared.showErrorFeedback(
