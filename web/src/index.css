@@ -1385,7 +1385,7 @@ button.attachment-placeholder { cursor: pointer; }
 @media (prefers-color-scheme: dark) { .message-copy.is-copied { color: #75d58a; } }
 
 .message-text-editor { width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow-y: auto; }
-.message-editor-input { box-sizing: border-box; display: block; width: 100%; min-height: 220px; max-height: 50dvh; resize: vertical; border: 1px solid var(--border-color); border-radius: 10px; padding: 12px; background: var(--panel-bg-color); color: var(--text-main); font: inherit; line-height: 1.6; }
+.message-editor-input { box-sizing: border-box; display: block; width: 100%; height: clamp(220px, 38dvh, 340px); min-height: 140px; max-height: 50dvh; resize: vertical; border: 1px solid var(--border-color); border-radius: 10px; padding: 12px; background: var(--panel-bg-color); color: var(--text-main); font: inherit; line-height: 1.6; }
 .message-editor-input:focus-visible { outline: 2px solid var(--accent-color, #007aff); outline-offset: 2px; }
 .message-editor-count { text-align: right; margin: 8px 0 0; color: var(--text-secondary); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
 .message-editor-count.over-limit, .message-editor-error { color: var(--danger-color, #d93025); }
@@ -1402,3 +1402,5 @@ button.attachment-placeholder { cursor: pointer; }
 .admin-login-methods { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; color: var(--text-secondary); }
 .admin-login-methods:empty { display: none; }
 .admin-login-methods > span { display: inline-flex; align-items: center; }
+
+.message-text-editor > .modal-actions { margin-top:12px; padding-top:12px; }

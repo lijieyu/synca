@@ -78,7 +78,7 @@ export function CategoryAssignmentMenu({ categories, categoryId, allCategoryId, 
         focusCategoryOption(event.currentTarget, nodes[next]);
       }
     }}>
-      {options.map(option => <button type="button" key={option.id} role="menuitemradio" aria-checked={option.id === categoryId} tabIndex={-1} disabled={disabled}
+      {options.map(option => <button type="button" key={option.id} title={option.label} role="menuitemradio" aria-checked={option.id === categoryId} tabIndex={-1} disabled={disabled}
         onClick={() => { close(); onChange(option.id); }}>
         {option.category && categoryDot(option.category)}<span>{option.label}</span>
         {option.id === categoryId && <Check size={15} aria-hidden="true" />}

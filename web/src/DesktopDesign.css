@@ -55,7 +55,7 @@
   .calm-main .header-btn { color:var(--text-secondary); }
   .calm-main .message-list { padding-block:12px; }
   .calm-main .message-bubble { padding-block:20px 14px; gap:10px; transition:background-color 120ms ease; }
-  .calm-main .message-content { font-size:15px; line-height:1.8; }
+  .calm-main .message-content, .calm-main .scratch-editor { font-size:15px; line-height:1.8; }
   .calm-main .message-header { gap:8px 16px; min-height:34px; margin-top:2px; }
   .calm-main .message-metadata { min-width:0; flex:1; gap:8px; font-size:11px; }
   .calm-main .message-metadata .category-assignment { order:-1; }
