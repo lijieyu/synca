@@ -37,6 +37,12 @@ struct NativeTransferTests {
             let uploadedFile = try await api.sendFileMessage(file: item, progress: { _ in })
             precondition(uploadedFile.fileName == name && uploadedFile.fileSize == 32)
         }
+        do {
+            let full = Data(repeating: 0, count: PendingFileUpload.maxImageSize)
+            let oversized = [full, full, full, full, Data([1])]
+            _ = try await api.uploadComposition(path: "/messages/composed", fields: [:], images: oversized, mutation: UUID(), progress: { _ in })
+            preconditionFailure("combined payload crossed 200 MB")
+        } catch APIError.fileTooLarge {}
         let png = Data([137, 80, 78, 71, 13, 10, 26, 10])
         for edit in [false, true] {
             let id = UUID()

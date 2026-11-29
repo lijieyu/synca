@@ -523,6 +523,10 @@ enum CategoryReorderDrag {
 /// A generated suffix is editable separately only when its entire row matches server-owned IDs.
 struct RecordComposition {
     static let maximumImages = 12
+    static func canAppendBytes(_ size: Int, to total: Int) -> Bool {
+        total >= 0 && total <= PendingFileUpload.maxFileSize && size >= 0
+            && size <= PendingFileUpload.maxFileSize - total
+    }
     let caption: String
     let imageIDs: [String]
 

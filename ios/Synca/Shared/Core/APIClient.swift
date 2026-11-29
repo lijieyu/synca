@@ -447,6 +447,8 @@ final class APIClient: ObservableObject {
                            progress: @escaping @Sendable (Double) -> Void) async throws -> SyncaMessage {
         guard images.count <= RecordComposition.maximumImages,
               images.allSatisfy({ !$0.isEmpty && $0.count <= PendingFileUpload.maxImageSize }) else { throw APIError.imageTooLarge }
+        let totalBytes = images.reduce(0) { $0 + $1.count }
+        guard RecordComposition.canAppendBytes(totalBytes, to: 0) else { throw APIError.fileTooLarge }
         let generation = sessionGeneration
         let boundary = UUID().uuidString
         let parts = images.map { (data: $0, format: detectMimeType(for: $0)) }
@@ -478,7 +480,7 @@ final class APIClient: ObservableObject {
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
         request.setValue(mutation.uuidString.lowercased(), forHTTPHeaderField: "X-Upload-ID")
-        request.setValue(String(images.reduce(0) { $0 + $1.count }), forHTTPHeaderField: "X-Upload-Size")
+        request.setValue(String(totalBytes), forHTTPHeaderField: "X-Upload-Size")
         let task = Task { try await URLSession.shared.upload(for: request, fromFile: destination, delegate: UploadProgressDelegate(progress)) }
         let id = UUID()
         requests[id] = task
