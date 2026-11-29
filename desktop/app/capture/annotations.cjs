@@ -14,9 +14,17 @@
  const font=size=>`${size}px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif`;
  const segmenter=new Intl.Segmenter(undefined,{granularity:'grapheme'});
  const segments=text=>Array.from(segmenter.segment(text));
- function draw(c,m){
+ const MOSAIC_CELL=12,mosaics=new WeakMap();
+ function mosaic(mark,source){
+  const cached=mosaics.get(mark);if(cached?.image===source.image)return cached.tile;
+  const tile=document.createElement('canvas');tile.width=Math.max(1,Math.ceil(mark.width/MOSAIC_CELL));tile.height=Math.max(1,Math.ceil(mark.height/MOSAIC_CELL));
+  const sample=tile.getContext('2d');sample.imageSmoothingEnabled=true;sample.imageSmoothingQuality='high';
+  sample.drawImage(source.image,mark.x*source.scaleX,mark.y*source.scaleY,mark.width*source.scaleX,mark.height*source.scaleY,0,0,tile.width,tile.height);
+  mosaics.set(mark,{image:source.image,tile});return tile;
+ }
+ function draw(c,m,source){
   c.save();c.globalAlpha=1;
-  if(m.type==='redact'){c.fillStyle='#000000';c.fillRect(m.x,m.y,m.width,m.height);}
+  if(m.type==='redact'){const tile=mosaic(m,source);c.imageSmoothingEnabled=false;c.drawImage(tile,m.x,m.y,m.width,m.height);}
   else if(m.type==='text'){c.font=font(m.fontSize);c.textBaseline='top';c.fillStyle=m.color;for(let i=0;i<m.lines.length;i++)c.fillText(m.lines[i],m.x,m.y+i*m.lineHeight);}
   else if(m.type==='arrow'){
    c.strokeStyle=m.color;c.fillStyle=m.color;c.lineWidth=m.stroke;c.lineCap='round';c.lineJoin='round';

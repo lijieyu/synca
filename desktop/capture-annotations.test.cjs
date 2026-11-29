@@ -7,10 +7,6 @@ test('arrows preserve start/end direction in all axes and include their head in 
   const shifted=marks.translate(arrow,12,-5);assert.deepEqual(shifted.to,{x:to.x+12,y:to.y-5});assert.equal(shifted.x,arrow.x+12);
  }
 });
-test('redaction draws a fully opaque fill and restores canvas state',()=>{
- const calls=[];const c={save:()=>calls.push('save'),restore:()=>calls.push('restore'),fillRect(...a){calls.push([this.fillStyle,this.globalAlpha,...a]);}};
- marks.draw(c,{type:'redact',x:10,y:20,width:100,height:50});assert.deepEqual(calls,['save',['#000000',1,10,20,100,50],'restore']);
-});
 test('text layout ranges preserve whole grapheme clusters and original offsets',()=>{
  const units=marks.segments('👩‍💻🙂a\n中');assert.deepEqual(units.map(x=>x.segment),['👩‍💻','🙂','a','\n','中']);assert.deepEqual(units.map(x=>x.index),[0,5,7,8,9]);
 });

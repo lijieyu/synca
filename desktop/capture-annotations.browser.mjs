@@ -14,7 +14,14 @@ try{for(const platform of ['macOS','Windows']){
  await page.locator('#arrow').click();await draw(220,330,400,190);assert.equal(await page.evaluate(()=>marks.at(-1).type),'arrow');
  await page.locator('#redact').click();await page.locator('#annotation-options').waitFor({state:'hidden'});await draw(565,222,850,260);
  await page.locator('#copy').click();await page.waitForFunction(()=>window.result);const value=await page.evaluate(()=>window.result);validateSelection(value,{width:1100,height:720});
- const pixel=await page.evaluate(async()=>{const i=new Image();i.src=window.result.png;await i.decode();const c=document.createElement('canvas');c.width=i.width;c.height=i.height;const ctx=c.getContext('2d');ctx.drawImage(i,0,0);return [...ctx.getImageData((600-80)*2,(240-80)*2,1,1).data];});assert.deepEqual(pixel,[0,0,0,255],'exported redaction is opaque black');
+ const mosaic=await page.evaluate(async()=>{
+  const decode=async url=>{const i=new Image();i.src=url;await i.decode();const c=document.createElement('canvas');c.width=i.width;c.height=i.height;const ctx=c.getContext('2d');ctx.drawImage(i,0,0);return ctx;};
+  const output=await decode(window.result.png),original=await decode(window.payload.png),overlay=document.querySelector('#screen').getContext('2d');
+  const width=560,height=68,out=output.getImageData((567-80)*2,(224-80)*2,width,height).data,raw=original.getImageData(567*2,224*2,width,height).data,preview=overlay.getImageData(567*2,224*2,width,height).data;
+  let changed=0,nonblack=0,mismatch=0;for(let i=0;i<out.length;i+=4){if(Math.abs(out[i]-raw[i])>10)changed++;if(out[i]>0||out[i+1]>0||out[i+2]>0)nonblack++;if(out[i]!==preview[i]||out[i+1]!==preview[i+1]||out[i+2]!==preview[i+2])mismatch++;assertAlpha(out[i+3]);}function assertAlpha(a){if(a!==255)throw Error('Mosaic is transparent');}
+  const one=[...output.getImageData((567-80)*2,(224-80)*2,1,1).data],two=[...output.getImageData((570-80)*2,(227-80)*2,1,1).data];return{changed,nonblack,mismatch,one,two};
+ });assert.ok(mosaic.changed>100,'mosaic replaces source detail');assert.ok(mosaic.nonblack>100,'mosaic keeps image tones rather than a black slab');assert.equal(mosaic.mismatch,0,'preview and exported mosaic match');assert.deepEqual(mosaic.one,mosaic.two,'pixel grid uses flat blocks');
+
  await page.locator('#undo').click();assert.equal(await page.evaluate(()=>marks.length),1);await draw(565,222,850,260);
  await page.locator('#text').click();await page.mouse.click(170,390);const editor=page.locator('#text-input');await editor.waitFor();
  await editor.fill('这里需要调整');await editor.dispatchEvent('compositionstart');await editor.dispatchEvent('keydown',{key:'Enter',isComposing:true});
@@ -29,5 +36,5 @@ try{for(const platform of ['macOS','Windows']){
  await page.locator('#text').click();
  await page.screenshot({path:path.join(out,platform+'-annotations.png')});await page.locator('#text').click();await page.locator('[data-font="24"]').click();await page.mouse.click(860,390);await editor.fill('中文标点，测试文字。这个地方。应该测试！');
  const wrapping=await page.evaluate(()=>{const e=document.querySelector('#text-input'),style=getComputedStyle(e),mirror=document.createElement('div');Object.assign(mirror.style,{position:'fixed',left:'-5000px',width:(e.clientWidth-8)+'px',font:style.font,lineHeight:style.lineHeight,whiteSpace:style.whiteSpace,wordBreak:style.wordBreak,overflowWrap:style.overflowWrap,lineBreak:style.lineBreak});mirror.textContent=e.value;document.body.append(mirror);const lines=[];let lastTop;for(let i=0;i<e.value.length;i++){const r=document.createRange();r.setStart(mirror.firstChild,i);r.setEnd(mirror.firstChild,i+1);const top=r.getBoundingClientRect().top;if(top!==lastTop){lines.push('');lastTop=top;}lines[lines.length-1]+=e.value[i];}mirror.remove();return{actual:lines,exported:textLayout().lines};});assert.deepEqual(wrapping.exported,wrapping.actual,'Chinese punctuation wraps identically while typing and after commit');
- await page.keyboard.press('Escape');console.log('PASS',platform,'arrow, opaque redaction, text export, IME, multiline, sizes, cancel, undo');await page.close();
+ await page.keyboard.press('Escape');console.log('PASS',platform,'arrow, pixel mosaic, text export, IME, multiline, sizes, cancel, undo');await page.close();
 }}finally{await browser.close();}
