@@ -290,6 +290,8 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
   return (
     <>
       <div className="input-bar">
+        {images.length>0 && <ul className="composer-images">{images.map((file,index)=><ComposerImage key={index} file={file} disabled={isSending}
+          onRemove={()=>{retireRetry(scope);imageDrafts.remove(scope,index);textareaRef.current?.focus({preventScroll:true});}}/>)}</ul>}
         <div className="input-shell">
           <div className="photo-upload">
             <ImagePlus size={24} />
@@ -342,8 +344,7 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
             <SendIcon size={30} color={canSend ? 'var(--accent-color)' : 'var(--text-secondary)'} />
           </button>
         </div>
-        {images.length>0 && <ul className="composer-images">{images.map((file,index)=><ComposerImage key={index} file={file} disabled={isSending}
-          onRemove={()=>{retireRetry(scope);imageDrafts.remove(scope,index);textareaRef.current?.focus({preventScroll:true});}}/>)}</ul>}
+
       </div>
 
       {overLimit && <p id="message-input-limit" className="message-input-limit" role="status">{t('message_list.text_limit')} ({characterCount} / {MESSAGE_TEXT_LIMIT})</p>}
