@@ -2,7 +2,8 @@ const {app,BrowserWindow,desktopCapturer,screen,systemPreferences,globalShortcut
 const fs=require('node:fs/promises'),prefsFs=require('node:fs'),{randomUUID}=require('node:crypto'),path=require('node:path'),{promisify}=require('node:util'),{execFile}=require('node:child_process'),{pathToFileURL}=require('node:url');
 const execute=promisify(execFile),{validateSelection}=require('./selection.cjs'),{pixels}=require('./geometry.cjs');
 const {isCaptureDocument}=require('./trusted-document.cjs');
-const DEFAULT='CommandOrControl+Shift+A';
+const {captureShortcut}=require('./shortcut.cjs');
+const DEFAULT=captureShortcut(process.platform);
 function language(){const value=app.getLocale().toLowerCase();return /zh-(tw|hk|hant)/.test(value)?'zh-Hant':value.startsWith('zh')?'zh':'en';}
 async function windowBounds(){
  let result;
@@ -17,11 +18,33 @@ async function windowBounds(){
  return result.filter(r=>['x','y','width','height'].every(key=>Number.isFinite(r[key]))&&r.width>0&&r.height>0).map(r=>process.platform==='win32'?screen.screenToDipRect(null,{x:r.x,y:r.y,width:r.width,height:r.height}):r);
 }
 function installCapture(mainWindow,cfg,services={}){
- const preferences=path.join(app.getPath('userData'),'capture-preferences.json');let shortcut=DEFAULT,shortcutError=false,active=null,starting=false,activeLanguage=language();
+ const preferences=path.join(app.getPath('userData'),'capture-preferences.json');let shortcut=DEFAULT,shortcutError=false,active=null,starting=false,activeLanguage=language(),disposed=false;
+ const pool=new Map();
  const trustedMain=e=>e.sender===mainWindow.webContents&&e.senderFrame===e.sender.mainFrame&&new URL(e.senderFrame.url).origin===cfg.home;
  const overlayURL=pathToFileURL(path.join(__dirname,'index.html')).href;
  const overlay=e=>{const entry=active?.entries.find(item=>item.window.webContents===e.sender);if(!entry||e.senderFrame!==e.sender.mainFrame||!isCaptureDocument(e.senderFrame.url,overlayURL))throw Error('Untrusted capture request');return entry;};
- function cancel(){const state=active;active=null;if(state)for(const entry of state.entries){if(!entry.window.isDestroyed())entry.window.destroy();}}
+ function cancel(){
+  const state=active;active=null;if(!state)return;
+  for(const entry of state.entries){entry.payload=null;entry.rejectReady?.(Error('Capture cancelled'));entry.resolveReady=entry.rejectReady=null;if(!entry.window.isDestroyed()){entry.window.hide();entry.window.webContents.send('capture:reset');}}
+ }
+ function dispose(){disposed=true;cancel();for(const entry of pool.values())if(!entry.window.isDestroyed())entry.window.destroy();pool.clear();}
+ function getOverlay(display){
+  let entry=pool.get(display.id);
+  if(entry&&(entry.window.isDestroyed()||JSON.stringify(entry.display)!==JSON.stringify(display.bounds))){if(!entry.window.isDestroyed())entry.window.destroy();pool.delete(display.id);entry=null;}
+  if(entry)return entry;
+  // Windows fullscreen requires resizable:true (Electron #51957); the overlay has no resize UI.
+  const window=new BrowserWindow({...display.bounds,frame:false,transparent:false,backgroundColor:'#18191c',show:false,resizable:process.platform==='win32',movable:false,skipTaskbar:true,alwaysOnTop:true,fullscreenable:process.platform==='win32',fullscreen:process.platform==='win32',hasShadow:false,enableLargerThanScreen:true,
+   webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,preload:path.join(__dirname,'preload.cjs'),partition:`capture-${randomUUID()}`,backgroundThrottling:false}});
+  if(process.platform==='darwin')window.setVisibleOnAllWorkspaces(true,{visibleOnFullScreen:true});
+  window.setAlwaysOnTop(true,'screen-saver');window.setMenu(null);
+  entry={window,display:display.bounds,payload:null};pool.set(display.id,entry);
+  window.webContents.setWindowOpenHandler(()=>({action:'deny'}));window.webContents.on('will-navigate',event=>event.preventDefault());
+  window.on('closed',()=>{if(pool.get(display.id)===entry)pool.delete(display.id);if(active?.entries.includes(entry))cancel();});
+  window.webContents.on('render-process-gone',()=>{if(active?.entries.includes(entry))cancel();if(!window.isDestroyed())window.destroy();});
+  entry.loaded=window.loadFile(path.join(__dirname,'index.html'));entry.loaded.catch(()=>{if(!window.isDestroyed())window.destroy();});return entry;
+ }
+ async function withTimeout(promise,milliseconds,message){let timer;try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(message)),milliseconds);})]);}finally{clearTimeout(timer);}}
+
  async function report(error){
   console.warn('[capture] unavailable',error?.code??error?.message??'unknown');
   const zh=activeLanguage!=='en';
@@ -30,32 +53,36 @@ function installCapture(mainWindow,cfg,services={}){
   if(denied&&result.response===0)await shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture');
  }
  async function start(){
-  if(starting||active)return;starting=true;
+  if(starting||active||disposed)return;starting=true;const begun=Date.now();let state;
   try{
-   const preference=await mainWindow.webContents.executeJavaScript('localStorage.getItem("synca.language")').catch(()=>null);
-   activeLanguage=preference==='zh-Hans'?'zh':['zh-Hant','en'].includes(preference)?preference:language();
    const displays=(services.displays??(()=>screen.getAllDisplays()))();const cursor=(services.cursor??(()=>screen.getCursorScreenPoint()))();
-   const windows=await (services.windows??windowBounds)();
-   const sources=await Promise.race([(services.sources??(options=>desktopCapturer.getSources(options)))({types:['screen'],thumbnailSize:{width:Math.min(16384,Math.max(...displays.map(d=>Math.ceil(d.size.width*d.scaleFactor)))),height:Math.min(16384,Math.max(...displays.map(d=>Math.ceil(d.size.height*d.scaleFactor))))},fetchWindowIcons:false}),new Promise((_,reject)=>setTimeout(()=>reject(Error('capture timeout')),12000))]);
+   if(!displays.length)throw Error('Missing display');
+   for(const [id,entry] of pool)if(!displays.some(d=>d.id===id)){entry.window.destroy();pool.delete(id);}
+   const reused=displays.every(d=>pool.has(d.id));
+   const entries=displays.map(getOverlay);state={entries,finishing:false};active=state;
+   const [preference,windows,sources]=await withTimeout(Promise.all([
+    mainWindow.webContents.executeJavaScript('localStorage.getItem("synca.language")').catch(()=>null),
+    (services.windows??windowBounds)(),
+    (services.sources??(options=>desktopCapturer.getSources(options)))({types:['screen'],thumbnailSize:{width:Math.min(16384,Math.max(...displays.map(d=>Math.ceil(d.size.width*d.scaleFactor)))),height:Math.min(16384,Math.max(...displays.map(d=>Math.ceil(d.size.height*d.scaleFactor))))},fetchWindowIcons:false}),
+    ...entries.map(entry=>entry.loaded),
+   ]),12000,'Capture preparation timeout');
+   if(active!==state||disposed)return;
+   activeLanguage=preference==='zh-Hans'?'zh':['zh-Hant','en'].includes(preference)?preference:language();
    if(process.platform==='darwin'&&(services.permission??(()=>systemPreferences.getMediaAccessStatus('screen')))()!=='granted')throw Error('Screen permission required');
-   active={entries:[],finishing:false};
-   for(const display of displays){
-    const source=sources.find(item=>String(item.display_id)===String(display.id));if(!source||source.thumbnail.isEmpty())throw Error('Missing screen');
-    const frozen=source.thumbnail.toPNG();const size=nativeImage.createFromBuffer(frozen).getSize();
-    // Windows fullscreen requires resizable:true (Electron #51957); the overlay has no resize UI.
-    const window=new BrowserWindow({...display.bounds,frame:false,transparent:false,backgroundColor:'#000000',show:false,resizable:process.platform==='win32',movable:false,skipTaskbar:true,alwaysOnTop:true,fullscreenable:process.platform==='win32',fullscreen:process.platform==='win32',hasShadow:false,enableLargerThanScreen:true,
-     webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,preload:path.join(__dirname,'preload.cjs'),partition:`capture-${Date.now()}-${display.id}`,backgroundThrottling:false}});
-    if(process.platform==='darwin')window.setVisibleOnAllWorkspaces(true,{visibleOnFullScreen:true});
-    window.setAlwaysOnTop(true,'screen-saver');window.setMenu(null);
-    const entry={window,display:display.bounds,size,payload:{png:'data:image/png;base64,'+frozen.toString('base64'),display:display.bounds,windows,cursor,language:activeLanguage}};active.entries.push(entry);
-    window.webContents.setWindowOpenHandler(()=>({action:'deny'}));window.webContents.on('will-navigate',event=>event.preventDefault());
-    window.on('closed',()=>{if(active?.entries.includes(entry))cancel();});
-    await window.loadFile(path.join(__dirname,'index.html'));
-   }
-   const entries=active.entries;
+   await Promise.all(entries.map(async(entry,index)=>{
+    const source=sources.find(item=>String(item.display_id)===String(displays[index].id));if(!source||source.thumbnail.isEmpty())throw Error('Missing screen');
+    const frozen=source.thumbnail.toPNG();entry.size=source.thumbnail.getSize();
+    const id=randomUUID();entry.payload={id,png:'data:image/png;base64,'+frozen.toString('base64'),display:entry.display,windows,cursor,language:activeLanguage,platform:process.platform==='darwin'?'macOS':'Windows'};
+    const ready=new Promise((resolve,reject)=>{entry.resolveReady=resolve;entry.rejectReady=reject;});
+    entry.window.webContents.send('capture:prepare',entry.payload);
+    try{await withTimeout(ready,12000,'Capture frame timeout');}finally{entry.resolveReady=entry.rejectReady=null;}
+   }));
+   if(active!==state||disposed)return;
+   // All displays have decoded fresh frames before any overlay becomes visible.
    for(const entry of entries)entry.window.showInactive();
    const target=entries.find(entry=>cursor.x>=entry.display.x&&cursor.x<entry.display.x+entry.display.width&&cursor.y>=entry.display.y&&cursor.y<entry.display.y+entry.display.height)||entries[0];target.window.focus();
-  }catch(error){cancel();await report(error);}finally{starting=false;}
+   services.metrics?.({reused,readyMs:Date.now()-begun,displays:entries.length});
+  }catch(error){if(active===state){cancel();if(!disposed)await report(error);}}finally{starting=false;}
  }
  function register(value){
   try{return globalShortcut.register(value,()=>void start());}
@@ -73,7 +100,7 @@ function installCapture(mainWindow,cfg,services={}){
  }
  try{
   const value=JSON.parse(prefsFs.readFileSync(preferences,'utf8')).shortcut;
-  if(typeof value==='string'&&value.length<80)shortcut=value;
+  if(typeof value==='string'&&value.length<80)shortcut=captureShortcut(process.platform,value);
  }catch{}
  shortcutError=!register(shortcut);
  ipcMain.handle('desktop:capture-settings',e=>{if(!trustedMain(e))throw Error('Untrusted');return{shortcut,error:shortcutError};});
@@ -89,7 +116,12 @@ function installCapture(mainWindow,cfg,services={}){
   return{shortcut,error:false};
  });
  ipcMain.handle('desktop:capture-start',e=>{if(!trustedMain(e))throw Error('Untrusted');void start();return{ok:true};});
- ipcMain.handle('capture:load',e=>overlay(e).payload);
+ ipcMain.handle('capture:load',e=>{
+  const entry=[...pool.values()].find(item=>item.window.webContents===e.sender);
+  if(!entry||e.senderFrame!==e.sender.mainFrame||!isCaptureDocument(e.senderFrame.url,overlayURL))throw Error('Untrusted capture request');
+  return null; // Reused documents receive each fresh frame explicitly after loading.
+ });
+ ipcMain.handle('capture:ready',(e,id)=>{const entry=overlay(e);if(entry.payload?.id!==id)throw Error('Stale capture frame');entry.payload=null;entry.resolveReady?.();});
  const onCancel=e=>{try{overlay(e);cancel();}catch{}};
  ipcMain.on('capture:cancel',onCancel);
  ipcMain.handle('capture:finish',async(e,value)=>{
@@ -109,8 +141,8 @@ function installCapture(mainWindow,cfg,services={}){
    await fs.writeFile(result.filePath,image.toPNG());if(active===state)cancel();return{ok:true};
   }catch(error){console.warn('[capture] finish failed',error?.message??'unknown');return{error:true};}finally{state.finishing=false;if(active===state)for(const item of state.entries)if(!item.window.isDestroyed())item.window.setAlwaysOnTop(true,'screen-saver');}
  });
- mainWindow.on('closed',()=>{cancel();globalShortcut.unregister(shortcut);ipcMain.removeListener('capture:cancel',onCancel);for(const channel of ['desktop:capture-settings','desktop:capture-shortcut','desktop:capture-start','capture:load','capture:finish'])ipcMain.removeHandler(channel);});
- app.once('will-quit',()=>{cancel();globalShortcut.unregister(shortcut);});
+ mainWindow.on('closed',()=>{dispose();globalShortcut.unregister(shortcut);ipcMain.removeListener('capture:cancel',onCancel);for(const channel of ['desktop:capture-settings','desktop:capture-shortcut','desktop:capture-start','capture:load','capture:ready','capture:finish'])ipcMain.removeHandler(channel);});
+ app.once('will-quit',()=>{dispose();globalShortcut.unregister(shortcut);});
  return{start,get registeredShortcut(){return shortcutError ? undefined : shortcut;}};
 }
 module.exports={installCapture,windowBounds};

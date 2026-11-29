@@ -1,3 +1,4 @@
+import { CaptureSettings } from './CaptureSettings';
 import { useTranslation } from 'react-i18next';
 import { useShortcutPreferences } from '../hooks/useAppShortcuts';
 import { shortcutAria, shortcutCommands, shortcutLabels } from '../utils/appShortcuts';
@@ -21,6 +22,6 @@ export function KeyboardShortcuts() {
     <dl>{rows.map(row => <div className="settings-shortcut-row" key={row.label}>
       <dt>{t(row.label)}</dt>
       <dd><span className="shortcut-keys" aria-label={shortcutAria(row.chord)}>{shortcutLabels(row.chord, mac).map(key => <kbd key={key} aria-hidden="true">{key}</kbd>)}</span></dd>
-    </div>)}</dl>
+    </div>)}<CaptureSettings /></dl>
   </section>;
 }

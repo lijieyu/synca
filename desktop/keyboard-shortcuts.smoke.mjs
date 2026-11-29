@@ -33,7 +33,7 @@ try {
       if(url.origin!=='https://synca-testflight.invalid')return new Response(null,{status:403});
       if(p==='/messages/delete-completed'){
         const body=await req.json();globalThis.shortcutSmoke.deletes.push(body);
-        messages=messages.filter(m=>!(m.isCleared&&(!body.categoryId||m.categoryId===body.categoryId)));
+        messages=messages.map(m=>m.isCleared&&(!body.categoryId||m.categoryId===body.categoryId)?{...m,isDeleted:true,updatedAt:new Date().toISOString()}:m);
         return Response.json({ok:true});
       }
       if(p==='/messages')return Response.json({messages});

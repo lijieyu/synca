@@ -48,7 +48,7 @@ test('capture IPC rejects app bindings before touching the existing global regis
   register:(value,callback)=>{registrations.set(value,callback);return true;},
   unregister:value=>registrations.delete(value),
  };
- const box={module:{exports:{}},__dirname:root,URL,
+ const box={module:{exports:{}},__dirname:root,URL,process,
   require:id=>id==='electron'?{app,ipcMain,globalShortcut}:id.startsWith('./')?require(path.join(root,id)):require(id)};
  vm.runInNewContext(fs.readFileSync(path.join(root,'main.cjs'),'utf8'),box);
  const home='https://synca.example';
@@ -70,4 +70,12 @@ test('capture IPC rejects app bindings before touching the existing global regis
  assert.equal(accepted.shortcut,'Alt+Shift+S');
  assert.equal(capture.registeredShortcut,'Alt+Shift+S');
  assert.deepEqual([...registrations.keys()],['Alt+Shift+S']);
+});
+
+const {captureShortcut}=require('./app/capture/shortcut.cjs');
+test('macOS uses Option Q and migrates the former default without replacing custom shortcuts',()=>{
+ assert.equal(captureShortcut('darwin'),'Alt+Q');
+ assert.equal(captureShortcut('darwin','CommandOrControl+Shift+A'),'Alt+Q');
+ assert.equal(captureShortcut('darwin','Control+Shift+P'),'Control+Shift+P');
+ assert.equal(captureShortcut('win32'),'CommandOrControl+Shift+A');
 });

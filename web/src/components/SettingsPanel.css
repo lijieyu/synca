@@ -369,3 +369,8 @@
 .scratch-settings-dialog [role=status]:empty{display:none}
 .scratch-cleanup-preview{display:grid;place-items:center;margin:16px 0}
 .scratch-cleanup-preview img{max-width:100%;max-height:180px;object-fit:contain}
+
+.capture-shortcut-row dd { max-width:70%; }
+.capture-shortcut-input { max-width:100%; min-height:26px; border:0; border-radius:5px; background:transparent; color:var(--text-secondary); font:12px system-ui; padding:0; cursor:pointer; }
+.capture-shortcut-input:focus-visible { outline:2px solid var(--accent-color, #7950ca); outline-offset:2px; }
+.capture-shortcut-error { color:var(--text-secondary); font-size:12px; line-height:1.4; }

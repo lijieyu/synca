@@ -1,4 +1,3 @@
-import { CaptureSettings } from './CaptureSettings';
 import { SettingsSelect } from './SettingsSelect';
 import { KeyboardShortcuts } from './KeyboardShortcuts';
 import { activeShortcutDialog, useShortcutCommands } from '../hooks/useAppShortcuts';
@@ -350,7 +349,6 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
                     />
                   </label>
                   </div>
-                  <CaptureSettings/>
                   <h3>{t('review.page.downloads')}</h3>
                   <div className="settings-pref-group">
                   <label>
