@@ -14,6 +14,7 @@ struct CompositionDraft {
         let images: [Data]
         let categoryId: String?
         let isCollected: Bool
+        fileprivate let itemIDs: Set<UUID>
         fileprivate let revision: UUID
     }
     enum ValidationError: LocalizedError {
@@ -57,15 +58,17 @@ struct CompositionDraft {
         // Navigating while a failed draft is still present must not redirect its retry.
         let destination = attempt.map { ($0.categoryId, $0.isCollected) } ?? (categoryId, isCollected)
         let next = Attempt(id: UUID(), text: text, images: items.map(\.data), categoryId: destination.0,
-                           isCollected: destination.1, revision: revision)
+                           isCollected: destination.1, itemIDs: Set(items.map(\.id)), revision: revision)
         attempt = next
         return next
     }
 
     mutating func finish(_ completed: Attempt, currentText: String) -> Bool {
-        guard attempt?.id == completed.id, revision == completed.revision else { return false }
-        // The sent media belong to the acknowledged draft even if the user has typed a new caption.
-        self = Self()
+        guard attempt?.id == completed.id else { return false }
+        // A paste can finish while the request is in flight, even with the same image bytes.
+        items.removeAll { completed.itemIDs.contains($0.id) }
+        attempt = nil
+        revision = UUID()
         return currentText == completed.text
     }
 }

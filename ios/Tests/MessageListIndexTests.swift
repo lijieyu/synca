@@ -20,10 +20,21 @@ struct MessageListIndexTests {
         let retry = draft.beginSend(text: "draft", categoryId: nil, isCollected: false)
         precondition(retry.id == first.id && retry.categoryId == "original" && retry.isCollected && retry.images.count == 2)
         draft.remove(at: 1)
-        precondition(!draft.finish(first, currentText: "draft") && draft.items.count == 1)
         let edited = draft.beginSend(text: "edited", categoryId: nil, isCollected: false)
+        precondition(!draft.finish(first, currentText: "draft") && draft.items.count == 1)
         precondition(edited.id != first.id && edited.categoryId == "original" && edited.images == [pngSample])
         precondition(!draft.finish(edited, currentText: "new unsent caption") && draft.items.isEmpty)
+        for currentText in ["sent caption", "new caption"] {
+            try draft.append([pngSample])
+            let sending = draft.beginSend(text: "sent caption", categoryId: nil, isCollected: false)
+            try draft.append([pngSample])
+            let pastedID = draft.items[1].id
+            let clearText = draft.finish(sending, currentText: currentText)
+            precondition(draft.items.map(\.id) == [pastedID], "A late paste must retain only the new item even when its bytes match")
+            precondition(clearText == (currentText == sending.text))
+            precondition(!draft.finish(sending, currentText: currentText))
+            draft.remove(at: 0)
+        }
         let megabyte = 1024 * 1024
         precondition(RecordComposition.canAppendBytes(20 * megabyte, to: 180 * megabyte))
         precondition(!RecordComposition.canAppendBytes(45 * megabyte, to: 180 * megabyte))
