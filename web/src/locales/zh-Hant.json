@@ -615,7 +615,8 @@
     "image_separate_row": "將圖片移到單獨一行",
     "search_unavailable": "便笺暫時無法載入，其他搜尋結果仍可使用。",
     "too_long": "內容過長",
-    "too_long_detail": "便箋最多儲存 250,000 個字元。內容已保留在本機，請縮短後自動同步。"
+    "too_long_detail": "便箋最多儲存 250,000 個字元。內容已保留在本機，請縮短後自動同步。",
+    "local_error_status": "本機儲存失敗"
   },
   "updates": {
     "idle": "檢查是否有新版本",

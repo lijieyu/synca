@@ -615,7 +615,8 @@
     "image_separate_row": "Move image to a separate row",
     "search_unavailable": "Notes could not be loaded. Other search results are still available.",
     "too_long": "Note too long",
-    "too_long_detail": "Notes can contain up to 250,000 characters. Your text is kept on this device; shorten it to resume syncing."
+    "too_long_detail": "Notes can contain up to 250,000 characters. Your text is kept on this device; shorten it to resume syncing.",
+    "local_error_status": "Save failed"
   },
   "updates": {
     "idle": "Check for a new version",
