@@ -53,13 +53,14 @@
  import type { ScratchDocument } from '../utils/scratchpad';
  export class ScratchConflict extends Error { readonly current: ScratchDocument; constructor(current: ScratchDocument) { super('scratchpad_conflict'); this.current=current; } }
  export interface ScratchCopy { id:string; content:string; created_at:string }
-@@ -162,6 +163,9 @@
+@@ -162,7 +163,10 @@
 
    // Never persist protected attachments: an old browser cache must not bypass expiry or sign-out.
    resetSession() {
 +    void clearSnapshots().catch(()=>{});
 +    for(const key of Object.keys(localStorage)) if(key.startsWith('synca.desktop.draft.')) localStorage.removeItem(key);
 +    window.syncaDesktop?.session(this.token);
+     window.dispatchEvent(new Event('synca-session-reset'));
      this.sessionVersion += 1;
      this.clearImageSources();
      this.imageCacheToken = this.token;

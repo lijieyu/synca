@@ -33,6 +33,11 @@ export function RecordContextMenu({ state, onClose, onAction }: {
     const item = [...(container?.querySelectorAll<HTMLButtonElement>('[data-action]') ?? [])]
       .find(element => element.dataset.action === id);
     (item ?? container)?.focus({ preventScroll: true });
+    if(item&&container){
+      const box=item.getBoundingClientRect(),panel=container.getBoundingClientRect();
+      if(box.top<panel.top)container.scrollTop-=panel.top-box.top;
+      else if(box.bottom>panel.bottom)container.scrollTop+=box.bottom-panel.bottom;
+    }
   };
   const close = (restoreFocus: boolean) => {
     if (restoreFocus && trigger.isConnected) trigger.focus({ preventScroll: true });
