@@ -32,7 +32,7 @@ interface Props {
 }
 type DropTarget={row:number;mode:'inside'|'before'|'after';index:number;element:HTMLElement;lineLeft?:number};
 
-function imageDropTarget(view:EditorView,event:DragEvent):DropTarget|null {
+function imageDropTarget(view:EditorView,event:{clientX:number;clientY:number}):DropTarget|null {
  const rows=[...view.dom.querySelectorAll<HTMLElement>('[data-image-row]')].filter(row=>{const cell=row.closest('td,th');if(!cell)return true;const bounds=cell.getBoundingClientRect();return event.clientX>=bounds.left&&event.clientX<=bounds.right;});
  const hit=imageRowDrop(rows.map(row=>row.getBoundingClientRect()),{x:event.clientX,y:event.clientY});
  if(!hit){
@@ -60,11 +60,13 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
  const dragged=useRef<number|null>(null);
  const dropIndicator=useRef<HTMLDivElement|null>(null);
  const dragGhost=useRef<HTMLElement|null>(null);
+ const pointerCleanup=useRef<(()=>void)|null>(null);
+ const suppressImageClick=useRef(false);
  const uploads=useRef(new Set<{pos:number}>());
  const fileInput=useRef<HTMLInputElement>(null);
  const surface=useRef<HTMLDivElement>(null);
  const clearDrop=()=>{if(dropIndicator.current)dropIndicator.current.style.visibility='hidden';};
- const finishDrag=(reconcile=true)=>{const active=dragged.current!==null;dragged.current=null;clearDrop();dragGhost.current?.remove();dragGhost.current=null;if(active&&reconcile)setCompositionEpoch(value=>value+1);};
+ const finishDrag=(reconcile=true)=>{const active=dragged.current!==null;dragged.current=null;pointerCleanup.current?.();pointerCleanup.current=null;surface.current?.querySelector('[data-image-dragging]')?.removeAttribute('data-image-dragging');document.body.removeAttribute('data-synca-image-dragging');clearDrop();dragGhost.current?.remove();dragGhost.current=null;if(active&&reconcile)setCompositionEpoch(value=>value+1);};
  const showDrop=(view:EditorView,target:DropTarget)=>{
   const indicator=dropIndicator.current;if(!indicator)return;
   const rect=target.element.getBoundingClientRect(),viewport=view.dom.closest('.scratch-content')?.getBoundingClientRect()??view.dom.getBoundingClientRect();
@@ -82,24 +84,59 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
    const tr=deleteOwnedImage(closeHistory(editor.state.tr),from);
    if(tr){editor.view.dispatch(tr);editor.view.dispatch(closeHistory(editor.state.tr));editor.view.focus();}
   };
-  const dragHandle=<button type="button" className="image-drag-handle" draggable={editor.isEditable} disabled={!editor.isEditable} aria-label={t('scratch.image_drag')} title={t('scratch.image_drag')} onKeyDown={event=>{
+  const dragHandle=<button type="button" className="image-drag-handle" draggable={false} disabled={!editor.isEditable} aria-label={t('scratch.image_drag')} title={t('scratch.image_drag')} onKeyDown={event=>{
    if(!event.altKey||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))return;
    event.preventDefault();event.stopPropagation();const from=getPos();if(from===undefined)return;
    const at=editor.state.doc.resolve(from),index=at.index(),mode=event.key==='ArrowUp'?'before':event.key==='ArrowDown'?'after':'inside';
    const tr=moveImage(closeHistory(editor.state.tr),from,at.before(),mode,event.key==='ArrowLeft'?Math.max(0,index-1):index+2);if(tr)editor.view.dispatch(tr);
   }}><GripVertical size={16}/></button>;
   const deleteButton=<button type="button" className="image-delete-button" disabled={!editor.isEditable} aria-label={t('scratch.image_delete')} title={t('scratch.image_delete')} onPointerDown={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation();remove();}}><Trash2 size={16}/></button>;
-  return <NodeViewWrapper as="div" data-scratch-image="" draggable={false} onDragStartCapture={(event:React.DragEvent)=>{
-   if(!(event.target instanceof Element)||!event.target.closest('.image-drag-handle,.markdown-owned-image')||!editor.isEditable){event.preventDefault();return;}
-   // Own this image-only drag; Tiptap's native whole-node selection/clone must not run too.
-   event.stopPropagation();dragged.current=getPos()??null;
-   editor.view.dom.setAttribute('data-image-dragging','true');event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('application/x-synca-image','move');
-   const image=event.currentTarget.querySelector('img');
-   if(image){const rect=image.getBoundingClientRect(),clone=image.cloneNode(true) as HTMLImageElement;
-    Object.assign(clone.style,{position:'fixed',left:'-10000px',top:'0',width:`${rect.width}px`,height:`${rect.height}px`,maxWidth:'none',maxHeight:'none',pointerEvents:'none'});
-    document.body.appendChild(clone);dragGhost.current=clone;event.dataTransfer.setDragImage(clone,Math.min(24,rect.width/2),Math.min(24,rect.height/2));
-   }
-  }} onDragEnd={()=>{finishDrag();editor.view.dom.removeAttribute('data-image-dragging');}} contentEditable={false}>
+  return <NodeViewWrapper as="div" data-scratch-image="" draggable={false} onDragStartCapture={(event:React.DragEvent)=>event.preventDefault()} onPointerDownCapture={(event:React.PointerEvent)=>{
+   if(event.button!==0||event.pointerType==='touch'||!editor.isEditable||!(event.target instanceof Element)||!event.target.closest('.image-drag-handle,.markdown-owned-image'))return;
+   const from=getPos();if(from===undefined)return;
+   const image=event.currentTarget.querySelector('img');if(!image)return;
+   event.preventDefault();event.stopPropagation();finishDrag(false);dragged.current=from;
+   const view=editor.view,startX=event.clientX,startY=event.clientY,pointerId=event.pointerId,rect=image.getBoundingClientRect();
+   let x=startX,y=startY,active=false,frame=0;
+   document.body.setAttribute('data-synca-image-dragging','true');
+   view.dom.setAttribute('data-image-dragging','true');
+   const update=()=>{
+    if(dragGhost.current)dragGhost.current.style.transform=`translate(${x-(startX-rect.left)}px,${y-(startY-rect.top)}px)`;
+    const area=view.dom.closest('.scratch-content')?.getBoundingClientRect()??view.dom.getBoundingClientRect();
+    if(x<area.left||x>area.right||y<area.top||y>area.bottom){clearDrop();return;}
+    const target=imageDropTarget(view,{clientX:x,clientY:y});if(target)showDrop(view,target);else clearDrop();
+   };
+   const scroll=()=>{
+    if(!active)return;
+    const pane=view.dom.closest<HTMLElement>('.scratch-content');
+    if(pane){const box=pane.getBoundingClientRect(),edge=32;
+     if(x>=box.left&&x<=box.right&&y>=box.top&&y<=box.bottom){const delta=y<box.top+edge?-8:y>box.bottom-edge?8:0;if(delta){pane.scrollTop+=delta;update();}}
+    }
+    frame=requestAnimationFrame(scroll);
+   };
+   const move=(next:PointerEvent)=>{
+    if(next.pointerId!==pointerId)return;
+    if(!(next.buttons&1)){finishDrag();return;}
+    next.preventDefault();x=next.clientX;y=next.clientY;
+    if(!active&&Math.hypot(x-startX,y-startY)>=5){
+     active=true;suppressImageClick.current=true;
+     const clone=image.cloneNode(true) as HTMLImageElement;clone.removeAttribute('role');clone.removeAttribute('tabindex');clone.setAttribute('aria-hidden','true');clone.className='scratch-image-drag-ghost';
+     Object.assign(clone.style,{width:`${rect.width}px`,height:`${rect.height}px`});document.body.appendChild(clone);dragGhost.current=clone;frame=requestAnimationFrame(scroll);
+    }
+    if(active)update();
+   };
+   const up=(next:PointerEvent)=>{
+    if(next.pointerId!==pointerId)return;
+    const source=dragged.current,area=view.dom.closest('.scratch-content')?.getBoundingClientRect()??view.dom.getBoundingClientRect();
+    const inside=next.clientX>=area.left&&next.clientX<=area.right&&next.clientY>=area.top&&next.clientY<=area.bottom;
+    const target=active&&inside?imageDropTarget(view,next):null;
+    finishDrag();
+    if(source!==null&&target){const tr=moveImage(closeHistory(view.state.tr),source,target.row,target.mode,target.index);if(tr){view.dispatch(tr);view.dispatch(closeHistory(view.state.tr));}}
+   };
+   const cancel=(next:PointerEvent)=>{if(next.pointerId===pointerId)finishDrag();};
+   window.addEventListener('pointermove',move,{passive:false});window.addEventListener('pointerup',up);window.addEventListener('pointercancel',cancel);
+   pointerCleanup.current=()=>{active=false;cancelAnimationFrame(frame);window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',cancel);};
+  }} contentEditable={false}>
    <OwnedMarkdownImage node={{type:'image',url:String(node.attrs.src),alt:String(node.attrs.alt),source:'▧'}} controls={{draggable:editor.isEditable,before:dragHandle,after:deleteButton}}/>
   </NodeViewWrapper>;
  }
@@ -222,8 +259,11 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
   const clearDragging=()=>surface.current?.querySelector('[data-image-dragging]')?.removeAttribute('data-image-dragging');
   const stop=()=>{finishDrag();clearDragging();};
   const escape=(event:KeyboardEvent)=>{if(event.key==='Escape')stop();};
+  const resetClick=()=>{suppressImageClick.current=false;};
+  const click=(event:MouseEvent)=>{if(suppressImageClick.current&&event.detail>0){event.preventDefault();event.stopPropagation();suppressImageClick.current=false;}};
+  document.addEventListener('pointerdown',resetClick,true);document.addEventListener('click',click,true);
   window.addEventListener('blur',stop);document.addEventListener('dragend',stop);document.addEventListener('keydown',escape);
-  return()=>{finishDrag(false);clearDragging();window.removeEventListener('blur',stop);document.removeEventListener('dragend',stop);document.removeEventListener('keydown',escape);};
+  return()=>{document.removeEventListener('pointerdown',resetClick,true);document.removeEventListener('click',click,true);finishDrag(false);clearDragging();window.removeEventListener('blur',stop);document.removeEventListener('dragend',stop);document.removeEventListener('keydown',escape);};
  },[editor]);
  return <div ref={surface} className="scratch-editor-surface">{createPortal(<div ref={dropIndicator} className="scratch-image-drop-indicator" aria-hidden="true"/>,document.body)}<EditorContent editor={editor}/><input ref={fileInput} type="file" accept="image/*" multiple hidden onChange={event=>{void upload([...event.target.files??[]]);event.target.value='';}}/></div>;
 });

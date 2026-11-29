@@ -27,6 +27,12 @@ body:has(.scratch-editor[data-image-dragging]) .prosemirror-dropcursor-block,bod
 .scratch-image-drop-indicator{position:fixed;visibility:hidden;pointer-events:none;background:var(--accent-color);box-shadow:0 0 0 1px var(--bg-color);border-radius:3px;z-index:2100}
 @container(max-width:100px){.scratch-editor .image-toolbar{flex-direction:column}}
 
-.scratch-editor .markdown-owned-image[draggable=true]{cursor:pointer}
-.scratch-editor .markdown-owned-image[draggable=true]:active{cursor:grabbing}
+.scratch-editor .markdown-owned-image[data-image-movable=true]{cursor:pointer}
+.scratch-editor .markdown-owned-image[data-image-movable=true]:active{cursor:grabbing}
 .scratch-editor[data-image-dragging] .markdown-owned-image{cursor:grabbing}
+
+/* Internal moves use pointer events so native drag cursors/carets cannot take over. */
+body[data-synca-image-dragging],body[data-synca-image-dragging] *{cursor:grabbing!important;user-select:none!important}
+.scratch-editor[data-image-dragging],.scratch-editor[data-image-dragging] *{caret-color:transparent!important}
+.scratch-editor[data-image-dragging] .ProseMirror-gapcursor{display:none!important}
+.scratch-image-drag-ghost{position:fixed;left:0;top:0;max-width:none;max-height:none;object-fit:contain;border-radius:8px;pointer-events:none;opacity:.55;z-index:2099;user-select:none}
