@@ -55,7 +55,8 @@ test('capture IPC rejects app bindings before touching the existing global regis
  let screenStarts=0;
  const page={mainFrame:{url:home+'/'},executeJavaScript:()=>{screenStarts++;return Promise.resolve(null);}};
  const window=Object.assign(new EventEmitter(),{webContents:page,isDestroyed:()=>false});
- const services={appShortcutConflict:value=>value==='Alt+Shift+R'};
+ let recording=true, consumed=0;
+ const services={appShortcutConflict:value=>value==='Alt+Shift+R',consumeShortcut:()=>{consumed++;return recording;}};
  const capture=box.module.exports.installCapture(window,{home},services);
  const trusted={sender:page,senderFrame:page.mainFrame};
  const change=handlers.get('desktop:capture-shortcut');
@@ -66,10 +67,17 @@ test('capture IPC rejects app bindings before touching the existing global regis
  assert.deepEqual([...registrations.keys()],[initial]);
  assert.equal(typeof registrations.get(initial),'function');
  assert.equal(screenStarts,0);
+ registrations.get(initial)();assert.equal(consumed,1,'recording must consume a globally registered capture key before capture starts');
+ assert.equal(screenStarts,0);recording=false;
  const accepted=await change(trusted,'Alt+Shift+S');
  assert.equal(accepted.shortcut,'Alt+Shift+S');
  assert.equal(capture.registeredShortcut,'Alt+Shift+S');
  assert.deepEqual([...registrations.keys()],['Alt+Shift+S']);
+ registrations.clear();services.appShortcutConflict=value=>value==='Alt+Shift+S';
+ const restored=box.module.exports.installCapture(window,{home},services);
+ assert.equal(restored.registeredShortcut,undefined,'a restored app binding must not be shadowed by a global capture binding');
+ assert.equal(registrations.size,0);
+ assert.equal(handlers.get('desktop:capture-settings')(trusted).shortcut,'Alt+Shift+S','retain the saved choice for user correction');
 });
 
 const {captureShortcut}=require('./app/capture/shortcut.cjs');
@@ -83,13 +91,39 @@ test('macOS uses Option Q and migrates the former default without replacing cust
 test('native capture initialization failure reports an error and destroys the unusable overlay',async t=>{
  const vm=require('node:vm'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{EventEmitter}=require('node:events');
  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'synca-capture-init-test-'));t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
- const root=path.join(__dirname,'app/capture');let destroyed=false,reports=0;
+ const root=path.join(__dirname,'app/capture');let destroyed=false,reports=0,reportOptions;
  const app=Object.assign(new EventEmitter(),{getPath:()=>directory,getLocale:()=> 'en'});
  const ipcMain=Object.assign(new EventEmitter(),{handle:()=>{}});
  const main=Object.assign(new EventEmitter(),{webContents:{},isDestroyed:()=>false});
- const electron={app,ipcMain,globalShortcut:{register:()=>true,unregister:()=>{}},BrowserWindow:class{destroy(){destroyed=true;}},systemPreferences:{getMediaAccessStatus:()=> 'granted'},dialog:{showMessageBox:async()=>{reports++;return {response:0};}}};
+ const electron={app,ipcMain,globalShortcut:{register:()=>true,unregister:()=>{}},BrowserWindow:class{destroy(){destroyed=true;}},systemPreferences:{getMediaAccessStatus:()=> 'denied'},dialog:{showMessageBox:async(_window,options)=>{reports++;reportOptions=options;return {response:1};}}};
  const box={module:{exports:{}},__dirname:root,URL,console:{warn:()=>{}},setTimeout,clearTimeout,process:{platform:'darwin'},require:id=>id==='electron'?electron:id.startsWith('./')?require(path.join(root,id)):require(id)};
  vm.runInNewContext(fs.readFileSync(path.join(root,'main.cjs'),'utf8'),box);
  const capture=box.module.exports.installCapture(main,{home:'https://synca.example'},{displays:()=>[{id:1,bounds:{x:0,y:0,width:100,height:100}}],cursor:()=>({x:10,y:10}),configureWindow:()=>{throw Error('Native bridge unavailable');}});
  await capture.start();assert.equal(destroyed,true);assert.equal(reports,1,'initialization errors must not disappear silently');
+ assert.equal(reportOptions.message,'Could not start capture. Please try again.','a native initialization failure is not a screen permission rejection');
+});
+
+test('Mac overlay consumes native frames without a cached permission query, and preserves typed failures',async t=>{
+ const vm=require('node:vm'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{EventEmitter}=require('node:events');
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'synca-native-capture-test-'));t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
+ const root=path.join(__dirname,'app/capture'),handlers=new Map(),reports=[],payloads=[];let nextError=null,shown=0,calls=0;
+ const app=Object.assign(new EventEmitter(),{getPath:()=>directory,getLocale:()=> 'en'});
+ const ipcMain=Object.assign(new EventEmitter(),{handle:(name,handler)=>handlers.set(name,handler),removeHandler:name=>handlers.delete(name)});
+ const native={captureScreens:async()=>{calls++;if(nextError)throw nextError;return{windows:[],screens:[{displayId:1,width:200,height:120,png:Buffer.from('native-image')}]};}};
+ class Overlay extends EventEmitter{
+  constructor(){super();this.webContents=Object.assign(new EventEmitter(),{mainFrame:{url:require('node:url').pathToFileURL(path.join(root,'index.html')).href},setWindowOpenHandler:()=>{},send:(channel,payload)=>{if(channel==='capture:prepare'){payloads.push(payload);queueMicrotask(()=>handlers.get('capture:ready')({sender:this.webContents,senderFrame:this.webContents.mainFrame},payload.id));}}});}
+  isDestroyed(){return false;}setAlwaysOnTop(){}setMenu(){}loadFile(){return Promise.resolve();}showInactive(){shown++;}focus(){}hide(){}destroy(){}
+ }
+ const main=Object.assign(new EventEmitter(),{webContents:{executeJavaScript:async()=> 'en'},isDestroyed:()=>false});
+ const electron={app,ipcMain,BrowserWindow:Overlay,globalShortcut:{register:()=>true,unregister:()=>{}},systemPreferences:{getMediaAccessStatus:()=>assert.fail('cached permission must not reject a live native result')},desktopCapturer:{getSources:()=>assert.fail('Mac14 must use native capture')},dialog:{showMessageBox:async(_window,options)=>{reports.push(options);return{response:1};}}};
+ const box={module:{exports:{}},__dirname:root,URL,console:{warn:()=>{}},setTimeout,clearTimeout,process:{platform:'darwin',resourcesPath:directory},require:id=>id==='electron'?electron:id.endsWith('synca-screen-capture.node')?native:id.startsWith('./')?require(path.join(root,id)):require(id)};
+ vm.runInNewContext(fs.readFileSync(path.join(root,'main.cjs'),'utf8'),box);
+ const capture=box.module.exports.installCapture(main,{home:'https://synca.example'},{displays:()=>[{id:1,bounds:{x:0,y:0,width:100,height:60},size:{width:100,height:60},scaleFactor:2}],cursor:()=>({x:10,y:10}),configureWindow:()=>{}});
+ await capture.start();assert.equal(shown,1);assert.equal(calls,1);assert.equal(reports.length,0);assert.equal(payloads[0].png,'data:image/png;base64,'+Buffer.from('native-image').toString('base64'));
+ // Dispose the successful session through the same close lifecycle as the app.
+ main.emit('closed');
+ const second=Object.assign(new EventEmitter(),{webContents:main.webContents,isDestroyed:()=>false});
+ const failureCapture=box.module.exports.installCapture(second,{home:'https://synca.example'},{displays:()=>[{id:1,bounds:{x:0,y:0,width:100,height:60},size:{width:100,height:60},scaleFactor:2}],cursor:()=>({x:10,y:10}),configureWindow:()=>{}});
+ nextError=Object.assign(Error('user declined'),{code:'SCREEN_PERMISSION_REQUIRED'});await failureCapture.start();assert.equal(reports.at(-1).buttons[0],'Open System Settings');assert.equal(shown,1);
+ nextError=Object.assign(Error('temporary failure'),{code:'SCREEN_CAPTURE_FAILED'});await failureCapture.start();assert.equal(reports.at(-1).message,'Could not start capture. Please try again.');assert.equal(shown,1);
 });

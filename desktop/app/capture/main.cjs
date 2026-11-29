@@ -1,8 +1,9 @@
-const {app,BrowserWindow,desktopCapturer,screen,systemPreferences,globalShortcut,ipcMain,clipboard,ClipboardItem,nativeImage,dialog,shell}=require('electron');
+const {app,BrowserWindow,desktopCapturer,screen,globalShortcut,ipcMain,clipboard,ClipboardItem,nativeImage,dialog,shell}=require('electron');
 const fs=require('node:fs/promises'),{randomUUID}=require('node:crypto'),path=require('node:path'),{promisify}=require('node:util'),{execFile}=require('node:child_process'),{pathToFileURL}=require('node:url');
 const execute=promisify(execFile),{validateSelection}=require('./selection.cjs'),{pixels}=require('./geometry.cjs');
 const {isCaptureDocument}=require('./trusted-document.cjs');
 const {captureShortcut}=require('./shortcut.cjs');
+const {acquireCaptureFrames}=require('./frames.cjs');
 const {createCapturePreferences}=require('./preferences.cjs');
 const DEFAULT=captureShortcut(process.platform);
 function language(){const value=app.getLocale().toLowerCase();return /zh-(tw|hk|hant)/.test(value)?'zh-Hant':value.startsWith('zh')?'zh':'en';}
@@ -57,7 +58,7 @@ function installCapture(mainWindow,cfg,services={}){
  async function report(error){
   console.warn('[capture] unavailable',error?.code??error?.message??'unknown');
   const zh=activeLanguage!=='en';
-  const denied=process.platform==='darwin'&&systemPreferences.getMediaAccessStatus('screen')!=='granted';
+  const denied=error?.code==='SCREEN_PERMISSION_REQUIRED';
   const result=await dialog.showMessageBox(mainWindow,{type:'info',message:denied?(zh?'请允许 Synca 录制屏幕以使用截图':'Allow Synca to record the screen to take screenshots'):(zh?'截图未能启动，请重试':'Could not start capture. Please try again.'),detail:denied?(zh?'在系统设置的“隐私与安全性 → 屏幕与系统音频录制”中允许 Synca，然后重新打开应用。':'Allow Synca in System Settings → Privacy & Security → Screen & System Audio Recording, then reopen the app.'):(zh?'屏幕或窗口信息暂时不可用。':'Screen or window information is unavailable.'),buttons:denied?[zh?'打开系统设置':'Open System Settings',zh?'取消':'Cancel']:[zh?'好':'OK'],cancelId:denied?1:0});
   if(denied&&result.response===0)await shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture');
  }
@@ -69,18 +70,17 @@ function installCapture(mainWindow,cfg,services={}){
    for(const [id,entry] of pool)if(!displays.some(d=>d.id===id)){entry.window.destroy();pool.delete(id);}
    const reused=displays.every(d=>pool.has(d.id));
    const entries=displays.map(getOverlay);state={entries,finishing:false};active=state;
-   const [preference,windows,sources]=await withTimeout(Promise.all([
+   const [preference,frames]=await withTimeout(Promise.all([
     mainWindow.webContents.executeJavaScript('localStorage.getItem("synca.language")').catch(()=>null),
-    (services.windows??windowBounds)(),
-    (services.sources??(options=>desktopCapturer.getSources(options)))({types:['screen'],thumbnailSize:{width:Math.min(16384,Math.max(...displays.map(d=>Math.ceil(d.size.width*d.scaleFactor)))),height:Math.min(16384,Math.max(...displays.map(d=>Math.ceil(d.size.height*d.scaleFactor))))},fetchWindowIcons:false}),
+    acquireCaptureFrames(displays,{nativeCapture:process.platform==='darwin'&&!services.sources?require(path.join(process.resourcesPath,'native','synca-screen-capture.node')):undefined,getWindows:services.windows??windowBounds,getSources:services.sources??(options=>desktopCapturer.getSources(options))}),
     ...entries.map(entry=>entry.loaded),
    ]),12000,'Capture preparation timeout');
    if(active!==state||disposed)return;
    activeLanguage=preference==='zh-Hans'?'zh':['zh-Hant','en'].includes(preference)?preference:language();
-   if(process.platform==='darwin'&&(services.permission??(()=>systemPreferences.getMediaAccessStatus('screen')))()!=='granted')throw Error('Screen permission required');
+   const {windows,screens}=frames;
    await Promise.all(entries.map(async(entry,index)=>{
-    const source=sources.find(item=>String(item.display_id)===String(displays[index].id));if(!source||source.thumbnail.isEmpty())throw Error('Missing screen');
-    const frozen=source.thumbnail.toPNG();entry.size=source.thumbnail.getSize();
+    const source=screens.find(item=>String(item.displayId)===String(displays[index].id));if(!source||!source.png?.length||!Number.isInteger(source.width)||!Number.isInteger(source.height)||source.width<=0||source.height<=0)throw Error('Missing screen');
+    const frozen=source.png;entry.size={width:source.width,height:source.height};
     const id=randomUUID();entry.payload={id,png:'data:image/png;base64,'+frozen.toString('base64'),display:entry.display,windows,cursor,language:activeLanguage,platform:process.platform==='darwin'?'macOS':'Windows'};
     const ready=new Promise((resolve,reject)=>{entry.resolveReady=resolve;entry.rejectReady=reject;});
     entry.window.webContents.send('capture:prepare',entry.payload);
@@ -94,7 +94,7 @@ function installCapture(mainWindow,cfg,services={}){
   }catch(error){if(active===state||(!state&&!active)){cancel();if(!disposed)await report(error);}}finally{starting=false;}
  }
  function register(value){
-  try{return globalShortcut.register(value,()=>void start());}
+  try{return globalShortcut.register(value,()=>{if(!services.consumeShortcut?.())void start();});}
   catch{return false;}
  }
  function saveShortcut(value){preferences.update({shortcut:value});}
@@ -103,7 +103,7 @@ function installCapture(mainWindow,cfg,services={}){
   const value=preferences.read().shortcut;
   if(typeof value==='string'&&value.length<80)shortcut=captureShortcut(process.platform,value);
  }catch{}
- shortcutError=!register(shortcut);
+ shortcutError=Boolean(services.appShortcutConflict?.(shortcut))||!register(shortcut);
  ipcMain.handle('desktop:capture-settings',e=>{if(!trustedMain(e))throw Error('Untrusted');return{shortcut,error:shortcutError};});
  ipcMain.handle('desktop:capture-shortcut',(e,value)=>{
   if(!trustedMain(e)||typeof value!=='string'||!/^(?:(?:CommandOrControl|Command|Control|Alt|Shift|Super)\+){1,4}[A-Z0-9]$/.test(value))throw Error('Invalid shortcut');
