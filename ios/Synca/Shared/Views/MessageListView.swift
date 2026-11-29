@@ -693,17 +693,16 @@ struct MessageListView: View {
                 Button { syncManager.selectLibraryCategory(category.id) } label: {
                     Label {
                         Text(category.isDefault ? String(syncaLocalized: "message_category.default_badge") : category.name)
-                    } icon: { Image(systemName: "circle.fill").foregroundStyle(categoryDisplayColor(category.color, hex: category.colorHex)) }
+                    } icon: { CategoryColorDot(color: category.color, hex: category.colorHex).image }
                 }
             }
         } label: {
             HStack(spacing: 5) {
                 if let category = syncManager.categories.first(where: { $0.id == syncManager.collectionCategoryId }) {
-                    Circle().fill(categoryDisplayColor(category.color, hex: category.colorHex)).frame(width: 8, height: 8)
                     Text(category.isDefault ? String(syncaLocalized: "message_category.default_badge") : category.name).lineLimit(1)
                 } else { Text("collections.title").lineLimit(1) }
                 Image(systemName: "chevron.down").font(.caption2)
-            }.font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+            }.font(.subheadline.weight(.semibold)).padding(.horizontal, 6).frame(minHeight: 44)
         }.accessibilityLabel(Text("collections.category")).accessibilityIdentifier("collection-category")
     }
 
@@ -1014,7 +1013,8 @@ struct MessageListView: View {
                             .background(categoryBadgeColor.opacity(colorScheme == .dark ? 0.24 : 0.14), in: Capsule())
                             .fixedSize().accessibilityHidden(true) }
                     }
-                    .frame(maxWidth: 154, minHeight: 44, alignment: .leading)
+                    .padding(.trailing, syncManager.showingScratchpad ? 8 : 0)
+                    .frame(maxWidth: syncManager.showingCollections ? 44 : 154, minHeight: 44, alignment: syncManager.showingCollections ? .center : .leading)
 
                 }
                 .accessibilityIdentifier("phone-categories")

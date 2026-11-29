@@ -147,9 +147,6 @@ struct ScratchpadView: View {
     @ToolbarContentBuilder private var noteToolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
             VStack(spacing: 0) {
-                if let raw = store.draft.updatedAt, let date = (try? Date(raw, strategy: .iso8601.time(includingFractionalSeconds: true))) ?? (try? Date(raw, strategy: .iso8601)) {
-                    Text(date, format: .dateTime.month().day().hour().minute()).font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("scratch-save-status")
-                }
                 if let notice = manualFeedback { Text(notice).font(.caption2).lineLimit(1) }
                 else if let error = store.error {
                     Button { showStatusError = true } label: {
@@ -158,7 +155,7 @@ struct ScratchpadView: View {
                 }
             }
         }
-        ToolbarItem(placement: .topBarTrailing) {
+        ToolbarItem(placement: .topBarLeading) {
             Button {
                 Task {
                     guard let position = await commands.bookmark() else { store.error = String(syncaLocalized: "scratch.editor_error"); return }
@@ -169,7 +166,7 @@ struct ScratchpadView: View {
                 if store.insertingImages { ProgressView().controlSize(.small) }
                 else { Image(systemName:"photo.badge.plus") }
             }.disabled(store.insertingImages || store.remote != nil)
-             .accessibilityLabel(Text("scratch.image"))
+             .accessibilityLabel(Text("scratch.image")).accessibilityIdentifier("note-add-image")
         }
     }
     #endif
