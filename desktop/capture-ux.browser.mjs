@@ -28,7 +28,7 @@ try {
   assert.deepEqual(await page.evaluate(()=>selection),original,'cancel restores selection');
   await page.mouse.dblclick(300,250);await page.waitForFunction(()=>window.finished?.action==='copy');assert.equal(await page.evaluate(()=>window.finishCount),1,'one double click creates exactly one copy');
 
-  assert.equal(await page.locator('#toolbar > button').count(),5,'five icon buttons');
+  assert.equal(await page.locator('#toolbar > button').count(),7,'seven icon buttons');
   assert.equal((await page.locator('#toolbar').innerText()).trim(),'','no permanent toolbar text');
   assert.match(await page.locator('#size').innerText(),/1600 × 860 px/);
   await page.locator('#annotate').click();await page.locator('#annotation-options').waitFor();
@@ -58,7 +58,7 @@ try {
   await page.evaluate(()=>window.prepareCapture(window.payload));await page.locator('body[data-ready=true]').waitFor();
   await page.mouse.move(0,0);await page.mouse.down();await page.mouse.move(1100,720);await page.mouse.up();
   await page.locator('#toolbar').waitFor();const bar=await page.locator('#toolbar').boundingBox();
-  assert.ok(bar.y>600&&bar.x>800&&bar.y+bar.height<=712,'fullscreen toolbar sits inside bottom right');
+  assert.ok(bar.y>600&&bar.x>700&&bar.y+bar.height<=712,'fullscreen toolbar sits inside bottom right');
   await page.locator('#annotate').click();await page.locator('#annotation-options').waitFor();const annotatedBar=await page.locator('#toolbar').boundingBox();const options=await page.locator('#annotation-options').boundingBox();
   assert.deepEqual(annotatedBar,bar,'opening tools does not move primary toolbar');assert.ok(options.y+options.height<bar.y,'annotation tools appear above');
   await page.screenshot({path:path.join(out,platform+'-fullscreen.png')});

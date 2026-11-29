@@ -4,6 +4,8 @@
 <div id="magnifier" hidden aria-hidden="true"><canvas id="zoom" width="120" height="98"></canvas><span id="zoom-position"></span></div>
 <div id="toolbar" role="toolbar" hidden>
 <button id="annotate" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1"/></svg></button>
+<button id="arrow" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M5 19 19 5M8 5h11v11"/></svg></button>
+<button id="redact" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="10" rx="1" fill="currentColor" stroke="none"/></svg></button>
 <button id="undo"><svg viewBox="0 0 24 24"><path d="m9 5-5 5 5 5M4 10h10a6 6 0 0 1 0 12" transform="translate(0 -2)"/></svg></button>
 <span class="separator" aria-hidden="true"></span>
 <button id="save"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></button>
@@ -14,4 +16,4 @@
 <div id="colors" role="group"><button data-color="#ff453a" aria-pressed="true"></button><button data-color="#ffd60a"></button><button data-color="#30d158"></button><button data-color="#0a84ff"></button><button data-color="#ffffff"></button><button data-color="#000000"></button></div>
 <span class="separator" aria-hidden="true"></span><div id="strokes" role="group"><button data-stroke="2"><span></span></button><button data-stroke="3" aria-pressed="true"><span></span></button><button data-stroke="5"><span></span></button></div>
 </div>
-<script src="geometry.cjs"></script><script src="renderer.js"></script></body></html>
+<script src="geometry.cjs"></script><script src="annotations.cjs"></script><script src="renderer.js"></script></body></html>

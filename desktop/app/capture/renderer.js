@@ -1,15 +1,15 @@
 'use strict';
-const $=id=>document.getElementById(id),canvas=$('screen'),ctx=canvas.getContext('2d'),geometry=globalThis.captureGeometry;
+const $=id=>document.getElementById(id),canvas=$('screen'),ctx=canvas.getContext('2d'),geometry=globalThis.captureGeometry,annotations=globalThis.captureAnnotations;
 const ZOOM_PIXELS=15,ZOOM_SCALE=8,GAP=10,EDGE=8,DRAG_THRESHOLD=4;
 let data,image,selection,hover,drag,marks=[],previewMark,mode='select',busy=false,frame=0,generation=0,pointer,error=false;
 let color='#ff453a',stroke=3;
-const text={en:{hint:'Hover to select a window · Drag for a region · Esc to cancel',annotate:'Rectangle',undo:'Undo',save:'Save',cancel:'Cancel',copy:'Done · Copy image',color:'Color',width:'Stroke width',error:'Could not finish. Try again.',colors:['Red','Yellow','Green','Blue','White','Black']},zh:{hint:'悬停选窗口 · 拖动选区域 · Esc 取消',annotate:'矩形标注',undo:'撤销',save:'保存',cancel:'取消',copy:'完成 · 复制图片',color:'颜色',width:'线宽',error:'操作未完成，请重试。',colors:['红','黄','绿','蓝','白','黑']},'zh-Hant':{hint:'懸停選視窗 · 拖動選區域 · Esc 取消',annotate:'矩形標註',undo:'復原',save:'儲存',cancel:'取消',copy:'完成 · 複製圖片',color:'顏色',width:'線寬',error:'操作未完成，請重試。',colors:['紅','黃','綠','藍','白','黑']}};
+const text={en:{hint:'Hover to select a window · Drag for a region · Esc to cancel',annotate:'Rectangle',arrow:'Arrow',redact:'Redact',undo:'Undo',save:'Save',cancel:'Cancel',copy:'Done · Copy image',color:'Color',width:'Stroke width',error:'Could not finish. Try again.',colors:['Red','Yellow','Green','Blue','White','Black']},zh:{hint:'悬停选窗口 · 拖动选区域 · Esc 取消',annotate:'矩形标注',arrow:'箭头',redact:'遮挡',undo:'撤销',save:'保存',cancel:'取消',copy:'完成 · 复制图片',color:'颜色',width:'线宽',error:'操作未完成，请重试。',colors:['红','黄','绿','蓝','白','黑']},'zh-Hant':{hint:'懸停選視窗 · 拖動選區域 · Esc 取消',annotate:'矩形標註',arrow:'箭頭',redact:'遮擋',undo:'復原',save:'儲存',cancel:'取消',copy:'完成 · 複製圖片',color:'顏色',width:'線寬',error:'操作未完成，請重試。',colors:['紅','黃','綠','藍','白','黑']}};
 let labels=text.en;
 const inside=(p,r)=>r&&p.x>=r.x&&p.x<=r.x+r.width&&p.y>=r.y&&p.y<=r.y+r.height;
 function point(e){return{x:Math.max(0,Math.min(innerWidth,e.clientX)),y:Math.max(0,Math.min(innerHeight,e.clientY))};}
 function handles(r){return[[r.x,r.y],[r.x+r.width/2,r.y],[r.x+r.width,r.y],[r.x+r.width,r.y+r.height/2],[r.x+r.width,r.y+r.height],[r.x+r.width/2,r.y+r.height],[r.x,r.y+r.height],[r.x,r.y+r.height/2]];}
 function handleAt(p){return selection?handles(selection).findIndex(([x,y])=>Math.abs(x-p.x)<9&&Math.abs(y-p.y)<9):-1;}
-function drawMark(c,m){c.strokeStyle=m.color;c.lineWidth=m.stroke;c.strokeRect(m.x+m.stroke/2,m.y+m.stroke/2,Math.max(0,m.width-m.stroke),Math.max(0,m.height-m.stroke));}
+const drawMark=annotations.draw;
 function resizeCanvas(){const scale=devicePixelRatio,w=Math.round(innerWidth*scale),h=Math.round(innerHeight*scale);if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}ctx.setTransform(scale,0,0,scale,0,0);}
 function scheduleDraw(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;draw();});}
 function place(element,x,y){element.style.left=Math.max(EDGE,Math.min(innerWidth-element.offsetWidth-EDGE,x))+'px';element.style.top=Math.max(EDGE,Math.min(innerHeight-element.offsetHeight-EDGE,y))+'px';}
@@ -31,7 +31,7 @@ function draw(){
   if(selection&&mode==='select'){ctx.fillStyle='#fff';for(const [x,y]of handles(r))ctx.fillRect(x-3,y-3,6,6);}
   const pixel=geometry.pixels(r,{width:image.naturalWidth,height:image.naturalHeight},data.display);$('size').textContent=`${pixel.width} × ${pixel.height} px`;$('size').hidden=false;place($('size'),r.x,r.y>=32?r.y-30:r.y+8);
  }else $('size').hidden=true;
- $('toolbar').hidden=!selection||!!drag?.active;$('annotation-options').hidden=!selection||!!drag?.active||mode!=='annotate';$('hint').hidden=!!selection&&!error;$('undo').disabled=marks.length===0||busy;
+ $('toolbar').hidden=!selection||!!drag?.active;$('annotation-options').hidden=!selection||!!drag?.active||!['annotate','arrow'].includes(mode);$('hint').hidden=!!selection&&!error;$('undo').disabled=marks.length===0||busy;
  if(selection&&!drag?.active){const bar=$('toolbar'),options=$('annotation-options');
   // Place the primary toolbar independently of annotation options, so toggling never moves it.
   const below=selection.y+selection.height+GAP;
@@ -52,14 +52,14 @@ function updateDrag(p){
   if(drag.type==='region'){selection=null;marks=[];setMode('select');}
  }
  if(drag.type==='region')selection=geometry.rect(drag.start,p,data.display);
- else if(drag.type==='annotation')previewMark={...geometry.rect(drag.start,p,data.display),color,stroke};
+ else if(drag.type==='annotation')previewMark=mode==='arrow'?annotations.arrow(drag.start,p,color,stroke):{...geometry.rect(drag.start,p,data.display),type:mode==='redact'?'redact':'rectangle',color:mode==='redact'?'#000000':color,stroke};
  else if(drag.type==='resize'){
   const old=drag.original,index=drag.handle;let left=old.x,right=old.x+old.width,top=old.y,bottom=old.y+old.height;
   if([0,6,7].includes(index))left=p.x;if([2,3,4].includes(index))right=p.x;if([0,1,2].includes(index))top=p.y;if([4,5,6].includes(index))bottom=p.y;
   selection=geometry.rect({x:left,y:top},{x:right,y:bottom},data.display);
  }else if(drag.type==='move'){
   const old=drag.original;selection={...old,x:Math.max(0,Math.min(innerWidth-old.width,old.x+p.x-drag.start.x)),y:Math.max(0,Math.min(innerHeight-old.height,old.y+p.y-drag.start.y))};
-  marks=drag.marks.map(m=>({...m,x:m.x+selection.x-old.x,y:m.y+selection.y-old.y}));
+  marks=drag.marks.map(m=>annotations.translate(m,selection.x-old.x,selection.y-old.y));
  }
 }
 canvas.addEventListener('pointermove',e=>{
@@ -73,7 +73,7 @@ canvas.addEventListener('pointerdown',e=>{
  const before={selection:selection&&{...selection},hover: hover&&{...hover},marks:marks.map(m=>({...m})),mode};
  const handle=handleAt(p);
  if(handle>=0&&mode==='select')drag={type:'resize',handle,original:{...selection},start:p};
- else if(inside(p,selection)&&mode==='annotate')drag={type:'annotation',start:p};
+ else if(inside(p,selection)&&['annotate','arrow','redact'].includes(mode))drag={type:'annotation',start:p};
  else if(inside(p,selection))drag={type:'move',original:{...selection},marks:marks.map(m=>({...m})),start:p};
  else {const target=geometry.windowAt({x:p.x+data.display.x,y:p.y+data.display.y},data.windows,data.display);drag={type:'region',start:p,hover:target};}
  drag.before=before;drag.active=false;
@@ -90,8 +90,8 @@ canvas.addEventListener('pointercancel',()=>{
  drag=null;previewMark=null;scheduleDraw();
 });
 canvas.addEventListener('dblclick',e=>{if(inside(point(e),selection)&&!busy&&!drag){e.preventDefault();void finish('copy');}});
-function setMode(next){mode=next;$('annotate').setAttribute('aria-pressed',String(next==='annotate'));scheduleDraw();}
-$('annotate').onclick=()=>setMode(mode==='annotate'?'select':'annotate');$('undo').onclick=()=>{marks.pop();scheduleDraw();};$('cancel').onclick=()=>{if(!busy)window.capture.cancel();};
+function setMode(next){mode=next;for(const id of ['annotate','arrow','redact'])$(id).setAttribute('aria-pressed',String(next===id));scheduleDraw();}
+for(const id of ['annotate','arrow','redact'])$(id).onclick=()=>setMode(mode===id?'select':id);$('undo').onclick=()=>{marks.pop();scheduleDraw();};$('cancel').onclick=()=>{if(!busy)window.capture.cancel();};
 for(const b of document.querySelectorAll('[data-color]')){b.style.setProperty('--swatch',b.dataset.color);b.onclick=()=>{color=b.dataset.color;for(const item of $('colors').children)item.setAttribute('aria-pressed',String(item===b));};}
 for(const b of document.querySelectorAll('[data-stroke]')){b.style.setProperty('--stroke',b.dataset.stroke+'px');b.onclick=()=>{stroke=Number(b.dataset.stroke);for(const item of $('strokes').children)item.setAttribute('aria-pressed',String(item===b));};}
 function controls(){for(const b of document.querySelectorAll('button'))b.disabled=busy;$('undo').disabled=busy||!marks.length;}
@@ -101,18 +101,18 @@ async function finish(action){
   // Use the exact floored crop origin, including fractional Retina selections.
   c.translate(-crop.x,-crop.y);c.scale(image.naturalWidth/data.display.width,image.naturalHeight/data.display.height);for(const m of marks)drawMark(c,m);
   // IPC metadata contains only visible intersections; pixels retain the original clipped strokes.
-  const result=await window.capture.finish({action,rect:selection,marks:marks.map(mark=>({...mark,...geometry.intersection(mark,selection)})).filter(mark=>mark.width>=1&&mark.height>=1),png:output.toDataURL('image/png')});if(result?.error&&token===generation)error=true;
+  const result=await window.capture.finish({action,rect:selection,marks:marks.map(mark=>({color:mark.color,stroke:mark.stroke,...geometry.intersection(mark,selection)})).filter(mark=>mark.width>=1&&mark.height>=1),png:output.toDataURL('image/png')});if(result?.error&&token===generation)error=true;
  }catch{if(token===generation)error=true;}
  finally{if(token===generation){busy=false;controls();$('hint').textContent=error?labels.error:labels.hint;scheduleDraw();}}
 }
 $('save').onclick=()=>void finish('save');$('copy').onclick=()=>void finish('copy');
 document.addEventListener('keydown',e=>{if(!image)return;if(e.key==='Escape'){e.preventDefault();if(!busy)window.capture.cancel();}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();void finish('save');}else if(e.key==='Enter'&&document.activeElement.tagName!=='BUTTON'){e.preventDefault();void finish('copy');}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();if(!busy){marks.pop();scheduleDraw();}}});
 window.addEventListener('resize',()=>{resizeCanvas();scheduleDraw();});
-function reset(){generation++;if(frame)cancelAnimationFrame(frame);frame=0;data=image=selection=hover=drag=previewMark=pointer=null;marks=[];busy=error=false;mode='select';$('annotate').setAttribute('aria-pressed','false');$('background').removeAttribute('src');$('zoom').getContext('2d').clearRect(0,0,120,120);$('zoom-position').textContent='';ctx.clearRect(0,0,innerWidth,innerHeight);for(const id of ['toolbar','annotation-options','magnifier','hint','size'])$(id).hidden=true;document.body.dataset.ready='false';controls();}
+function reset(){generation++;if(frame)cancelAnimationFrame(frame);frame=0;data=image=selection=hover=drag=previewMark=pointer=null;marks=[];busy=error=false;mode='select';for(const id of ['annotate','arrow','redact'])$(id).setAttribute('aria-pressed','false');$('background').removeAttribute('src');$('zoom').getContext('2d').clearRect(0,0,120,120);$('zoom-position').textContent='';ctx.clearRect(0,0,innerWidth,innerHeight);for(const id of ['toolbar','annotation-options','magnifier','hint','size'])$(id).hidden=true;document.body.dataset.ready='false';controls();}
 async function prepare(payload){
  if(!payload)return;reset();const token=generation;data=payload;labels=text[payload.language]||text.en;document.documentElement.lang=payload.language;
  const mac=payload.platform==='macOS',keys={undo:mac?'⌘Z':'Ctrl+Z',save:mac?'⌘S':'Ctrl+S',cancel:'Esc',copy:'Enter'};
- for(const id of ['annotate','undo','save','cancel','copy']){const label=labels[id]+(keys[id]?` (${keys[id]})`:'');$(id).setAttribute('aria-label',label);$(id).title=label;}
+ for(const id of ['annotate','arrow','redact','undo','save','cancel','copy']){const label=labels[id]+(keys[id]?` (${keys[id]})`:'');$(id).setAttribute('aria-label',label);$(id).title=label;}
  $('colors').setAttribute('aria-label',labels.color);$('strokes').setAttribute('aria-label',labels.width);[...$('colors').children].forEach((b,i)=>{b.title=labels.colors[i];b.setAttribute('aria-label',b.title);});for(const b of $('strokes').children)b.setAttribute('aria-label',`${labels.width} ${b.dataset.stroke}`);
  $('hint').textContent=labels.hint;canvas.setAttribute('aria-label',labels.hint);
  try{const decoded=new Image();decoded.src=payload.png;await decoded.decode();if(token!==generation)return;image=decoded;$('background').src=payload.png;data={...payload,png:undefined};hover=geometry.windowAt(payload.cursor,payload.windows,payload.display);resizeCanvas();draw();document.body.dataset.ready='true';await window.capture.ready?.(payload.id);}
