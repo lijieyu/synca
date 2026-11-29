@@ -27,9 +27,15 @@ export function CaptureSettings() {
     void desktop?.captureSettings?.().then(value => {
       if (live) { setShortcut(value.shortcut); setError(value.conflict === 'app' ? 'app' : value.error ? 'unavailable' : undefined); }
     }).catch(() => { if (live) setError('unavailable'); });
+    let unsubscribe: (() => void) | undefined;
+    try {
+      if (recordNative) unsubscribe = desktop?.subscribe('shortcut-capture-current', () => {
+        if (session.current) { setError(undefined); stop(); }
+      });
+    } catch { /* Older bridges may not expose this completion event. */ }
     window.addEventListener('blur', stop);
-    return () => { live = false; window.removeEventListener('blur', stop); stop(); };
-  }, [desktop, stop]);
+    return () => { live = false; unsubscribe?.(); window.removeEventListener('blur', stop); stop(); };
+  }, [desktop, stop, recordNative]);
   useEffect(() => {
     if (error && recording) errorRef.current?.scrollIntoView({block:'nearest'});
   }, [error, recording]);

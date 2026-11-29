@@ -64,7 +64,7 @@ declare global {
       shortcuts?: () => Promise<import('../utils/appShortcuts').ShortcutConfig>;
       shortcutChange?: (action: import('../utils/appShortcuts').ShortcutCommand | null, chord: string | null) => Promise<import('../utils/appShortcuts').ShortcutResult>;
       shortcutRecord?: (recorder: 'app' | 'capture', active: boolean) => Promise<void>;
-      subscribe: (event: ShortcutCommand | 'refresh' | 'update' | 'shortcut-capture-conflict', listener: () => void) => () => void;
+      subscribe: (event: ShortcutCommand | 'refresh' | 'update' | 'shortcut-capture-conflict' | 'shortcut-capture-current', listener: () => void) => () => void;
       clearCompletedAvailable?: (available: boolean) => void;
       session: (token: string | null) => void;
       count: (count: number) => void;

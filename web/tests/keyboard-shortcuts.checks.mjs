@@ -32,6 +32,30 @@ export async function keyboardShortcutChecks({ fixture, check, assert, out }) {
     } finally { await f.ctx.close(); }
   });
 
+  await check('current global screenshot chord finishes recording without changing it', async () => {
+    const f = await fixture(1100,760,true), p = f.page;
+    try {
+      await p.evaluate(() => {
+        window.captureChanges=0; window.recorderCalls=[];
+        Object.assign(window.syncaDesktop, {
+          captureSettings: async () => ({shortcut:'Alt+Q',error:false}),
+          captureShortcut: async () => { window.captureChanges++; return {shortcut:'Alt+Q',error:false}; },
+          shortcutRecord: async (name,active) => {window.recorderCalls.push([name,active]);},
+        });
+      });
+      await p.locator('.account-entry').click();await p.getByRole('menuitem',{name:/^(设置|Settings|設定)$/}).click();
+      await p.getByRole('button',{name:'通用',exact:true}).click();
+      await p.locator('[data-capture-shortcut]').click();
+      await p.locator('[data-capture-shortcut][data-recording-shortcut]').waitFor();
+      await p.evaluate(() => window.dispatchEvent(new Event('fixture-shortcut-capture-current')));
+      await p.locator('[data-capture-shortcut][data-recording-shortcut]').waitFor({state:'detached'});
+      assert.equal(await p.evaluate(()=>window.captureChanges),0);
+      assert.deepEqual(await p.evaluate(()=>window.recorderCalls),[['capture',true],['capture',false]]);
+      assert.equal(await p.locator('.desk-settings').count(),1);
+      assert.deepEqual(f.errors,[]);
+    } finally { await f.ctx.close(); }
+  });
+
   await check('legacy capture shortcut remains read-only without native recorder', async () => {
     const f = await fixture(1100,760,true), p = f.page;
     try {

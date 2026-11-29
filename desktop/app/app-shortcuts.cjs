@@ -37,7 +37,10 @@ function installAppShortcuts({ ipcMain, home, platform, file, prepareMenu, showS
   }
 
   function consumeCaptureShortcut() {
-    if (recording === 'app' && foreground()) send('shortcut-capture-conflict')
+    if (foreground()) {
+      if (recording === 'app') send('shortcut-capture-conflict')
+      else if (recording === 'capture') send('shortcut-capture-current')
+    }
     return recording !== null
   }
 

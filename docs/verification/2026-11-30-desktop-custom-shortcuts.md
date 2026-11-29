@@ -20,4 +20,8 @@ Scope: Electron desktop only. Browser shortcuts keep their current fixed default
 - Browser checks: fixed help for Web and legacy Mac/Windows bridges plus legacy screenshot read-only behavior, 4 passed. Light/dark, English, narrow windows and 125% desktop zoom checked; content scrolls vertically when required without horizontal clipping.
 - Evidence: `/private/tmp/synca-custom-shortcuts-review/` and `/private/tmp/synca-shortcuts-browser/after/`.
 
-Windows coverage uses shared policy, main-process fixtures and browser layout checks on macOS. This is not a claim of a real Windows OS hotkey test. No installed application was replaced, and nothing was pushed or deployed.
+A subsequent isolated Electron runtime on the Windows 11 VM also passed: all four configured native key events and menu dispatch, duplicate rejection, recording/IME/repeat suppression, real Windows globalShortcut registration conflict preserving the old screenshot key, process restart persistence and reset to Windows defaults. Its profile and program directory were separate from the installed Synca. Evidence: `/Users/haer/Documents/ChatGPT/Synca/acceptance/windows-shortcuts-20261130/results.json`. The Windows check used the production shortcut and capture modules with a synthetic page; full settings UI recording was verified in the macOS Electron run.
+
+Review also identified the OS-consumed current screenshot chord: the native recorder now sends a completion event so pressing the already assigned global chord exits recording without re-registering or starting capture. A failing native-recorder regression was made green for this path.
+
+No installed application was replaced, and nothing was pushed or deployed.

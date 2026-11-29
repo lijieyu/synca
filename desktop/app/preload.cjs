@@ -36,7 +36,7 @@ if (process.isMainFrame && location.origin === origin) {
     clearCompletedAvailable:available=>ipcRenderer.send('desktop:clear-available',available),
     session:token=>ipcRenderer.send('desktop:session',token),
     subscribe:(name,fn)=>{
-      if (!['settings','search','refresh','sync','clear-completed','update','shortcut-capture-conflict'].includes(name)) throw Error('Unknown desktop event')
+      if (!['settings','search','refresh','sync','clear-completed','update','shortcut-capture-conflict','shortcut-capture-current'].includes(name)) throw Error('Unknown desktop event')
       const listener=()=>fn()
       ipcRenderer.on('desktop:'+name,listener)
       return ()=>ipcRenderer.removeListener('desktop:'+name,listener)

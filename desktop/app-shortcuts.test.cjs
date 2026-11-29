@@ -153,7 +153,7 @@ test('an assigned screenshot shortcut is rejected from app settings and reported
   h.invoke('shortcut-record','app',false)
   h.invoke('shortcut-record','capture',true)
   assert.equal(h.shortcuts.consumeCaptureShortcut(),true)
-  assert.deepEqual(h.sent,['desktop:shortcut-capture-conflict'])
+  assert.deepEqual(h.sent,['desktop:shortcut-capture-conflict','desktop:shortcut-capture-current'])
 });
 
 test('screenshot conflict lookup recognizes Electron modifiers and keeps commands platform-specific', t => {
