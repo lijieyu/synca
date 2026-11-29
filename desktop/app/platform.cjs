@@ -76,6 +76,9 @@ function installPlatform(window, ses, restore, settings, cfg) {
       registration ||= pushNotifications.registerForAPNSNotifications()
       apnsToken=await registration
       if(epoch!==generation||!token)return
+      // Reconcile the Dock after the asynchronous OS notification setup, using
+      // the latest count and preference (not values captured at registration).
+      badge(count)
       const response=await ses.fetch(HOME+'/me/push-token',{method:'POST',redirect:'error',bypassCustomProtocolHandlers:true,
         headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
         body:JSON.stringify({token:apnsToken,platform:'macos',apnsEnvironment:'production',topic}),signal:AbortSignal.timeout(12000)})
@@ -97,7 +100,10 @@ function installPlatform(window, ses, restore, settings, cfg) {
   ipcMain.on('desktop:session',(e,next)=>{if(trusted(e)&&(next===null||(typeof next==='string'&&next.length<=8192)))setSession(next)})
   if(cfg.push&&process.platform==='darwin')pushNotifications.on('received-apns-notification',()=>{changes?.hint()})
   powerMonitor.on('resume',()=>{changes?.hint()})
-  window.on('show',()=>{refreshView();changes?.hint()})
+  // Activation after replacing the app must restore the icon immediately,
+  // even if the next sync request is delayed or the machine is offline.
+  window.on('focus',()=>badge(count))
+  window.on('show',()=>{badge(count);refreshView();changes?.hint()})
   const pendingDownloads=new Set()
   ses.on('will-download',(_event,item,contents)=>{
     if(contents!==window.webContents)return
