@@ -556,6 +556,12 @@ struct RecordComposition {
 }
 
 extension RecordComposition {
+    static func imagePreviewRows(aspectRatios: [CGFloat], available: CGFloat, compactMultiImage: Bool) -> [[CGFloat]] {
+        let minimumWidth: CGFloat = compactMultiImage && aspectRatios.count > 1 ? 56 : 128
+        return rowWidths(imagePreviewWidths(aspectRatios: aspectRatios, compactMultiImage: compactMultiImage),
+                         available: available, minimumWidth: minimumWidth)
+    }
+
     static func imagePreviewWidths(aspectRatios: [CGFloat], compactMultiImage: Bool) -> [CGFloat] {
         let compact = compactMultiImage && aspectRatios.count > 1
         let maximumHeight: CGFloat = compact ? 160 : 220
@@ -564,7 +570,7 @@ extension RecordComposition {
     }
 
     /// A sparse final row keeps the scale chosen by the fullest row.
-    static func rowWidths(_ originals: [CGFloat], available: CGFloat, gap: CGFloat = 8) -> [[CGFloat]] {
+    static func rowWidths(_ originals: [CGFloat], available: CGFloat, gap: CGFloat = 8, minimumWidth: CGFloat = 128) -> [[CGFloat]] {
         guard available > 0, available.isFinite else { return [] }
         let widths = originals.map { $0 > 0 && $0.isFinite ? $0 : 160 }
         func scale(_ row: [CGFloat]) -> CGFloat {
@@ -575,7 +581,7 @@ extension RecordComposition {
         for width in widths {
             let candidate = row + [width]
             let factor = scale(candidate)
-            if !row.isEmpty && candidate.contains(where: { $0 * factor + 0.001 < min($0, 128) }) {
+            if !row.isEmpty && candidate.contains(where: { $0 * factor + 0.001 < min($0, minimumWidth) }) {
                 rows.append(row); row = []
             }
             row.append(width)
@@ -585,7 +591,7 @@ extension RecordComposition {
         var packed: [[CGFloat]] = []
         var used: CGFloat = 0
         for original in widths {
-            let width = min(available, max(min(original, 128), original * factor))
+            let width = min(available, max(min(original, minimumWidth), original * factor))
             if packed.isEmpty || used + gap + width > available + 0.001 {
                 packed.append([width]); used = width
             } else {

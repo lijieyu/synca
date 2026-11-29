@@ -26,10 +26,15 @@ import XCTest
    XCTAssertTrue(image.isHittable)
    XCTAssertLessThanOrEqual(image.frame.height, 160.5)
    XCTAssertLessThanOrEqual(image.frame.width, 220.5)
+   XCTAssertGreaterThanOrEqual(image.frame.width, 55.5)
    bounds = bounds.union(image.frame)
    print("COMPACT_IMAGE_\(index)_BOUNDS=\(image.frame)")
   }
-  XCTAssertLessThanOrEqual(bounds.height, 328.5, "Three mixed images must fit in two compact rows")
+  XCTAssertLessThanOrEqual(bounds.height, 160.5, "Three mixed images should share one row on the standard iPhone")
+  for index in 1..<images.count {
+   XCTAssertEqual(images[index].frame.minY, images[0].frame.minY, accuracy: 0.5)
+   XCTAssertEqual(images[index].frame.minX - images[index - 1].frame.maxX, 8, accuracy: 0.5)
+  }
   print("COMPACT_IMAGE_GROUP_BOUNDS=\(bounds)")
   let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
   shot.name = "library-compact-mixed-images-light"; shot.lifetime = .keepAlways; add(shot)
