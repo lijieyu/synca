@@ -7,9 +7,9 @@ export async function keyboardShortcutChecks({ fixture, check, assert, out }) {
       await p.getByRole('button', { name: '通用', exact: true }).click();
       const section = p.locator('.settings-shortcuts');
       await section.waitFor();
-      assert.match(await section.innerText(), /不支持修改/);
+      assert.match(await section.innerText(), /搜索/);
       assert.equal(await section.locator('button,input,select,[tabindex]').count(), 0);
-      assert.equal(await section.locator('dt').count(), desktop === 'Windows' ? 5 : desktop ? 6 : 2);
+      assert.equal(await section.locator('dt').count(), desktop === 'Windows' ? 5 : desktop ? 6 : 4);
       const body = p.locator('.desk-detail-body:visible');
       assert(await body.evaluate(el => el.scrollHeight <= el.clientHeight + 1), 'normal desktop has no settings scroll');
       if (out) await p.screenshot({ path: out + `/shortcuts-${desktop === 'Windows' ? 'windows' : desktop ? 'mac' : 'web'}-light.png` });
@@ -24,11 +24,27 @@ export async function keyboardShortcutChecks({ fixture, check, assert, out }) {
       if (out) await p.screenshot({ path: out + `/shortcuts-${desktop === 'Windows' ? 'windows' : desktop ? 'mac' : 'web'}-minimum.png` });
       await p.getByRole('combobox', {name:'语言'}).click();
       await p.getByRole('option', {name:'English',exact:true}).click();
-      assert.match(await section.innerText(), /cannot be changed/);
+      assert.match(await section.innerText(), /Search/);
       await p.setViewportSize({width:512,height:400});
       await section.locator('dd').last().scrollIntoViewIfNeeded();
       assert(await section.locator('dd').last().isVisible(), 'help remains available when the layout narrows');
       assert.deepEqual(f.errors, []);
+    } finally { await f.ctx.close(); }
+  });
+
+  await check('legacy capture shortcut remains read-only without native recorder', async () => {
+    const f = await fixture(1100,760,true), p = f.page;
+    try {
+      await p.evaluate(() => Object.assign(window.syncaDesktop, {
+        captureSettings: async () => ({shortcut:'Command+Shift+B',error:false}),
+        captureShortcut: async () => { throw Error('must remain read-only'); },
+      }));
+      await p.locator('.account-entry').click();await p.getByRole('menuitem',{name:/^(设置|Settings|設定)$/}).click();
+      await p.getByRole('button',{name:'通用',exact:true}).click();
+      const row=p.locator('.capture-shortcut-row'); await row.waitFor();
+      assert.equal(await row.locator('button').count(),0);
+      assert.match(await row.innerText(),/B/);
+      assert.deepEqual(f.errors,[]);
     } finally { await f.ctx.close(); }
   });
 

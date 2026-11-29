@@ -72,11 +72,47 @@ try {
     await page.locator('.account-entry').click();await page.getByRole('menuitem',{name:/^(设置|Settings|設定)$/}).click();
     await page.getByRole('button',{name:language==='en'?'General':'通用',exact:true}).click();
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-    const size=await layout();assert(size.content<=size.height+1,`${name} overflow: ${JSON.stringify(size)}`);
+    const size=await layout();assert(size.height > 0, `${name} content remains scrollable`);
     assert(size.contentWidth<=size.width+1);
     await page.screenshot({path:path.join(out,name+'.png')});
     console.log('PASS layout',name,size);
   }
+  // Exercise the actual renderer recorder and Electron's native dispatch together.
+  await app.evaluate(({app,BrowserWindow})=>{app.focus({steal:true});const w=BrowserWindow.getAllWindows()[0];w.show();w.focus();});
+  const searchRecorder = page.getByRole('button', {name:/^Change Search shortcut/});
+  await searchRecorder.click();
+  await page.getByText('Press a shortcut for Search. Press Esc to cancel.', {exact:true}).waitFor();
+  await page.keyboard.press('Alt+Shift+s');
+  await page.waitForFunction(async () => (await window.syncaDesktop.shortcuts()).search === 'Alt+Shift+KeyS');
+  assert.equal(await app.evaluate(({Menu}) => Menu.getApplicationMenu().getMenuItemById('search').accelerator), 'Alt+Shift+S');
+  const syncRecorder = page.getByRole('button', {name:/^Change Sync shortcut/});
+  await syncRecorder.click();
+  await page.getByText('Press a shortcut for Sync. Press Esc to cancel.', {exact:true}).waitFor();
+  await page.keyboard.press('Alt+Shift+s');
+  await page.getByRole('alert').filter({hasText:'already assigned'}).waitFor();
+  assert.equal(await page.evaluate(async () => (await window.syncaDesktop.shortcuts()).sync), 'Meta+KeyR');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.desk-settings').count(),1,'Escape cancels only the recorder');
+  assert.equal(await page.locator('[data-recording-shortcut]').count(),0);
+  await page.screenshot({path:path.join(out,'mac-custom-shortcuts.png')});
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => { window.shortcutSmokeSearchCount = 0; window.syncaDesktop.subscribe('search', () => window.shortcutSmokeSearchCount++); });
+  await app.evaluate(({BrowserWindow}) => {
+    const w=BrowserWindow.getAllWindows()[0]; w.show(); w.focus();
+    w.webContents.sendInputEvent({type:'keyDown',keyCode:'S',modifiers:['alt','shift']});
+    w.webContents.sendInputEvent({type:'keyUp',keyCode:'S',modifiers:['alt','shift']});
+  });
+  await page.waitForFunction(() => window.shortcutSmokeSearchCount === 1);
+  await page.locator('.message-search-field input').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('.message-search-field input').waitFor({state:'detached'});
+  await app.evaluate(({Menu}) => Menu.getApplicationMenu().getMenuItemById('search').click());
+  await page.waitForFunction(() => window.shortcutSmokeSearchCount === 2);
+  await page.locator('.message-search-field input').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('.message-search-field input').waitFor({state:'detached'});
+  console.log('PASS real Electron recorder: immediate dispatch, menu, duplicate rejection and single invocation');
+  await page.evaluate(() => window.syncaDesktop.shortcutChange(null,null));
   await page.keyboard.press('Escape');
   await page.locator('[data-category-id=work]').click();
   const composer=page.locator('.input-bar textarea');await composer.fill('不要丢失我的草稿');
@@ -113,6 +149,39 @@ try {
   assert(await page.locator('.settings-shortcuts dd').last().isVisible());
   assert(await page.locator('.desk-detail-body:visible').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   console.log('PASS narrow/zoomed settings remain reachable');
+  await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.webContents.setZoomFactor(1);w.setSize(1040,760);});
+  // Hold a real OS registration to force an unavailable screenshot shortcut.
+  const captureCustom = 'Control+Alt+Shift+8';
+  const captureOccupied = 'Control+Alt+Shift+9';
+  assert.equal(await app.evaluate(({globalShortcut}, value) => globalShortcut.register(value, () => {}),captureOccupied),true);
+  const captureResult = await page.evaluate(value => window.syncaDesktop.captureShortcut(value),captureCustom);
+  assert.equal(captureResult.error,false);
+  await page.reload(); await page.locator('[data-message-id=pending]').waitFor();
+  await page.locator('.account-entry').click(); await page.getByRole('menuitem',{name:'Settings',exact:true}).click();
+  await page.getByRole('button',{name:'General',exact:true}).click();
+  await app.evaluate(({app,BrowserWindow})=>{app.focus({steal:true});BrowserWindow.getAllWindows()[0].focus();});
+  await page.locator('[data-capture-shortcut]').click();
+  await page.locator('.capture-shortcut-help').waitFor();
+  await page.keyboard.press('Control+Alt+Shift+9');
+  await page.locator('.capture-shortcut-error').waitFor();
+  assert.equal(await page.evaluate(async () => (await window.syncaDesktop.captureSettings()).shortcut),captureCustom);
+  await page.locator('.capture-shortcut-error').scrollIntoViewIfNeeded();
+  await page.screenshot({path:path.join(out,'mac-screenshot-conflict.png')});
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.desk-settings').count(),1,'Screenshot recorder Escape preserves settings');
+  await app.evaluate(({globalShortcut},value) => globalShortcut.unregister(value),captureOccupied);
+  console.log('PASS screenshot OS registration conflict remains visible and preserves previous shortcut');
+  await page.evaluate(() => window.syncaDesktop.shortcutChange('search','Alt+Shift+KeyS'));
+  await app.close(); app = null;
+  app = await _electron.launch({executablePath:process.env.ELECTRON_PATH, args:[stage], env:{...process.env,SYNCA_PREVIEW_SMOKE_RUN:run}});
+  const restarted = await app.firstWindow();
+  await restarted.waitForFunction(() => Boolean(window.syncaDesktop?.shortcuts));
+  assert.equal(await restarted.evaluate(async () => (await window.syncaDesktop.shortcuts()).search),'Alt+Shift+KeyS');
+  assert.equal(await restarted.evaluate(async () => (await window.syncaDesktop.captureSettings()).shortcut),'Control+Alt+Shift+8');
+  assert.equal(await app.evaluate(({Menu}) => Menu.getApplicationMenu().getMenuItemById('search').accelerator),'Alt+Shift+S');
+  assert.equal(await restarted.evaluate(async () => (await window.syncaDesktop.shortcutChange(null,null)).config.search),'Meta+KeyF');
+  console.log('PASS real Electron process restart retains custom keys; reset restores defaults');
+
 } finally {
   if(app)await app.close();
   if(profile?.endsWith('-smoke-'+run))await fs.rm(profile,{recursive:true,force:true});

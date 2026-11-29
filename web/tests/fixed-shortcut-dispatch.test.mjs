@@ -11,15 +11,15 @@ function fixture(desktop) {
     ...(desktop ? {syncaDesktop:{platform:'macOS',fixedAppShortcuts:true,subscribe:(name,fn)=>{native.set(name,fn);return()=>native.delete(name);}}}:{}),
     addEventListener:(name,fn)=>listeners.set(name,fn),removeEventListener:name=>listeners.delete(name),
   };
-  const document = {activeElement:null,hasFocus:()=>true,visibilityState:'visible',querySelectorAll:()=>[]};
+  const document = {activeElement:null,hasFocus:()=>true,visibilityState:'visible',querySelectorAll:()=>[],querySelector:()=>null};
   const box = {exports:{},window,document,navigator:{platform:'MacIntel'},require:id=>id==='react'
-    ? {useRef:value=>({current:value}),useEffect:fn=>effects.push(fn),useLayoutEffect:fn=>fn()}:policy};
+    ? {useSyncExternalStore:(_subscribe,get)=>get(),useRef:value=>({current:value}),useEffect:fn=>effects.push(fn),useLayoutEffect:fn=>fn()}:policy};
   const source=fs.readFileSync(new URL('../src/hooks/useAppShortcuts.ts',import.meta.url),'utf8');
   vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,box);
   const cleanup=[];
   return {document,native,config:box.exports.useShortcutPreferences().config,
     mount(commands){box.exports.useShortcutCommands(commands);effects.forEach(fn=>cleanup.push(fn()));},
-    unmount(){cleanup.forEach(fn=>fn());},
+    unmount(){cleanup.forEach(fn=>fn?.());},
     emit(name){listeners.get(name)?.();},
     key(key,extra={}) {
       const event={key,code:'Key'+key.toUpperCase(),metaKey:true,ctrlKey:false,altKey:false,shiftKey:false,repeat:false,

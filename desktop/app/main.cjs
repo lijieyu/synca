@@ -117,6 +117,7 @@ function createWindow() {
   installUpdater(window,cfg,identity.version,()=>{quitting=true})
   capture=installCapture(window,cfg,{
     appShortcutConflict: shortcuts.captureConflict,
+    consumeShortcut: shortcuts.consumeCaptureShortcut,
   })
   shortcuts.attach(window)
   window.on('closed', () => { mainWindow = undefined })
@@ -138,6 +139,8 @@ else {
     const platform = process.platform === 'darwin' ? 'mac' : 'windows'
     const zh = app.getLocale().startsWith('zh')
     shortcuts = installAppShortcuts({ ipcMain, home, platform, showSettings,
+      file: path.join(app.getPath('userData'), 'app-shortcuts.json'),
+      getRegisteredCaptureShortcut: () => capture?.registeredShortcut,
       setClearEnabled: enabled => {
         const item = Menu.getApplicationMenu()?.getMenuItemById('clear-completed')
         if (item) item.enabled = enabled

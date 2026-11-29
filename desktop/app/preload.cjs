@@ -30,10 +30,13 @@ if (process.isMainFrame && location.origin === origin) {
     directory:()=>ipcRenderer.invoke('desktop:directory'),
     count:n=>ipcRenderer.send('desktop:count',n),
     fixedAppShortcuts:true,
+    shortcuts:()=>ipcRenderer.invoke('desktop:shortcuts'),
+    shortcutChange:(action,chord)=>ipcRenderer.invoke('desktop:shortcut-change',action,chord),
+    shortcutRecord:(recorder,active)=>ipcRenderer.invoke('desktop:shortcut-record',recorder,active),
     clearCompletedAvailable:available=>ipcRenderer.send('desktop:clear-available',available),
     session:token=>ipcRenderer.send('desktop:session',token),
     subscribe:(name,fn)=>{
-      if (!['settings','search','refresh','sync','clear-completed','update'].includes(name)) throw Error('Unknown desktop event')
+      if (!['settings','search','refresh','sync','clear-completed','update','shortcut-capture-conflict'].includes(name)) throw Error('Unknown desktop event')
       const listener=()=>fn()
       ipcRenderer.on('desktop:'+name,listener)
       return ()=>ipcRenderer.removeListener('desktop:'+name,listener)

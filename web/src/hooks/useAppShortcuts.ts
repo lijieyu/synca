@@ -1,13 +1,46 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
-import { defaultShortcuts, matchShortcut, normalizeShortcutInput, shortcutCommands } from '../utils/appShortcuts';
-import type { ShortcutCommand } from '../utils/appShortcuts';
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { defaultShortcuts, matchShortcut, normalizeShortcutInput, readShortcuts, shortcutCommands } from '../utils/appShortcuts';
+import type { ShortcutCommand, ShortcutConfig, ShortcutResult } from '../utils/appShortcuts';
 
 const desktop = window.syncaDesktop;
 const mac = desktop ? desktop.platform === 'macOS' : /Mac/.test(navigator.platform);
-const config = defaultShortcuts(mac ? 'mac' : 'windows');
-
-/** Fixed application commands; obsolete saved custom bindings are never read. */
-export function useShortcutPreferences() { return { config }; }
+const platform = mac ? 'mac' : 'windows';
+const config = defaultShortcuts(platform);
+const bridge = desktop?.shortcuts && desktop.shortcutChange && desktop.shortcutRecord ? {
+  load: desktop.shortcuts, change: desktop.shortcutChange, record: desktop.shortcutRecord,
+} : null;
+type State = { config: ShortcutConfig; availability: 'ready' | 'loading' | 'fixed' | 'error' };
+let state: State = { config, availability: bridge ? 'loading' : 'fixed' };
+let loading = false;
+const listeners = new Set<() => void>();
+const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
+const getSnapshot = () => state;
+function publish(next: State) { state = next; listeners.forEach(listener => listener()); }
+async function updateShortcut(action: ShortcutCommand | null, chord: string | null): Promise<ShortcutResult> {
+  if (!bridge) return { error: 'save' };
+  try {
+    const result = await bridge.change(action, chord);
+    if ('config' in result) {
+      const next = readShortcuts(result.config, platform);
+      if (!next) return { error: 'save' };
+      publish({ config: next, availability: 'ready' });
+    }
+    return result;
+  } catch { return { error: 'save' }; }
+}
+export function useShortcutPreferences() {
+  const snapshot = useSyncExternalStore(subscribe, getSnapshot);
+  useEffect(() => {
+    if (!bridge || loading) return;
+    loading = true;
+    void bridge.load().then(value => {
+      const next = readShortcuts(value, platform);
+      publish({ config: next ?? config, availability: next ? 'ready' : 'error' });
+    }).catch(() => publish({ config, availability: 'error' }));
+  }, []);
+  return { ...snapshot, updateShortcut, recordNative: bridge?.record };
+}
+export function shortcutInput(event: KeyboardEvent) { return normalizeShortcutInput(event, mac); }
 
 export function activeShortcutDialog() {
   return [...document.querySelectorAll<HTMLElement>('[role="dialog"], dialog[open]')]
@@ -25,7 +58,7 @@ export function useShortcutCommands(commands: Partial<Record<ShortcutCommand, ()
     window.addEventListener('compositionend', stop);
     window.addEventListener('blur', stop);
     const invoke = (command: ShortcutCommand) => !composing &&
-      !document.activeElement?.closest('[data-capture-shortcut]') && actions.current[command]?.();
+      !document.querySelector('[data-recording-shortcut]') && !document.activeElement?.closest('[data-capture-shortcut]') && actions.current[command]?.();
     const keydown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || composing) return;
       const command = matchShortcut(config, normalizeShortcutInput(event, mac));
