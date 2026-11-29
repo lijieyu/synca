@@ -2,6 +2,8 @@
 .scratch-editor{min-height:calc(100dvh - 160px);padding:24px max(28px,calc((100% - var(--stream-max-width,760px))/2));font-size:14px;line-height:1.65;outline:none;white-space:pre-wrap;overflow-wrap:anywhere}
 .scratch-editor:focus-visible{outline:none}
 .scratch-editor[data-empty=true]::before{content:attr(data-placeholder);float:left;color:var(--text-secondary);pointer-events:none;height:0}
+.scratch-editor [data-heading-placeholder]{position:relative}
+.scratch-editor [data-heading-placeholder]::before{content:attr(data-heading-placeholder);position:absolute;inset-inline-start:0;top:0;color:var(--text-secondary);pointer-events:none;user-select:none}
 .scratch-editor .task-item-content{display:inline-block;vertical-align:top;max-width:calc(100% - 20px)}
 .scratch-editor .task-item-content>p{margin:0}
 .scratch-editor .markdown-raw{white-space:pre-wrap;font:inherit}

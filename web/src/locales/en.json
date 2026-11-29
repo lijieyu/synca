@@ -620,6 +620,7 @@
     "image_in_use": "The image is used by a record, the scratchpad or a conflict copy, or deletion failed.",
     "editor": "Markdown scratchpad",
     "placeholder": "Capture ideas. Organize your thoughts.\nWrite in Markdown. Paste or insert images.",
+    "heading_placeholder": {"1": "Heading 1", "2": "Heading 2", "3": "Heading 3", "4": "Heading 4", "5": "Heading 5", "6": "Heading 6"},
     "concurrent_notice": "Another device changed this text. Both versions have been kept.",
     "resolve": "Review changes",
     "concurrent_title": "Two changes to the same text",
