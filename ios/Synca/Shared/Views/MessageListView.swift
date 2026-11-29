@@ -1073,7 +1073,8 @@ struct MessageListView: View {
         } label: {
             HStack(spacing: 10) {
                 if let color { Circle().fill(color).frame(width: 9, height: 9) }
-                else { Image(systemName: id == syncManager.scratchpadPseudoId ? "square.and.pencil" : id == syncManager.collectionsPseudoId ? "lock" : "square.grid.2x2") }
+                else { Image(systemName: id == syncManager.scratchpadPseudoId ? "square.and.pencil" : id == syncManager.collectionsPseudoId ? "lock" : "square.grid.2x2")
+                    .frame(width: 24).accessibilityHidden(true) }
                 Text(title).lineLimit(2)
                 Spacer()
                 if count > 0 {
