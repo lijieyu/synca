@@ -19,7 +19,12 @@ export function MessageMarkdown({text,onTaskToggle,taskPending,taskLabel,renderO
  function render(node:MarkdownNode):ReactNode {
   switch(node.type){
    case 'text':case 'html':return node.value;
-   case 'paragraph':return <p>{renderChildren(node)}</p>;
+   case 'paragraph':{
+    if(!node.children?.some(child=>child.type==='image'&&ownedImage.test(child.url??'')))return <p>{renderChildren(node)}</p>;
+    const groups:{images:boolean;nodes:MarkdownNode[]}[]=[];
+    for(const child of node.children){const images=child.type==='image'&&ownedImage.test(child.url??'');const last=groups.at(-1);if(last?.images&&child.type==='text'&&!child.value?.trim())continue;if(last?.images===images)last.nodes.push(child);else groups.push({images,nodes:[child]});}
+    return <>{groups.map((group,index)=>group.images?<div key={index} className="markdown-image-row">{group.nodes.map((child,i)=><span key={i}>{render(child)}</span>)}</div>:<p key={index}>{group.nodes.map((child,i)=><Fragment key={i}>{render(child)}</Fragment>)}</p>)}</>;
+   }
    case 'heading':return createElement(`h${node.depth??1}`,null,renderChildren(node));
    case 'strong':return <strong>{renderChildren(node)}</strong>;
    case 'emphasis':return <em>{renderChildren(node)}</em>;

@@ -1,5 +1,5 @@
 import { UpdateNotice } from './UpdateNotice';
-import { Scratchpad } from './Scratchpad';
+
 import { createChangeNotifications } from '../utils/changeNotifications';
 import type { SyncState } from '../api/client';
 import { mergeMessageChanges, messageChangesSince, nextMessageCheckpoint } from '../utils/messageSync';
@@ -35,6 +35,8 @@ import './CategoryManager.css';
 import { MessageSearch } from './MessageSearch';
 import { revealSearchTarget } from '../utils/revealSearchTarget';
 import { useRecordBottom } from '../hooks/useRecordBottom';
+
+const Scratchpad=React.lazy(()=>import('./Scratchpad').then(module=>({default:module.Scratchpad})));
 
 const ALL_CATEGORY_ID = '__all__';
 
@@ -125,6 +127,9 @@ export const MessageListView: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [composerFocusRequest, requestComposerFocus] = useState(0);
   const [showScratchpad, setShowScratchpad] = useState(false);
+  const [scratchpadMounted,setScratchpadMounted]=useState(false);
+  const [scratchSearch,setScratchSearch]=useState<{text?:string;nonce:number}>();
+  const selectScratchSearch=useCallback((text?:string)=>{setScratchpadMounted(true);setShowScratchpad(true);setShowSearch(false);setScratchSearch({text,nonce:Date.now()});setSearchTarget(null);},[]);
   const [showCollections, setShowCollections] = useState(false);
   const [sendScrollRequest, setSendScrollRequest] = useState(0);
   const [collectionCategory, setCollectionCategory] = useState(ALL_CATEGORY_ID);
@@ -307,6 +312,7 @@ export const MessageListView: React.FC = () => {
   const visibleSingleModeCategories = useMemo(() => categories, [categories]);
   const [syncSequence, setSyncSequence] = useState(0);
   const handleRefresh = async () => {
+    if(showScratchpad){window.dispatchEvent(new Event('synca:scratch-refresh'));return;}
     // Keep in-flight category edits/order and concurrent sync responses authoritative.
     if (pendingFetches.current || categoryWritePending.current || categoryDragPending.current) return;
     if (!await fetchData()) return;
@@ -661,9 +667,9 @@ export const MessageListView: React.FC = () => {
       categories={categories} onEdit={editMessage} onTextSaved={applySavedText} onCollected={onCollected}
       onRemoveFocus={moveFocusBeforeRemoval} onUpdate={updateMessageList} />
   );
-  const onSent = () => {
+  const onSent = (sentScope?:string) => {
     // A send may finish after navigating elsewhere or picking a newer search result.
-    if (activeList.current.listScope === listScope && activeList.current.searchSequence === searchSequence && !activeList.current.showSearch) {
+    if ((!sentScope||sentScope===composerScope) && activeList.current.listScope === listScope && activeList.current.searchSequence === searchSequence && !activeList.current.showSearch) {
       setSearchTarget(null);
       setSendScrollRequest(value => value + 1);
     }
@@ -721,7 +727,7 @@ export const MessageListView: React.FC = () => {
               <CategoryTodoBadge count={allTodoCount} />
               <Check className="category-selection-check" size={13} aria-hidden="true" />
             </button>
-            <button className={`category-chip category-top-level ${showScratchpad ? 'active' : ''}`} aria-pressed={showScratchpad} onClick={()=>{setShowScratchpad(true);setDrawerOpen(false);setSearchTarget(null);}}>
+            <button className={`category-chip category-top-level ${showScratchpad ? 'active' : ''}`} aria-pressed={showScratchpad} onClick={()=>{setScratchpadMounted(true);setShowScratchpad(true);setScratchSearch(undefined);setDrawerOpen(false);setSearchTarget(null);}}>
               <NotebookPen size={16} aria-hidden="true"/>{t('scratch.title')}
               <Check className="category-selection-check" size={13} aria-hidden="true" />
             </button>
@@ -800,13 +806,14 @@ export const MessageListView: React.FC = () => {
             ))}
           </div>
           <div className="header-actions">
-            {showScratchpad && <span id="scratch-header-tools" className="scratch-header-tools" />}
+            <span id="scratch-header-tools" className="scratch-header-tools" style={{display:showScratchpad?'flex':'none'}}/>
             <button className="header-btn search-trigger" data-pointer-opened={searchPointerOpened} onPointerDown={() => setSearchPointerOpened(true)} onKeyDown={() => setSearchPointerOpened(false)} onClick={() => setShowSearch(true)} aria-label={t('search.title')} title={t('search.title')} aria-keyshortcuts="Meta+f Control+f"><Search size={18} strokeWidth={1.7} /></button>
             <button className="header-btn" onClick={() => void handleRefresh()} aria-label={t('navigation.sync')} title={t('navigation.sync')} aria-keyshortcuts="Meta+r Control+r"><RotateCw size={18} strokeWidth={1.7} /></button>
             {!showScratchpad && !showCollections && <button className="header-btn" disabled={!completed.length || clearing} onClick={requestClearCompleted} aria-label={t('message_list.clear_completed')} aria-keyshortcuts={desktopClearShortcut(window.syncaDesktop?.platform)?.aria} title={t('message_list.clear_completed') + (desktopClearShortcut(window.syncaDesktop?.platform) ? ` · ${desktopClearShortcut(window.syncaDesktop?.platform)!.keys.join(' ')}` : '')}><BroomIcon size={18} /></button>}
           </div>
         </header>
-        {showScratchpad ? (userId ? <Scratchpad key={userId} account={userId}/> : <AppLoading/>) : <>
+        {scratchpadMounted&&<div className="scratch-panel" style={{display:showScratchpad?'flex':'none',flex:1,minHeight:0}}>{userId?<React.Suspense fallback={<AppLoading/>}><Scratchpad key={userId} account={userId} active={showScratchpad} searchText={scratchSearch?.text} searchNonce={scratchSearch?.nonce}/></React.Suspense>:<AppLoading/>}</div>}
+        {!showScratchpad && <>
           <div className="message-list" ref={listRef} onScroll={recordScroll} tabIndex={-1} role="region" aria-label={heading}>
             {isLoading && messages.length === 0 && <AppLoading overlay />}
             <div className="message-list-content" ref={contentRef}>
@@ -836,7 +843,7 @@ export const MessageListView: React.FC = () => {
         </>}
       </main>
 
-      {showSearch && <MessageSearch key={email} query={searchQuery} onQueryChange={setSearchQuery} messages={messages} categories={categories} currentCategoryId={undefined} onCancel={() => setShowSearch(false)} onSelect={selectSearchResult} />}
+      {showSearch && <MessageSearch key={email} query={searchQuery} onQueryChange={setSearchQuery} messages={messages} categories={categories} currentCategoryId={undefined} onCancel={() => setShowSearch(false)} onSelect={selectSearchResult} onSelectScratch={selectScratchSearch} />}
 
       {editingMessage && <MessageTextEditor key={editingMessage.id} message={editingMessage}
         onCancel={() => setEditingMessage(null)} onSaved={updated => {

@@ -2,9 +2,14 @@ import {useEffect,useState} from 'react';
 import {api,type SyncaMessage} from '../api/client';
 import {useAuth} from '../contexts/AuthContext';
 import type {MarkdownNode} from '../markdown/parse';
+import {useTranslation} from 'react-i18next';
+import {openImagePreview} from '../utils/imagePreview';
+import {Toast} from './Toast';
+import './MarkdownImage.css';
 
 /** Shared authenticated image presentation. Source fallback stays visible until loading succeeds. */
 export function ProtectedMarkdownImage({asset,alt='',fallback}:{asset?:SyncaMessage;alt?:string;fallback?:string}){
+ const {t}=useTranslation();const [failed,setFailed]=useState(false);
  const token=localStorage.getItem('authToken');
  const [loaded,setLoaded]=useState<{url:string;assetURL:string;token:string|null}>();
  useEffect(()=>{
@@ -15,7 +20,8 @@ export function ProtectedMarkdownImage({asset,alt='',fallback}:{asset?:SyncaMess
   }).catch(()=>{});
   return()=>{live=false;if(objectURL)URL.revokeObjectURL(objectURL);};
  },[asset?.imageUrl,token]);
- return loaded&&loaded.assetURL===asset?.imageUrl&&loaded.token===token?<img className="markdown-owned-image" src={loaded.url} alt={alt}/>:<span>{fallback??(alt||'▧')}</span>;
+ const preview=()=>{if(asset?.imageUrl)void openImagePreview(asset.imageUrl,asset.attachmentExpiresAt).catch(()=>setFailed(true));};
+ return <>{loaded&&loaded.assetURL===asset?.imageUrl&&loaded.token===token?<img draggable={false} className="markdown-owned-image message-image" src={loaded.url} alt={alt} role="button" tabIndex={0} aria-label={t('image_preview.open','Open image')} onClick={preview} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();preview();}}}/>:<span>{fallback??(alt||'▧')}</span>}<Toast visible={failed} onClose={()=>setFailed(false)} message={t('storage.action_failed')} variant="error"/></>;
 }
 
 export function OwnedMarkdownImage({node}:{node:MarkdownNode}){

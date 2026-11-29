@@ -1,0 +1,45 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {markdownToEditor,editorToMarkdown,type EditorNode} from '../src/markdown/editorDocument.ts';
+import {parseMarkdown,type MarkdownNode} from '../src/markdown/parse.ts';
+const flatten=(nodes:MarkdownNode[]):MarkdownNode[]=>nodes.flatMap(n=>[n,...flatten(n.children??[])]);
+const editorNodes=(node:EditorNode):EditorNode[]=>[node,...(node.content??[]).flatMap(editorNodes)];
+test('the editor preserves the shared Markdown corpus through an actual edit and serialization',()=>{
+ const fixtures=JSON.parse(readFileSync(new URL('../../tests/fixtures/markdown-parity.json',import.meta.url),'utf8'));
+ for(const fixture of fixtures){
+  const doc=markdownToEditor(fixture.source);
+  doc.content!.push({type:'paragraph',content:[{type:'text',text:'追加验收文字'}]});
+  const after=editorToMarkdown(doc),nodes=flatten(parseMarkdown(after).children);
+  const visible=nodes.map(n=>n.value??n.alt??'').join('\n');
+  for(const content of fixture.contains)assert.ok(visible.includes(content),fixture.id+': '+content+'\n'+after);
+  assert.equal(nodes.filter(n=>n.taskOffset!==undefined).length,fixture.taskCount,fixture.id);
+  for(const type of fixture.types.filter((t:string)=>!['html','image'].includes(t)))assert.ok(nodes.some(n=>n.type===type),fixture.id+': '+type);
+ }
+});
+test('image rows keep their grouping and images are never inline with text',()=>{
+ const a='synca-image:00000000-0000-0000-0000-000000000001',b='synca-image:00000000-0000-0000-0000-000000000002';
+ const doc=markdownToEditor(`before ![one](${a}) after\n\n![a](${a}) ![b](${b})\n\n![a](${a})`);
+ const rows=editorNodes(doc).filter(n=>n.type==='imageRow');
+ assert.deepEqual(rows.map(n=>n.content?.length),[1,2,1]);
+ assert.ok(editorNodes(doc).filter(n=>n.type==='paragraph').every(n=>!n.content?.some(c=>c.type==='ownedImage')));
+ assert.deepEqual(editorNodes(markdownToEditor(editorToMarkdown(doc))).filter(n=>n.type==='imageRow').map(n=>n.content?.length),[1,2,1]);
+});
+test('literal HTML and external images remain visible source and cannot become executable nodes',()=>{
+ const source='<script>alert(1)</script>\n\n![external](https://evil.invalid/tracker.png)\n\n[bad](javascript:alert%281%29)';
+ const doc=markdownToEditor(source),nodes=editorNodes(doc);
+ assert.equal(nodes.filter(n=>n.type==='ownedImage').length,0);
+ assert.ok(nodes.some(n=>n.type==='rawBlock'&&n.attrs?.source=== '<script>alert(1)</script>'));
+ assert.ok(editorToMarkdown(doc).includes('tracker.png'));
+ assert.ok(!nodes.some(n=>n.marks?.some(m=>m.type==='link')));
+});
+test('table alignment, ordered tasks, escaped punctuation and code language survive',()=>{
+ const source='3. [x] done\n4. [ ] next\n\n|left|right|\n|:--|--:|\n|\\*literal\\*|`a`|\n\n```swift\nlet x = "# literal"\n```';
+ const result=editorToMarkdown(markdownToEditor(source));
+ const nodes=flatten(parseMarkdown(result).children);
+ assert.deepEqual(nodes.find(n=>n.type==='table')?.align,['left','right']);
+ assert.equal(nodes.find(n=>n.type==='list')?.start,3);
+ assert.deepEqual(nodes.filter(n=>typeof n.checked==='boolean').map(n=>n.checked),[true,false]);
+ assert.equal(nodes.find(n=>n.type==='code')?.lang,'swift');
+ assert.ok(nodes.some(n=>n.value==='*literal*'));
+});

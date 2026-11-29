@@ -586,7 +586,17 @@
     "delete_image": "刪除這張未使用圖片？其他裝置的離線便箋可能仍需它，請先確認。",
     "image_in_use": "圖片仍被記錄、便箋或衝突副本引用，或刪除暫時失敗。",
     "editor": "Markdown 便箋",
-    "placeholder": "在這裡隨時接著寫…\n支援 Markdown，也可以貼上或插入圖片。"
+    "placeholder": "在這裡隨時接著寫…\n支援 Markdown，也可以貼上或插入圖片。",
+    "concurrent_notice": "另一部裝置也修改了這段內容，兩個版本均已保留。",
+    "resolve": "查看並處理",
+    "concurrent_title": "這段內容有兩處修改",
+    "concurrent_detail": "同一段文字無法自動合併。選擇要繼續使用的版本，另一份會保留備份。",
+    "keep_editing": "繼續編輯",
+    "this_device": "此裝置",
+    "other_device": "其他裝置",
+    "editor_error": "暫時無法儲存這次編輯，請保留目前頁面並重試。",
+    "image_separate_row": "將圖片移到單獨一行",
+    "search_unavailable": "便笺暫時無法載入，其他搜尋結果仍可使用。"
   },
   "updates": {
     "idle": "檢查是否有新版本",
@@ -613,5 +623,11 @@
     "conflict": "快速鍵被佔用或無法使用，已保留原設定，請換一組。",
     "description": "選視窗或區域，標註後複製或儲存。",
     "start": "開始截圖"
-  }
+  },
+  "image_preview": {
+    "open": "開啟圖片"
+  },
+  "storage.remove_draft_image": "移除{{name}}",
+  "storage.image_selection_limit": "每則記錄最多可選擇 12 張圖片",
+  "storage.unsupported_image": "暫不支援這種圖片格式"
 }

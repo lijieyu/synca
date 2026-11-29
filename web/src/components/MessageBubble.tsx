@@ -1,3 +1,4 @@
+import {openImagePreview} from '../utils/imagePreview';
 import { formatMessageTime } from '../utils/messageTime';
 import { LockKeyhole } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -210,20 +211,10 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
 
   const handleImageOpen = async () => {
     if (expired || !message.imageUrl || isProcessing || isImageOpening) return;
-    const previewWindow = window.open('', '_blank');
-    if (previewWindow) {
-      previewWindow.opener = null;
-    }
     setIsImageOpening(true);
-    try {
-      const objectUrl = await api.openProtectedFile(message.imageUrl, message.attachmentExpiresAt);
-      openPreview(objectUrl, previewWindow);
-    } catch (e) {
-      previewWindow?.close();
-      reportError(e);
-    } finally {
-      setIsImageOpening(false);
-    }
+    try { await openImagePreview(message.imageUrl, message.attachmentExpiresAt); }
+    catch (e) { reportError(e); }
+    finally { setIsImageOpening(false); }
   };
 
   const handleImageKeyDown = (event: React.KeyboardEvent) => {

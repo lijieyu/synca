@@ -1,0 +1,5 @@
+.markdown-image-row{display:flex;align-items:flex-start;gap:8px;position:relative;margin-block:12px;max-width:100%;min-height:32px}
+.markdown-image-row>*{flex:1 1 0;min-width:0}
+.markdown-image-row [data-scratch-image]{flex:1 1 0;min-width:0;position:relative;cursor:grab;line-height:0}
+.markdown-image-row img{display:block;max-width:100%;width:100%;height:auto;max-height:450px;object-fit:contain;border-radius:8px}
+.markdown-image-row>*:only-child{flex:0 1 320px}

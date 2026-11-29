@@ -586,7 +586,17 @@
     "delete_image": "Delete this unused image? Offline drafts on another device may still need it.",
     "image_in_use": "The image is used by a record, the scratchpad or a conflict copy, or deletion failed.",
     "editor": "Markdown scratchpad",
-    "placeholder": "Pick up where you left off…\nWrite Markdown, or paste and insert images."
+    "placeholder": "Pick up where you left off…\nWrite Markdown, or paste and insert images.",
+    "concurrent_notice": "Another device changed this text. Both versions have been kept.",
+    "resolve": "Review changes",
+    "concurrent_title": "Two changes to the same text",
+    "concurrent_detail": "These changes overlap. Choose which version to continue with; the other will be kept as a backup.",
+    "keep_editing": "Keep editing",
+    "this_device": "This device",
+    "other_device": "Other device",
+    "editor_error": "This edit could not be saved. Keep this page open and try again.",
+    "image_separate_row": "Move image to a separate row",
+    "search_unavailable": "Notes could not be loaded. Other search results are still available."
   },
   "updates": {
     "idle": "Check for a new version",
@@ -613,5 +623,11 @@
     "conflict": "The shortcut is unavailable. Your previous setting is kept. Try another combination.",
     "description": "Select a window or region, annotate, then copy or save.",
     "start": "Capture screen"
-  }
+  },
+  "image_preview": {
+    "open": "Open image"
+  },
+  "storage.remove_draft_image": "Remove {{name}}",
+  "storage.image_selection_limit": "Choose up to 12 images per record",
+  "storage.unsupported_image": "This image format isn’t supported"
 }

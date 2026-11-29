@@ -586,7 +586,17 @@
     "delete_image": "删除这张未使用图片？其他设备的离线便笺可能仍需它，请先确认。",
     "image_in_use": "图片仍被记录、便笺或冲突副本引用，或删除暂时失败。",
     "editor": "Markdown 便笺",
-    "placeholder": "在这里随时接着写…\n支持 Markdown，也可以粘贴或插入图片。"
+    "placeholder": "在这里随时接着写…\n支持 Markdown，也可以粘贴或插入图片。",
+    "concurrent_notice": "另一台设备也修改了这段内容，两个版本均已保留。",
+    "resolve": "查看并处理",
+    "concurrent_title": "这段内容有两处修改",
+    "concurrent_detail": "同一段文字无法自动合并。选择要继续使用的版本，另一份会保留备份。",
+    "keep_editing": "继续编辑",
+    "this_device": "此设备",
+    "other_device": "其他设备",
+    "editor_error": "暂时无法保存这次编辑，请保留当前页面并重试。",
+    "image_separate_row": "将图片移到单独一行",
+    "search_unavailable": "便笺暂时无法载入，其他搜索结果仍可使用。"
   },
   "updates": {
     "idle": "检查是否有新版本",
@@ -613,5 +623,11 @@
     "conflict": "快捷键被占用或不可用，已保留原设置，请换一组。",
     "description": "选窗口或区域，标注后复制或保存。",
     "start": "开始截图"
-  }
+  },
+  "image_preview": {
+    "open": "打开图片"
+  },
+  "storage.remove_draft_image": "移除{{name}}",
+  "storage.image_selection_limit": "每条记录最多可选择 12 张图片",
+  "storage.unsupported_image": "暂不支持这种图片格式"
 }
