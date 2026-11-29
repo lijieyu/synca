@@ -1083,8 +1083,13 @@ struct MessageListView: View {
         } label: {
             HStack(spacing: 10) {
                 if let color { Circle().fill(color).frame(width: 9, height: 9) }
-                else { Image(systemName: id == syncManager.scratchpadPseudoId ? "square.and.pencil" : id == syncManager.collectionsPseudoId ? "lock" : "square.grid.2x2")
-                    .frame(width: 24).accessibilityHidden(true) }
+                else {
+                    Group {
+                        if id == syncManager.collectionsPseudoId {
+                            Image("LibraryLock").resizable().scaledToFit().frame(width: 20, height: 20)
+                        } else { Image(systemName: id == syncManager.scratchpadPseudoId ? "square.and.pencil" : "square.grid.2x2") }
+                    }.frame(width: 24).accessibilityHidden(true)
+                }
                 Text(title).lineLimit(2)
                 Spacer()
                 if count > 0 {
@@ -1644,9 +1649,10 @@ struct MessageListView: View {
     @ViewBuilder
     private var emptyStateView: some View {
         VStack(spacing: 16) {
-            Image(systemName: syncManager.showingCollections ? "lock" : "lightbulb.fill")
-                .font(.system(size: 60))
-                .foregroundStyle(.secondary)
+            Group {
+                if syncManager.showingCollections { Image("LibraryLock").resizable().scaledToFit().frame(width: 60, height: 60) }
+                else { Image(systemName: "lightbulb.fill").font(.system(size: 60)) }
+            }.foregroundStyle(.secondary)
 
             Text(syncManager.showingCollections ? String(syncaLocalized: "collections.title") : "Synca")
                 .font(.system(size: 24, weight: .semibold))
