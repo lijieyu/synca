@@ -58,7 +58,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Windows contract and security regression
         working-directory: desktop
-        run: node --test update-policy.test.cjs updater.test.cjs windows-distribution.test.cjs store-manifest.test.cjs squirrel-release.test.cjs windows-compat.test.cjs capture.test.cjs
+        run: node --test update-policy.test.cjs updater.test.cjs windows-distribution.test.cjs store-manifest.test.cjs squirrel-release.test.cjs windows-compat.test.cjs capture.test.cjs windows-badge.test.cjs
       - name: Build website app and installer
         working-directory: desktop
         run: |
@@ -88,6 +88,9 @@ jobs:
             node build-windows-msix.mjs $env:SYNCA_WINDOWS_ARCH --ci
           }
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Native DPI-aware taskbar badge
+        working-directory: desktop
+        run: node windows-badge.smoke.mjs
       - name: Real Windows migration and UI evidence
         working-directory: desktop
         run: node windows-acceptance.mjs
