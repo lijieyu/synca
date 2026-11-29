@@ -94,9 +94,7 @@ function DesktopAccountMenu({ email, usage, onSettings, settingsShortcut, onFeed
       const index = nodes.indexOf(document.activeElement as HTMLElement);
       nodes[event.key === 'Home' ? 0 : event.key === 'End' ? nodes.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + nodes.length) % nodes.length]?.focus();
     }}>
-      <div className="account-menu-identity"><strong title={email || undefined}>{email || t('navigation.account')}</strong></div>
       <div role="menu" aria-label={t('navigation.account')}>
-        <hr role="separator"/>
         {items.map(({label, Icon, action}) => <button key={label} role="menuitem" aria-keyshortcuts={action === onSettings ? settingsShortcut : undefined} onClick={() => { close(); action(); }}><Icon size={16} aria-hidden="true"/><span>{label}</span></button>)}
         <hr role="separator"/>
         <button role="menuitem" onClick={() => { close(); onLogout(); }}><LogOut size={16} aria-hidden="true"/><span>{t('message_list.logout')}</span></button>
