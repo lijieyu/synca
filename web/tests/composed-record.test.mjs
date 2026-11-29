@@ -17,3 +17,10 @@ test('legacy code examples and foreign or edited noncanonical rows remain ordina
  assert.equal(splitComposedRecord(source+' other text',[id]),null);
  assert.deepEqual(splitComposedRecord(row,[id]),{caption:'',images:row});
 });
+test('rebuilds caption-only changes without changing the trusted image row or ordinary text',async()=>{
+ const {editedRecordBody}=await import('../src/markdown/composedRecord.ts');
+ const id2='00000000-0000-0000-0000-000000000002',images=row.replace(id,id2)+' '+row;
+ const original='Caption\n\n'+images,parts=splitComposedRecord(original,[id2,id]);
+ for(const caption of ['Caption!','All replaced','', '   '])assert.equal(editedRecordBody(caption,parts),caption.trim()?caption+'\n\n'+images:images);
+ assert.equal(editedRecordBody('ordinary',null),'ordinary');
+});

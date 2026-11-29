@@ -578,6 +578,9 @@
     "empty_detail": "儲存常用資料，隨時查找。"
   },
   "scratch": {
+    "caption_title": "編輯圖片說明",
+    "caption": "圖片說明",
+    "caption_images": "保留原有圖片（{{count}} 張）",
     "title": "便箋",
     "edit": "編輯",
     "preview": "預覽",

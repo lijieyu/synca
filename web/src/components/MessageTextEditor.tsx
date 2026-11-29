@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { api, MessageEditError, SessionExpiredError, type SyncaMessage } from '../api/client';
 import { pasteRichList } from '../utils/richListMarkdown';
 import { MESSAGE_TEXT_LIMIT, messageTextLength } from '../utils/messageText';
+import { splitComposedRecord, editedRecordBody } from '../markdown/composedRecord';
 import { Modal } from './Modal';
 
 interface Props {
@@ -14,7 +15,9 @@ interface Props {
 /** Owned by the list, so polling, category changes and row reordering preserve the draft. */
 export const MessageTextEditor: React.FC<Props> = ({ message, onCancel, onSaved }) => {
   const { t } = useTranslation();
-  const [draft, setDraft] = useState(message.textContent ?? '');
+  const [parts] = useState(() => splitComposedRecord(message.textContent ?? '', message.composedImageIds));
+  const originalCaption = parts?.caption ?? message.textContent ?? '';
+  const [draft, setDraft] = useState(originalCaption);
   const [errorMessage, setErrorMessage] = useState('');
   const [sessionExpired, setSessionExpired] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -27,9 +30,10 @@ export const MessageTextEditor: React.FC<Props> = ({ message, onCancel, onSaved 
   useEffect(() => {
     if (!isSaving && (errorMessage || sessionExpired)) inputRef.current?.focus();
   }, [isSaving, errorMessage, sessionExpired]);
-  const hasChanges = draft !== (message.textContent ?? '');
-  const characterCount = messageTextLength(draft);
-  const canSave = hasChanges && !isSaving && !sessionExpired && Boolean(draft.trim()) && characterCount <= MESSAGE_TEXT_LIMIT;
+  const hasChanges = draft !== originalCaption;
+  const body = editedRecordBody(draft, parts);
+  const characterCount = messageTextLength(body);
+  const canSave = hasChanges && !isSaving && !sessionExpired && Boolean(body.trim()) && characterCount <= MESSAGE_TEXT_LIMIT;
   useEffect(() => {
     if (!hasChanges) return;
     const preserveDraft = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
@@ -45,7 +49,7 @@ export const MessageTextEditor: React.FC<Props> = ({ message, onCancel, onSaved 
     if (!canSave || saveInFlight.current) return;
     saveInFlight.current = true; setIsSaving(true); setErrorMessage('');
     try {
-      const updated = await api.updateMessageText(message.id, draft, message.updatedAt);
+      const updated = await api.updateMessageText(message.id, body, message.updatedAt);
       onSaved(updated);
     } catch (error) {
       if (error instanceof SessionExpiredError) setSessionExpired(true);
@@ -56,7 +60,7 @@ export const MessageTextEditor: React.FC<Props> = ({ message, onCancel, onSaved 
   };
 
   return <>
-    <Modal title={t('message_edit.title')} message=""
+    <Modal title={t(parts?'scratch.caption_title':'message_edit.title')} message=""
       confirmText={t(isSaving ? 'message_edit.saving' : 'common.save')} cancelText={t('common.cancel')}
       onConfirm={() => void save()} onCancel={cancel} confirmDisabled={!canSave} cancelDisabled={isSaving}
       className="message-text-editor" closeDisabled={isSaving}>
@@ -70,12 +74,13 @@ export const MessageTextEditor: React.FC<Props> = ({ message, onCancel, onSaved 
         }}
         onPaste={event => pasteRichList(event, setDraft)}
         onChange={event => setDraft(event.target.value)} data-initial-focus
-        aria-label={t('message_edit.content')} aria-invalid={characterCount > MESSAGE_TEXT_LIMIT || undefined} aria-describedby={`${inputId}-count`}
+        aria-label={t(parts?'scratch.caption':'message_edit.content')} aria-invalid={characterCount > MESSAGE_TEXT_LIMIT || undefined} aria-describedby={`${inputId}-count`}
         onKeyDown={event => {
           if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !event.nativeEvent.isComposing) {
             event.preventDefault(); void save();
           }
         }} />
+      {parts && <p className="message-editor-count">{t('scratch.caption_images',{count:parts.images.split(' ').length})}</p>}
       <p id={`${inputId}-count`} className={`message-editor-count${characterCount > MESSAGE_TEXT_LIMIT ? ' over-limit' : ''}`}>{characterCount} / {MESSAGE_TEXT_LIMIT}</p>
       {(sessionExpired || errorMessage) && <p className="message-editor-error" role="alert">{sessionExpired ? t('message_edit.session_expired') : errorMessage}</p>}
     </Modal>

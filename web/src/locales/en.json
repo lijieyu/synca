@@ -578,6 +578,9 @@
     "empty_detail": "Keep useful information close at hand."
   },
   "scratch": {
+    "caption_title": "Edit caption",
+    "caption": "Caption",
+    "caption_images": "Images kept with this record ({{count}})",
     "title": "Scratchpad",
     "edit": "Edit",
     "preview": "Preview",

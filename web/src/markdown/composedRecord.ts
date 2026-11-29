@@ -9,3 +9,8 @@ export function splitComposedRecord(source:string,ids:readonly string[]|undefine
  if(!matches.every(match=>allowed.has(match[1].toLowerCase())))return null;
  return {caption:split<0?'':source.slice(0,split),images:suffix};
 }
+
+export function editedRecordBody(caption:string,parts:ReturnType<typeof splitComposedRecord>):string {
+ if(!parts)return caption;
+ return caption.trim()?caption+'\n\n'+parts.images:parts.images;
+}

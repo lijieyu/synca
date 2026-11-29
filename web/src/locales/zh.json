@@ -578,6 +578,9 @@
     "empty_detail": "保存常用资料，随时查找。"
   },
   "scratch": {
+    "caption_title": "编辑图片说明",
+    "caption": "图片说明",
+    "caption_images": "保留原有图片（{{count}} 张）",
     "title": "便笺",
     "edit": "编辑",
     "preview": "预览",
