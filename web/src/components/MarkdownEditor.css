@@ -27,5 +27,6 @@ body:has(.scratch-editor[data-image-dragging]) .prosemirror-dropcursor-block,bod
 .scratch-image-drop-indicator{position:fixed;visibility:hidden;pointer-events:none;background:var(--accent-color);box-shadow:0 0 0 1px var(--bg-color);border-radius:3px;z-index:2100}
 @container(max-width:100px){.scratch-editor .image-toolbar{flex-direction:column}}
 
-.scratch-editor .markdown-owned-image[draggable=true]{cursor:grab}
+.scratch-editor .markdown-owned-image[draggable=true]{cursor:pointer}
+.scratch-editor .markdown-owned-image[draggable=true]:active{cursor:grabbing}
 .scratch-editor[data-image-dragging] .markdown-owned-image{cursor:grabbing}
