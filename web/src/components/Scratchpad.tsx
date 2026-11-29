@@ -10,7 +10,7 @@ import {Toast} from './Toast';
 import {ScratchSyncCoordinator,ScratchFailureWindow,editedScratchDraft,type ScratchSyncFeedback} from '../utils/scratchSync';
 import './Scratchpad.css';
 
-export function Scratchpad({account,searchText,searchNonce,active=true}:{account:string;searchText?:string;searchNonce?:number;active?:boolean}) {
+export function Scratchpad({account,searchText,searchNonce,active=true,focusRequest=0}:{account:string;focusRequest?:number;searchText?:string;searchNonce?:number;active?:boolean}) {
  const {t,i18n}=useTranslation();const key=`synca:scratchpad:v1:${account}`;
  const writer=useRef(crypto.randomUUID());const session=useRef(localStorage.getItem('authToken'));
  const sameSession=()=>session.current===localStorage.getItem('authToken');
@@ -122,7 +122,7 @@ export function Scratchpad({account,searchText,searchNonce,active=true}:{account
    <button type="button" disabled={!searchState.total} aria-label={t('scratch.search_next')} title={t('scratch.search_next')} onClick={()=>editor.current?.moveSearch(1)}><ArrowDown size={16}/></button>
    <button type="button" aria-label={t('scratch.search_close')} title={t('scratch.search_close')} onClick={()=>{editor.current?.clearSearch();setQuery('');}}><X size={16}/></button>
   </div>}
-  <div className="scratch-content"><MarkdownEditor onSearchState={setSearchState} disabled={!active||!sameSession()} ref={editor} onCompositionChange={active=>{if(active)composition.current.start();else{const pending=composition.current.finish();if(alive.current&&sameSession()&&pending)conflict(pending);void syncRef.current();}}} value={draft.content} onChange={edit} onImages={upload} onError={()=>setError('scratch.editor_error')} label={t('scratch.editor')} placeholder={t('scratch.placeholder')}/></div>
+  <div className="scratch-content"><MarkdownEditor focusRequest={focusRequest} onSearchState={setSearchState} disabled={!active||!sameSession()} ref={editor} onCompositionChange={active=>{if(active)composition.current.start();else{const pending=composition.current.finish();if(alive.current&&sameSession()&&pending)conflict(pending);void syncRef.current();}}} value={draft.content} onChange={edit} onImages={upload} onError={()=>setError('scratch.editor_error')} label={t('scratch.editor')} placeholder={t('scratch.placeholder')}/></div>
   {active&&toast&&<Toast message={t(toast.message)} visible onClose={()=>setToast(undefined)} variant={toast.variant} duration={toast.variant==='error'?5000:2400}/>}
   {active&&resolveOpen&&remote&&<Modal title={t('scratch.concurrent_title')} message={t('scratch.concurrent_detail')} confirmText={t('scratch.use_local')} cancelText={t('scratch.keep_editing')} onConfirm={useLocal} onCancel={()=>setResolveOpen(false)} leadingActionText={t('scratch.use_cloud')} onLeadingAction={()=>void useCloud()} size="large"><div className="scratch-comparison"><section><h3>{t('scratch.this_device')}</h3><pre>{draft.content}</pre></section><section><h3>{t('scratch.other_device')}</h3><pre>{remote.content}</pre></section></div></Modal>}
  </section>;

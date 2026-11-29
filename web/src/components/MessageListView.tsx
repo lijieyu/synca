@@ -130,6 +130,7 @@ export const MessageListView: React.FC = () => {
   const [categories, setCategories] = useState<MessageCategory[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [composerFocusRequest, requestComposerFocus] = useState(0);
+  const [noteFocusRequest,requestNoteFocus]=useState(0);
   const [showScratchpad, setShowScratchpad] = useState(false);
   const [scratchpadMounted,setScratchpadMounted]=useState(false);
   const [scratchSearch,setScratchSearch]=useState<{text?:string;nonce:number}>();
@@ -705,11 +706,11 @@ export const MessageListView: React.FC = () => {
               <CategoryTodoBadge count={allTodoCount} />
               <Check className="category-selection-check" size={13} aria-hidden="true" />
             </button>
-            <button className={`category-chip category-top-level ${showScratchpad ? 'active' : ''}`} aria-pressed={showScratchpad} onClick={()=>{setScratchpadMounted(true);setShowScratchpad(true);setScratchSearch(undefined);setDrawerOpen(false);setSearchTarget(null);}}>
+            <button className={`category-chip category-top-level ${showScratchpad ? 'active' : ''}`} aria-pressed={showScratchpad} onClick={()=>{requestNoteFocus(value=>value+1);setScratchpadMounted(true);setShowScratchpad(true);setScratchSearch(undefined);setDrawerOpen(false);setSearchTarget(null);}}>
               <NotebookPen size={16} aria-hidden="true"/>{t('scratch.title')}
               <Check className="category-selection-check" size={13} aria-hidden="true" />
             </button>
-            <button className={`category-chip category-top-level ${!showScratchpad && showCollections ? 'active' : ''}`} aria-pressed={!showScratchpad && showCollections} onClick={() => { setShowScratchpad(false); setShowCollections(true); setDrawerOpen(false); setSearchTarget(null); }}>
+            <button className={`category-chip category-top-level ${!showScratchpad && showCollections ? 'active' : ''}`} aria-pressed={!showScratchpad && showCollections} onClick={() => { setShowScratchpad(false); setShowCollections(true); setDrawerOpen(false); setSearchTarget(null); requestComposerFocus(value=>value+1); }}>
               <LockKeyhole size={16} aria-hidden="true"/>{t('collections.title')}
               <Check className="category-selection-check" size={13} aria-hidden="true" />
             </button>
@@ -792,7 +793,7 @@ export const MessageListView: React.FC = () => {
             {!showScratchpad && !showCollections && <button className="header-btn" disabled={!completed.length || clearing} onClick={requestClearCompleted} aria-label={t('message_list.clear_completed')} {...shortcutAttributes('clear-completed', t('message_list.clear_completed'))}><BroomIcon size={18} /></button>}
           </div>
         </header>
-        {scratchpadMounted&&<div className="scratch-panel" style={{display:showScratchpad?'flex':'none',flex:1,minHeight:0}}>{userId?<React.Suspense fallback={<AppLoading/>}><Scratchpad key={userId} account={userId} active={showScratchpad} searchText={scratchSearch?.text} searchNonce={scratchSearch?.nonce}/></React.Suspense>:<AppLoading/>}</div>}
+        {scratchpadMounted&&<div className="scratch-panel" style={{display:showScratchpad?'flex':'none',flex:1,minHeight:0}}>{userId?<React.Suspense fallback={<AppLoading/>}><Scratchpad key={userId} account={userId} active={showScratchpad} focusRequest={noteFocusRequest} searchText={scratchSearch?.text} searchNonce={scratchSearch?.nonce}/></React.Suspense>:<AppLoading/>}</div>}
         {!showScratchpad && <>
           <div className="message-list" ref={listRef} onScroll={recordScroll} tabIndex={-1} role="region" aria-label={heading}>
             {isLoading && messages.length === 0 && <AppLoading overlay />}

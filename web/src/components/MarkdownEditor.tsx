@@ -25,6 +25,7 @@ interface Props {
  onImages:(files:File[])=>Promise<SyncaMessage[]>;
  onError:(error:unknown)=>void;
  disabled?:boolean;
+ focusRequest?:number;
  label:string;
  placeholder:string;
  onSearchState?:(state:{total:number;index:number})=>void;
@@ -64,6 +65,7 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
  const suppressImageClick=useRef(false);
  const uploads=useRef(new Set<{pos:number}>());
  const fileInput=useRef<HTMLInputElement>(null);
+ const lastFocusRequest=useRef(0);
  const surface=useRef<HTMLDivElement>(null);
  const clearDrop=()=>{if(dropIndicator.current)dropIndicator.current.style.visibility='hidden';};
  const finishDrag=(reconcile=true)=>{const active=dragged.current!==null;dragged.current=null;pointerCleanup.current?.();pointerCleanup.current=null;surface.current?.querySelector('[data-image-dragging]')?.removeAttribute('data-image-dragging');document.body.removeAttribute('data-synca-image-dragging');clearDrop();dragGhost.current?.remove();dragGhost.current=null;if(active&&reconcile)setCompositionEpoch(value=>value+1);};
@@ -247,6 +249,18 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
   },
  }),[editor]);
  useEffect(()=>{if(editor)editor.setEditable(!props.disabled,false);},[editor,props.disabled]);
+ useEffect(()=>{
+  const request=props.focusRequest??0;
+  if(!editor||editor.isDestroyed||props.disabled||request<=lastFocusRequest.current)return;
+  const frame=requestAnimationFrame(()=>{
+   if(editor.isDestroyed)return;lastFocusRequest.current=request;
+   if(document.querySelector('[role="dialog"],.settings-veil'))return;
+   const focused=document.activeElement;
+   if(focused instanceof HTMLElement&&!editor.view.dom.contains(focused)&&focused.matches('input,textarea,[contenteditable="true"]'))return;
+   editor.view.focus();
+  });
+  return()=>cancelAnimationFrame(frame);
+ },[editor,props.disabled,props.focusRequest]);
  useEffect(()=>{
   if(!editor||props.value===lastEmitted.current)return;
   // Acknowledge local saves without resetting selection/history; only remote changes replace content.
