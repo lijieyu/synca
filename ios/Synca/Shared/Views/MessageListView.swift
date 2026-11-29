@@ -1135,17 +1135,11 @@ struct MessageListView: View {
                             Text(api.currentUserEmail ?? String(syncaLocalized: "account.and_plan"))
                                 .font(.subheadline.weight(.medium)).lineLimit(1).truncationMode(.middle)
                             Spacer(minLength: 8)
-                            Image(systemName: "gearshape").font(.system(size: 19)).foregroundStyle(.secondary)
-                                .accessibilityHidden(true)
                         }.padding(.horizontal, drawerContentInset)
                          .frame(minHeight: 44).contentShape(Rectangle())
                     }.accessibilityIdentifier("drawer-settings").keyboardShortcut(",", modifiers:.command)
                      .accessibilityLabel(Text("settings.title") + Text("、" + (api.currentUserEmail ?? String(syncaLocalized: "account.and_plan"))))
                     if let status = accessManager.status {
-                        IOSPlanShortcut(status: status,
-                            onUpgrade: { toggleDrawer(false); showIOSUpgrade = true },
-                            onAccount: { toggleDrawer(false); showAccountInfo = true })
-                            .padding(.horizontal, drawerContentInset)
                         DailyQuotaView(status: status).padding(.horizontal, drawerContentInset)
                             .accessibilityIdentifier("drawer-daily-quota")
                     }
