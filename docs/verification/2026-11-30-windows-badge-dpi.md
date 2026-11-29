@@ -64,3 +64,20 @@ build check.
 Measurements and the requested 100/125/150/200% contact sheet are in
 `/Users/haer/Documents/ChatGPT/Synca/acceptance/windows-badge-centering-20261130/`:
 `ink-centering.json` and `centered-badges-contact-sheet.png`.
+
+## Follow-up: optical alignment of the single 1
+
+Only `count == 1` receives a 0.5 logical-pixel leftward correction. Its Segoe UI
+outline is asymmetric: although the bounds were centered, stroke weight was
+0.648/0.765/0.917/1.204 physical pixels to the right at 100/125/150/200%.
+The correction reduces those offsets to 0.112/0.124/0.136/0.204 pixels. Font size,
+color and vertical placement are unchanged. This is an explicit optical
+exception to the bounding-box alignment checked above.
+
+The stroke-weight regression failed before the change and passes afterwards.
+All 49 native renders pass; the seven single-1 vertical ink bounds are unchanged,
+and all 42 images for other counts are pixel-identical to the prior renderer.
+The installed user app was not changed. Actual Windows GDI+ before/after PNGs,
+measurements and the 100/125/150/200% comparison are preserved in
+`/Users/haer/Documents/ChatGPT/Synca/acceptance/windows-badge-one-optical-20261130/`:
+`before/`, `after/`, `pixel-comparison.json`, `one-before-after.png`.
