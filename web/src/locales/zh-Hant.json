@@ -674,7 +674,8 @@
     "zoom_in": "放大",
     "download": "下載圖片",
     "previous": "上一張",
-    "next": "下一張"
+    "next": "下一張",
+    "open": "開啟圖片"
   },
   "storage.remove_draft_image": "移除{{name}}",
   "storage.image_selection_limit": "每則記錄最多可選擇 12 張圖片",

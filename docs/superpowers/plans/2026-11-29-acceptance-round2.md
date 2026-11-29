@@ -54,8 +54,10 @@
 - Bottom alignment survives images/font/layout growth without overriding intentional upward scrolling.
 - Auto cleanup must not turn hidden recovery/legacy references into broken content.
 
-- [ ] Implement and locally commit four domains with targeted tests.
-- [ ] Integrate translations, shared interfaces, desktop patch; single Web/backend/desktop build and affected suite.
-- [ ] One final independent review, one grouped fixes pass if needed.
+- [x] Implement and locally commit four domains with targeted tests.
+- [x] Integrate translations, shared interfaces, desktop patch; single Web/backend/desktop build and affected suite.
+- [x] One final independent review, one grouped fixes pass if needed.
 - [ ] Deploy necessary backend plus Preview with DB backup and production-Web checksum guard.
 - [ ] Actual browser verification, screenshot artifacts, concise acceptance handoff.
+
+Delivery status: Preview frontend deployed; backend activation blocked by automatic approval review because it changes production. Browser evidence captured for navigation, search, viewer, menus and modal. Browser tool disconnect prevented remaining upload/drag/narrow/dark reruns; no claim of complete device regression. See docs/verification/2026-11-29-acceptance-round2.md.

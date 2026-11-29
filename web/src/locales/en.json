@@ -674,7 +674,8 @@
     "zoom_in": "Zoom in",
     "download": "Download image",
     "previous": "Previous image",
-    "next": "Next image"
+    "next": "Next image",
+    "open": "Open image"
   },
   "storage.remove_draft_image": "Remove {{name}}",
   "storage.image_selection_limit": "Choose up to 12 images per record",
