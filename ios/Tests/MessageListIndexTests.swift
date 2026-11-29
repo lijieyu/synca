@@ -7,7 +7,31 @@ struct MessageListIndexTests {
                      isCleared: cleared, isDeleted: false, createdAt: date, updatedAt: date)
     }
 
+    static func testCompositionDraft() throws {
+        // Real, locally staged PNG data must survive timeout and navigation until acknowledgement.
+        let pngSample = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aOz8AAAAASUVORK5CYII=")!
+        var draft = CompositionDraft()
+        try draft.append([pngSample, pngSample])
+        do { try draft.append(Array(repeating: pngSample, count: 11)); preconditionFailure("cap exceeded") }
+        catch CompositionDraft.ValidationError.images {}
+        do { try draft.append([Data("no image".utf8)]); preconditionFailure("invalid image") }
+        catch CompositionDraft.ValidationError.images {}
+        let first = draft.beginSend(text: "draft", categoryId: "original", isCollected: true)
+        let retry = draft.beginSend(text: "draft", categoryId: nil, isCollected: false)
+        precondition(retry.id == first.id && retry.categoryId == "original" && retry.isCollected && retry.images.count == 2)
+        draft.remove(at: 1)
+        precondition(!draft.finish(first, currentText: "draft") && draft.items.count == 1)
+        let edited = draft.beginSend(text: "edited", categoryId: nil, isCollected: false)
+        precondition(edited.id != first.id && edited.categoryId == "original" && edited.images == [pngSample])
+        precondition(!draft.finish(edited, currentText: "new unsent caption") && draft.items.isEmpty)
+        let megabyte = 1024 * 1024
+        precondition(RecordComposition.canAppendBytes(20 * megabyte, to: 180 * megabyte))
+        precondition(!RecordComposition.canAppendBytes(45 * megabyte, to: 180 * megabyte))
+        precondition(!RecordComposition.canAppendBytes(Int.max, to: Int.max))
+    }
+
     static func main() async throws {
+        try testCompositionDraft()
         let assetID = UUID().uuidString.lowercased()
         let suffix = "![](synca-image:\(assetID))"
         precondition(RecordComposition.split("Unclosed `\n\n" + suffix, ids: [assetID])?.caption == "Unclosed `")
