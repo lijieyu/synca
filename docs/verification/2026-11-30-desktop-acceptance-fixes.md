@@ -8,6 +8,9 @@ installed-app replacement, TestFlight submission, or user-data migration.
 - Screenshot annotation controls stay visible and retain their position during
   rectangle, arrow and mosaic drawing. Initial region selection still has no
   annotation toolbar until there is a selection.
+- Windows taskbar overlays are drawn in-process at the window's actual DPI,
+  avoiding Electron's fixed 16-pixel resampling. Counts, clearing and fallback
+  were exercised in the existing Windows 11 VM at 200% scale.
 - Mac About reads the distributed bundle's actual version/build. The inspected
   Mini installation has plist build 116 and stale JSON build 89; the old runtime
   trusted the latter. This is evidence for the Mini package, not a direct
@@ -34,13 +37,26 @@ installed-app replacement, TestFlight submission, or user-data migration.
   smoke uses synthetic frames; actual native frame capture is verified separately.
 - Complete Mac local-preview package and strict deep ad-hoc signature verification
   passed. This is a local packaging check, not a TestFlight sandbox installation.
+- The final packaged native addon captured 3840×2160 three times in 193/121/119 ms
+  with a continuously responsive JS event loop. Its independent display-mode
+  baseline catches the initially found 1920×1080 logical/backing-pixel mismatch.
+- Windows native renderer: 42 count/DPI combinations passed. ARM64 and x64 addons
+  compiled; real ARM64 Electron applied 1/16/99/99+, cleared the badge, rejected
+  invalid handles and used no legacy fallback. Actual x64/MSVC runtime validation
+  is wired into the existing Windows Runner but has not been dispatched.
 - Shortcut UI/dispatch and version metadata evidence are in the linked records.
+- Isolated real Windows Electron verified all four native shortcut actions and
+  menu single dispatch, recording/IME/repeat suppression, actual OS global-key
+  conflicts preserving the prior choice, restart persistence and Windows-default
+  restoration. Evidence: `acceptance/windows-shortcuts-20261130/results.json`
+  under the user's Synca documents directory.
 
 ## Related evidence
 
 - [Custom shortcuts](2026-11-30-desktop-custom-shortcuts.md)
 - [Distributed Mac build identity](2026-11-30-mac-distributed-build-identity.md)
 - [Native Mac capture](2026-11-30-mac-native-capture.md)
+- [Windows taskbar badge](2026-11-30-windows-badge-dpi.md)
 - Screenshots: `/Users/haer/Documents/ChatGPT/Synca/artifacts/2026-11-30-desktop-fixes/`
 
 ## Device acceptance
@@ -55,3 +71,6 @@ installed-app replacement, TestFlight submission, or user-data migration.
    verify no incorrect permission prompt or rainbow wait cursor. Its exact
    previous machine state was not inspected. New signed TestFlight behavior and
    macOS 13/multi-monitor operation remain device-specific acceptance boundaries.
+5. Windows: inspect taskbar numerals at the current scaling setting, then change
+   and restore a shortcut in Settings → General; confirm it still works after
+   relaunch. Do not change display settings merely to repeat the automated checks.
