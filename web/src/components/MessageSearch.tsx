@@ -10,6 +10,7 @@ import type { SearchMatchRange } from '../utils/messageSearch';
 import {useAuth} from '../contexts/AuthContext';
 import {localScratchCopies,type ScratchDocument} from '../utils/scratchpad';
 import {parseMarkdown,type MarkdownNode} from '../markdown/parse';
+import {findTextRanges} from '../utils/noteSearch';
 const SCRATCH_ID='@scratchpad';
 const scratchText=(source:string)=>{const text=(node:MarkdownNode):string=>node.value??node.alt??(node.children??[]).map(text).join(['paragraph','heading','strong','emphasis','delete','underline','link'].includes(node.type)?'':'\n');return parseMarkdown(source).children.map(text).join('\n');};
 interface ResultPreview { id:string; preview:{text:string;ranges:SearchMatchRange[]}; filenameRanges:SearchMatchRange[] }
@@ -86,7 +87,8 @@ export function MessageSearch({query,onQueryChange,messages,categories,currentCa
     {query.trim() && hasCompletedQuery && !error && !results.length && <div className="message-search-empty" role="status"><p>{t('search.empty')}</p></div>}
     {query.trim() && <div className={`message-search-results${!results.length ? ' is-empty' : ''}`} aria-busy={refreshing}>
       {results.map(({message,match})=>{
-        if(!message)return <button className="message-search-result" key={SCRATCH_ID} onClick={()=>{restoreFocus.current=false;onSelectScratch?.(match.preview.ranges[0]?match.preview.text.slice(match.preview.ranges[0].start,match.preview.ranges[0].end):query);}}><span className="message-search-preview"><HighlightedText text={match.preview.text} ranges={match.preview.ranges}/></span><span className="message-search-meta"><span className="message-search-category"><NotebookPen size={14}/>{t('scratch.title')}</span>{scratch?.updatedAt&&<time dateTime={scratch.updatedAt}>{formatMessageTime(scratch.updatedAt,i18n.language,t('message.date.yesterday'))}</time>}</span></button>;
+        const noteTerm=query;
+        if(!message)return <button className="message-search-result" key={SCRATCH_ID} onClick={()=>{restoreFocus.current=false;onSelectScratch?.(noteTerm);}}><span className="message-search-preview"><HighlightedText text={match.preview.text} ranges={match.preview.ranges}/></span><span className="message-search-meta"><span className="message-search-category"><NotebookPen size={14}/>{t('scratch.title')}</span><span>{t('scratch.search_matches',{count:findTextRanges(scratchText(scratch?.content??''),noteTerm).length})}</span>{scratch?.updatedAt&&<time dateTime={scratch.updatedAt}>{formatMessageTime(scratch.updatedAt,i18n.language,t('message.date.yesterday'))}</time>}</span></button>;
         const category=categories.find(item=>item.id===message.categoryId);return <button className="message-search-result" key={message.id} onClick={()=>{restoreFocus.current=false;if(!onSelect(message.id, match.preview.ranges[0] ? match.preview.text.slice(match.preview.ranges[0].start,match.preview.ranges[0].end) : undefined)){restoreFocus.current=true;setError(true);}}}>
         <span className="message-search-preview"><HighlightedText text={match.preview.text} ranges={match.preview.ranges}/></span>
         {message.textContent && message.fileName && <span className="message-search-file"><HighlightedText text={message.fileName} ranges={match.filenameRanges}/></span>}

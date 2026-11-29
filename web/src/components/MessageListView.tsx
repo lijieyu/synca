@@ -773,6 +773,7 @@ export const MessageListView: React.FC = () => {
                 <PanelLeft size={19} aria-hidden="true"/>{!showScratchpad && selectedCategory && <i style={categoryStyle(selectedCategory.colorHex,selectedCategory.color)} aria-hidden="true" />}<strong>{heading}</strong>
               </button> : heading}
             </h1>
+            <span id="scratch-header-time" hidden={!showScratchpad}/>
             {!showScratchpad && (showCollections ? (
               <CategoryAssignmentMenu categories={categories} categoryId={collectionCategory} allCategoryId={ALL_CATEGORY_ID}
                 onChange={id => { setCollectionCategory(id); setSearchTarget(null); }} />

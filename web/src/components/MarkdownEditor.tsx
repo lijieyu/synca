@@ -8,10 +8,11 @@ import {OwnedMarkdownImage} from './MarkdownImage';
 import {markdownToEditor,editorToMarkdown,type EditorNode} from '../markdown/editorDocument';
 import {editorExtensions,OwnedImage,moveImage} from '../markdown/editorExtensions';
 import './MarkdownEditor.css';
+import {NoteSearch,noteSearchKey} from '../markdown/editorSearch';
 import {imageInsertion} from '../utils/imageGeometry';
 import {useTranslation} from 'react-i18next';
 
-export interface MarkdownEditorHandle {chooseImages:()=>void;focusMatch:(text:string)=>boolean}
+export interface MarkdownEditorHandle {chooseImages:()=>void;setSearch:(text:string)=>boolean;moveSearch:(delta:number)=>void;clearSearch:()=>void}
 interface Props {
  value:string;
  onChange:(source:string)=>void;
@@ -20,6 +21,7 @@ interface Props {
  disabled?:boolean;
  label:string;
  placeholder:string;
+ onSearchState?:(state:{total:number;index:number})=>void;
  onCompositionChange?:(active:boolean)=>void;
 }
 type DropTarget={row:number;mode:'inside'|'before'|'after';index:number;element:HTMLElement;lineLeft?:number};
@@ -70,7 +72,7 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
   </NodeViewWrapper>;
  }
  const editor=useEditor({
-  extensions:editorExtensions(t('message_task.label')).map(extension=>extension.name==='ownedImage'?OwnedImage.extend({addNodeView(){return ReactNodeViewRenderer(ImageView);}}):extension),
+  extensions:[...editorExtensions(t('message_task.label')).map(extension=>extension.name==='ownedImage'?OwnedImage.extend({addNodeView(){return ReactNodeViewRenderer(ImageView);}}):extension),NoteSearch],
   content:initialDocument,
   editable:!props.disabled,
   editorProps:{
@@ -116,7 +118,13 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
     return true;
    },
   },
-  onTransaction:({transaction})=>{for(const pending of uploads.current)pending.pos=transaction.mapping.map(pending.pos,1);},
+  onTransaction:({transaction,editor})=>{
+   for(const pending of uploads.current)pending.pos=transaction.mapping.map(pending.pos,1);
+   if(transaction.docChanged||transaction.getMeta(noteSearchKey)){
+    const state=noteSearchKey.getState(editor.state);
+    if(state)latest.current.onSearchState?.({total:state.matches.length,index:state.index});
+   }
+  },
   onCreate:({editor})=>{editor.view.dom.dataset.empty=String(editor.isEmpty);},
   onUpdate:({editor})=>{
    editor.view.dom.dataset.empty=String(editor.isEmpty);
@@ -134,16 +142,26 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
    const chain=editor.chain();if(!latest.current.disabled)chain.focus();chain.insertContentAt(Math.min(pending.pos,editor.state.doc.content.size),{type:'imageRow',content:assets.map(asset=>({type:'ownedImage',attrs:{src:`synca-image:${asset.id}`,alt:asset.fileName??'',title:null}}))}).run();
   }catch(error){if(!editor.isDestroyed)latest.current.onError(error);}finally{uploads.current.delete(pending);}
  }
- useImperativeHandle(ref,()=>({chooseImages:()=>fileInput.current?.click(),focusMatch:(text:string)=>{
-  if(!editor||!text)return false;let plain='';const positions:number[]=[];
-  editor.state.doc.descendants((node,pos)=>{
-   if(node.isBlock&&plain&&!plain.endsWith('\n')){plain+='\n';positions.push(pos);}
-   if(node.isText){plain+=node.text;for(let i=0;i<(node.text?.length??0);i++)positions.push(pos+i);}
-  });
-  const index=plain.toLocaleLowerCase().indexOf(text.toLocaleLowerCase());
-  if(index>=0){editor.commands.setTextSelection({from:positions[index],to:positions[index+text.length-1]+1});editor.commands.scrollIntoView();editor.commands.focus();}
-  return index>=0;
- }}),[editor]);
+ const revealMatch=()=>requestAnimationFrame(()=>{
+  if(!editor||editor.isDestroyed)return;
+  editor.view.dom.querySelector('.note-match-current')?.scrollIntoView({block:'nearest',inline:'nearest'});
+ });
+ useImperativeHandle(ref,()=>({
+  chooseImages:()=>fileInput.current?.click(),
+  setSearch:(query:string)=>{
+   if(!editor||editor.isDestroyed)return false;
+   editor.view.dispatch(editor.state.tr.setMeta(noteSearchKey,{query,index:0}).setMeta('skipTrailingNode',true));revealMatch();return true;
+  },
+  moveSearch:(delta:number)=>{
+   if(!editor||editor.isDestroyed)return;
+   const state=noteSearchKey.getState(editor.state);if(!state?.matches.length)return;
+   editor.view.dispatch(editor.state.tr.setMeta(noteSearchKey,{index:state.index+delta}).setMeta('skipTrailingNode',true));revealMatch();
+  },
+  clearSearch:()=>{
+   if(!editor||editor.isDestroyed)return;
+   editor.view.dispatch(editor.state.tr.setMeta(noteSearchKey,{query:''}).setMeta('skipTrailingNode',true));editor.view.dom.focus({preventScroll:true});
+  },
+ }),[editor]);
  useEffect(()=>{if(editor)editor.setEditable(!props.disabled,false);},[editor,props.disabled]);
  useEffect(()=>{
   if(!editor||props.value===lastEmitted.current)return;

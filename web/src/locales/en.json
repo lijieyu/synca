@@ -633,7 +633,12 @@
     "too_long": "Note too long",
     "too_long_detail": "Notes can contain up to 250,000 characters. Your text is kept on this device; shorten it to resume syncing.",
     "local_error_status": "Save failed",
-    "last_updated": "Last saved"
+    "last_updated": "Last saved",
+    "search_navigation": "Matches in note",
+    "search_previous": "Previous match",
+    "search_next": "Next match",
+    "search_close": "Close matches",
+    "search_matches": "{{count}} matches"
   },
   "updates": {
     "idle": "Check for a new version",

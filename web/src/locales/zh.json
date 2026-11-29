@@ -633,7 +633,12 @@
     "too_long": "内容过长",
     "too_long_detail": "便笺最多保存 250,000 个字符。内容已保留在本机，请缩短后自动同步。",
     "local_error_status": "本机保存失败",
-    "last_updated": "最后保存时间"
+    "last_updated": "最后保存时间",
+    "search_navigation": "便笺内匹配结果",
+    "search_previous": "上一处",
+    "search_next": "下一处",
+    "search_close": "关闭定位",
+    "search_matches": "共 {{count}} 处"
   },
   "updates": {
     "idle": "检查是否有新版本",

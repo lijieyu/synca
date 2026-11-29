@@ -633,7 +633,12 @@
     "too_long": "內容過長",
     "too_long_detail": "便箋最多儲存 250,000 個字元。內容已保留在本機，請縮短後自動同步。",
     "local_error_status": "本機儲存失敗",
-    "last_updated": "最後儲存時間"
+    "last_updated": "最後儲存時間",
+    "search_navigation": "便箋內符合結果",
+    "search_previous": "上一處",
+    "search_next": "下一處",
+    "search_close": "關閉定位",
+    "search_matches": "共 {{count}} 處"
   },
   "updates": {
     "idle": "檢查是否有新版本",
