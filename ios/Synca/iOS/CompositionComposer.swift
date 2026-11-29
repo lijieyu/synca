@@ -91,6 +91,7 @@ struct CompositionDraftImages: View {
                                         .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityIdentifier("staged-image-remove-" + item.id.uuidString)
                                 .accessibilityLabel(Text("message_edit.remove_image"))
                                 .accessibilityValue(Text("\(index + 1) / \(items.count)"))
                             }
@@ -145,6 +146,7 @@ struct CompositionSendButton: View {
                 .frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("record-send")
         .accessibilityLabel(Text(isSending ? "message_list.sending_placeholder" : "message_list.send"))
         .accessibilityValue(Text(progress.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? ""))
         .disabled(!enabled || isSending)

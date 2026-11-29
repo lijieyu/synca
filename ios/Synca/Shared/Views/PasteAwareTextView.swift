@@ -10,8 +10,8 @@ struct PasteAwareTextView: UIViewRepresentable {
     @Binding var text: String
     @Binding var height: CGFloat
     let isSending: Bool
-    let onImagePaste: (Data) -> Void
-    let onFilePaste: (PendingFileUpload) -> Void
+    let onImagePaste: @MainActor @Sendable (Result<[Data], Error>) -> Void
+    let onFilePaste: @MainActor @Sendable (PendingFileUpload) async -> Void
     let onSubmit: () -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -21,6 +21,7 @@ struct PasteAwareTextView: UIViewRepresentable {
     func makeUIView(context: Context) -> UITextView {
         let textView = PasteAwareUITextView()
         textView.delegate = context.coordinator
+        textView.accessibilityIdentifier = "record-composer"
         textView.onImagePaste = onImagePaste
         textView.onFilePaste = onFilePaste
         textView.backgroundColor = .clear
@@ -75,11 +76,11 @@ struct PasteAwareTextView: UIViewRepresentable {
     final class Coordinator: NSObject, UITextViewDelegate {
         @Binding var text: String
         @Binding var height: CGFloat
-        let onImagePaste: (Data) -> Void
-        let onFilePaste: (PendingFileUpload) -> Void
+        let onImagePaste: @MainActor @Sendable (Result<[Data], Error>) -> Void
+        let onFilePaste: @MainActor @Sendable (PendingFileUpload) async -> Void
         let onSubmit: () -> Void
 
-        init(text: Binding<String>, height: Binding<CGFloat>, onImagePaste: @escaping (Data) -> Void, onFilePaste: @escaping (PendingFileUpload) -> Void, onSubmit: @escaping () -> Void) {
+        init(text: Binding<String>, height: Binding<CGFloat>, onImagePaste: @escaping @MainActor @Sendable (Result<[Data], Error>) -> Void, onFilePaste: @escaping @MainActor @Sendable (PendingFileUpload) async -> Void, onSubmit: @escaping () -> Void) {
             _text = text
             _height = height
             self.onImagePaste = onImagePaste
@@ -110,8 +111,8 @@ struct PasteAwareTextView: UIViewRepresentable {
 }
 
 final class PasteAwareUITextView: UITextView {
-    var onImagePaste: ((Data) -> Void)?
-    var onFilePaste: ((PendingFileUpload) -> Void)?
+    var onImagePaste: (@MainActor @Sendable (Result<[Data], Error>) -> Void)?
+    var onFilePaste: (@MainActor @Sendable (PendingFileUpload) async -> Void)?
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         if action == #selector(paste(_:)) {
@@ -123,35 +124,51 @@ final class PasteAwareUITextView: UITextView {
 
     override func paste(_ sender: Any?) {
         let pasteboard = UIPasteboard.general
+        do {
+            let images = try pastedImageData()
+            if !images.isEmpty {
+                onImagePaste?(.success(images))
+                if let text = pastedPlainText(), !text.isEmpty { insertText(text) }
+                return
+            }
+        } catch { onImagePaste?(.failure(error)); return }
+        let providers = pastedFileProviders()
+        if !providers.isEmpty {
+            // Freeze callbacks before asynchronous providers resolve; navigation must not redirect a paste.
+            let fileHandler = onFilePaste
+            let imageHandler = onImagePaste
+            Task { @MainActor in
+                var images: [Data] = []
+                var bytes = 0
+                for provider in providers {
+                    let url: URL? = await withCheckedContinuation { continuation in
+                        provider.loadDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { data, _ in
+                            continuation.resume(returning: data.flatMap { URL(dataRepresentation: $0, relativeTo: nil) })
+                        }
+                    }
+                    guard let url, url.isFileURL else { imageHandler?(.failure(PasteImageError.invalid)); return }
+                    if PendingFileUpload.isSupportedImageURL(url) {
+                        let data = await Task.detached(priority: .userInitiated) { PendingFileUpload.imageData(from: url) }.value
+                        guard let data else { imageHandler?(.failure(PasteImageError.invalid)); return }
+                        bytes += data.count
+                        guard images.count < RecordComposition.maximumImages, bytes <= PendingFileUpload.maxFileSize else {
+                            imageHandler?(.failure(PasteImageError.invalid)); return
+                        }
+                        images.append(data)
+                    } else if let file = PendingFileUpload.read(from: url) {
+                        await fileHandler?(file)
+                    }
+                }
+                if !images.isEmpty { imageHandler?(.success(images)) }
+            }
+            return
+        }
         if pasteboard.hasStrings {
             if let text = pastedPlainText() { insertText(text) }
             else if !pasteboard.types.contains(UTType.html.identifier) { super.paste(sender) }
             return
         }
 
-        if let imageData = pastedImageData() {
-            onImagePaste?(imageData)
-            return
-        }
-
-        if let provider = pastedFileProvider() {
-            provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { [weak self] item, _ in
-                let url: URL?
-                if let fileURL = item as? URL {
-                    url = fileURL
-                } else if let data = item as? Data {
-                    url = URL(dataRepresentation: data, relativeTo: nil)
-                } else {
-                    url = nil
-                }
-
-                guard let url, let pendingFile = PendingFileUpload.read(from: url) else { return }
-                DispatchQueue.main.async {
-                    self?.onFilePaste?(pendingFile)
-                }
-            }
-            return
-        }
         if let text = pastedPlainText() {
             insertText(text)
             return
@@ -168,32 +185,30 @@ final class PasteAwareUITextView: UITextView {
                                         rtf: pasteboard.data(forPasteboardType: UTType.rtf.identifier))
     }
 
-    private func pastedImageData() -> Data? {
-        let pasteboard = UIPasteboard.general
-        
-        let types = [UTType.png, UTType.jpeg, UTType.heic]
-        for type in types {
-            if let data = pasteboard.data(forPasteboardType: type.identifier) {
-                return data
+    private enum PasteImageError: LocalizedError {
+        case invalid
+        var errorDescription: String? { String(syncaLocalized: "message_edit.image_invalid") }
+    }
+    private func pastedImageData() throws -> [Data] {
+        let preferred = [UTType.png.identifier, UTType.jpeg.identifier, UTType.heic.identifier]
+        var result: [Data] = []
+        for item in UIPasteboard.general.items {
+            let imageTypes = item.keys.filter { UTType($0)?.conforms(to: .image) == true }
+            guard !imageTypes.isEmpty else { continue }
+            let ordered = preferred.filter { imageTypes.contains($0) } + imageTypes.filter { !preferred.contains($0) }.sorted()
+            var data: Data?
+            for type in ordered {
+                if let bytes = item[type] as? Data { data = bytes; break }
+                if let image = item[type] as? UIImage { data = image.pngData(); break }
             }
+            guard let data else { throw PasteImageError.invalid }
+            result.append(data)
         }
-        
-        if let image = pasteboard.image {
-            return image.pngData()
-        }
-        return nil
+        return result
     }
 
-    private func pastedFileProvider() -> NSItemProvider? {
-        let providers = UIPasteboard.general.itemProviders
-
-        for provider in providers {
-            guard provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) else {
-                continue
-            }
-            return provider
-        }
-        return nil
+    private func pastedFileProviders() -> [NSItemProvider] {
+        UIPasteboard.general.itemProviders.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
     }
 }
 #endif

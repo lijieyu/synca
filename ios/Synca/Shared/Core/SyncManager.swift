@@ -414,8 +414,8 @@ final class SyncManager: ObservableObject {
 
     // MARK: - Send Messages
 
-    func sendText(_ text: String, categoryId: String? = nil) async -> SendResult {
-        let targetIsCollected = showingCollections
+    func sendText(_ text: String, categoryId: String? = nil, isCollected: Bool? = nil) async -> SendResult {
+        let targetIsCollected = isCollected ?? showingCollections
         let targetCategory = resolvedSendCategoryId(explicitCategoryId: categoryId)
         let operationGeneration = syncState.generation
         let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)

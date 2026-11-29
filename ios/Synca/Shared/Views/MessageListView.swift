@@ -98,6 +98,17 @@ struct MessageListView: View {
     @GestureState private var drawerGestureActive = false
     @State private var showIOSSettings = false
     @State private var showIOSUpgrade = false
+    @State private var composition = CompositionDraft()
+    @State private var composerDrafts: [String: (text: String, images: CompositionDraft)] = [:]
+    @State private var composerContext: String?
+    @State private var composerSession = UUID()
+    @State private var loadingPhotos = false
+    @State private var composerSubmitting = false
+    private struct ImportDestination {
+        let account: String?; let token: String?; let context: String; let session: UUID
+        let category: String?; let collected: Bool
+    }
+    @State private var importDestination: ImportDestination?
     private var phoneLayout: Bool { horizontalSize == .compact }
     private let drawerContentInset: CGFloat = 12
     #endif
@@ -186,13 +197,16 @@ struct MessageListView: View {
             rootContent
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 4) {
+                #if os(macOS)
                 if let progress = syncManager.uploadProgress {
                     HStack(spacing: 12) {
                         ProgressView(value: progress).accessibilityLabel(Text("storage.uploading"))
                         Text(progress, format: .percent.precision(.fractionLength(0))).monospacedDigit()
                         Button("common.cancel") { syncManager.cancelFileUpload() }
                     }.padding().background(.regularMaterial)
-                } else if syncManager.failedFile != nil {
+                }
+                #endif
+                if syncManager.failedFile != nil {
                     HStack {
                         Text("storage.retry_hint").font(.caption)
                         Spacer()
@@ -322,6 +336,12 @@ struct MessageListView: View {
             }
         }
         .onChange(of: horizontalSize) { _ in drawerOpen = false; drawerTranslation = 0 }
+        .onAppear { switchComposer(to: composerKey) }
+        .onChange(of: composerKey) { switchComposer(to: $0) }
+        .onChange(of: api.currentUserId) { _ in
+            composerSession = UUID(); composition = CompositionDraft(); composerDrafts = [:]
+            inputText = ""; composerContext = composerKey; loadingPhotos = false; composerSubmitting = false; importDestination = nil
+        }
         .sheet(isPresented: $showIOSUpgrade) { AccessCenterView().syncaPreferences() }
         .fullScreenCover(isPresented: Binding(get: { showIOSSettings && phoneLayout }, set: { showIOSSettings = $0 })) {
             iosSettings
@@ -1176,7 +1196,7 @@ struct MessageListView: View {
     private var activeSendCategoryId: String? {
         if syncManager.showingCollections { return syncManager.collectionCategoryId ?? syncManager.defaultCategory?.id }
         if syncManager.selectedCategoryId == syncManager.allCategoryPseudoId {
-            return syncManager.categories.first(where: { $0.isDefault })?.id
+            return syncManager.defaultSendCategoryId()
         }
         return syncManager.selectedCategoryId
     }
@@ -1744,13 +1764,12 @@ struct MessageListView: View {
 
     private var inputBar: some View {
         VStack(alignment: .leading, spacing: 6) {
-        if syncManager.showingCollections {
-            let target = syncManager.categories.first { $0.id == activeSendCategoryId } ?? syncManager.categories.first { $0.isDefault }
-            Text(String(format: String(syncaLocalized: "collections.save_to"), target?.isDefault == true ? String(syncaLocalized: "message_category.default_badge") : (target?.name ?? String(syncaLocalized: "message_category.default_badge"))))
-                .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 8)
-        }
+        #if os(iOS)
+        CompositionDraftImages(items: composition.items, onRemove: { composition.remove(at: $0) })
+            .disabled(syncManager.isSending).padding(.horizontal, 8)
+        #endif
         HStack(spacing: composerControlSpacing) {
-            PhotosPicker(selection: $selectedPhotoItems, maxSelectionCount: 9, matching: .images) {
+            PhotosPicker(selection: $selectedPhotoItems, maxSelectionCount: 12, selectionBehavior: .ordered, matching: .images) {
                 Image(systemName: "photo.badge.plus")
                     .font(.system(size: 20))
                     .frame(width: composerControlSize, height: composerControlSize).contentShape(Rectangle())
@@ -1761,47 +1780,64 @@ struct MessageListView: View {
             .opacity(syncManager.isSending ? 0.5 : 1.0)
             .onChange(of: self.selectedPhotoItems) { items in
                 guard !items.isEmpty else { return }
+                #if os(iOS)
+                let context = composerKey, session = composerSession
+                let owner = api.currentUserId, token = api.token
+                let existing = context == composerContext ? composition.items : (composerDrafts[context]?.images.items ?? [])
+                let originalBytes = existing.reduce(0) { $0 + $1.data.count }
+                selectedPhotoItems = []; loadingPhotos = true
                 Task {
-                    // Preserve the existing selected order, loading one original at a time.
-                    let reversedItems = Array(items.reversed())
+                    defer { if session == composerSession { loadingPhotos = false } }
+                    do {
+                        var loaded: [Data] = [], bytes = originalBytes
+                        guard existing.count + items.count <= 12 else { throw CompositionDraft.ValidationError.images }
+                        for item in items {
+                            guard let data = try await item.loadTransferable(type: Data.self) else { throw CompositionDraft.ValidationError.images }
+                            guard data.count <= PendingFileUpload.maxImageSize else { throw CompositionDraft.ValidationError.images }
+                            bytes += data.count
+                            guard bytes <= PendingFileUpload.maxFileSize else { throw CompositionDraft.ValidationError.totalSize }
+                            loaded.append(data)
+                        }
+                        guard owner == api.currentUserId, token == api.token else { return }
+                        appendCompositionImages(loaded, context: context, session: session)
+                    } catch { if session == composerSession { syncManager.errorMessage = error.localizedDescription } }
+                }
+                #else
+                Task {
                     let targetCategoryId = activeSendCategoryId
-                    self.selectedPhotoItems = []
+                    selectedPhotoItems = []
                     shouldScrollToBottomAfterSend = true
-                    await self.syncManager.sendImages(count: reversedItems.count, categoryId: targetCategoryId) { index in
-                        try? await reversedItems[index].loadTransferable(type: Data.self)
+                    await syncManager.sendImages(count: items.count, categoryId: targetCategoryId) { index in
+                        try? await items[index].loadTransferable(type: Data.self)
                     }
                 }
+                #endif
             }
-
-            Button {
-                showFileImporter = true
-            } label: {
-                Image(systemName: "paperclip")
-                    .font(.system(size: 20, weight: .medium))
-                    .frame(width: composerControlSize, height: composerControlSize).contentShape(Rectangle())
-                    .accessibilityLabel(Text("message_list.add_file"))
-            }
-            .buttonStyle(.plain)
-            .disabled(syncManager.isSending)
-            .opacity(syncManager.isSending ? 0.5 : 1.0)
-
             #if os(iOS)
-            inputField
-            #else
-            inputField
+            .disabled(loadingPhotos || composition.items.count >= 12)
             #endif
 
-            Button {
-                self.submitText()
-            } label: {
-                Image(systemName: "arrow.up.circle.fill")
-                    .font(.system(size: 30))
-                    .frame(width: composerControlSize, height: composerControlSize).contentShape(Rectangle())
-                    .accessibilityLabel(Text("message_list.send"))
-                    .foregroundStyle(self.canSend ? Color.accentColor : Color.gray.opacity(0.4))
-            }
-            .buttonStyle(.plain)
-            .disabled(!canSend)
+            #if os(iOS)
+            if syncManager.uploadProgress != nil {
+                CompositionCancelButton(onCancel: syncManager.cancelFileUpload)
+            } else { attachmentButton }
+            #else
+            attachmentButton
+            #endif
+
+            inputField
+
+            #if os(iOS)
+            CompositionSendButton(isSending: syncManager.isSending || loadingPhotos,
+                progress: syncManager.uploadProgress, enabled: canSend, onSend: submitText)
+            #else
+            Button { submitText() } label: {
+                Image(systemName: "arrow.up.circle.fill").font(.system(size: 30))
+                    .frame(width: composerControlSize, height: composerControlSize)
+                    .foregroundStyle(canSend ? Color.accentColor : Color.gray.opacity(0.4))
+            }.buttonStyle(.plain).disabled(!canSend).accessibilityLabel(Text("message_list.send"))
+            #endif
+
         }
         }
         .padding(.horizontal, composerHorizontalPadding)
@@ -1822,16 +1858,37 @@ struct MessageListView: View {
         #endif
     }
 
+    private var attachmentButton: some View {
+        Button {
+            #if os(iOS)
+            importDestination = ImportDestination(account: api.currentUserId, token: api.token,
+                context: composerKey, session: composerSession, category: activeSendCategoryId, collected: syncManager.showingCollections)
+            #endif
+            showFileImporter = true
+        } label: {
+            Image(systemName: "paperclip").font(.system(size: 20, weight: .medium))
+                .frame(width: composerControlSize, height: composerControlSize).contentShape(Rectangle())
+        }.buttonStyle(.plain).disabled(syncManager.isSending)
+            .accessibilityLabel(Text("message_list.add_file"))
+    }
+
     @ViewBuilder
     private var inputField: some View {
         #if os(iOS)
         ZStack(alignment: .leading) {
-            PasteAwareTextView(text: $inputText, height: $inputHeight, isSending: syncManager.isSending, onImagePaste: { imageData in
-                shouldScrollToBottomAfterSend = true
-                Task { await syncManager.sendImage(imageData, categoryId: activeSendCategoryId) }
+            let pasteContext = composerKey, pasteSession = composerSession
+            let pasteCategory = activeSendCategoryId, pasteCollected = syncManager.showingCollections
+            let pasteAccount = api.currentUserId, pasteToken = api.token
+            PasteAwareTextView(text: $inputText, height: $inputHeight, isSending: syncManager.isSending || composerSubmitting, onImagePaste: { result in
+                guard pasteSession == composerSession, pasteAccount == api.currentUserId, pasteToken == api.token else { return }
+                switch result {
+                case .success(let data): appendCompositionImages(data, context: pasteContext, session: pasteSession)
+                case .failure(let error): syncManager.errorMessage = error.localizedDescription
+                }
             }, onFilePaste: { pendingFile in
+                guard pasteSession == composerSession, pasteAccount == api.currentUserId, pasteToken == api.token else { return }
                 shouldScrollToBottomAfterSend = true
-                Task { await sendPendingFile(pendingFile, categoryId: activeSendCategoryId) }
+                await syncManager.sendFile(file: pendingFile, categoryId: pasteCategory, isCollected: pasteCollected)
             }, onSubmit: {
                 self.submitText()
             })
@@ -1873,7 +1930,12 @@ struct MessageListView: View {
     }
 
     private var canSend: Bool {
-        !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !syncManager.isSending
+        #if os(iOS)
+        return (!inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !composition.items.isEmpty)
+            && !syncManager.isSending && !loadingPhotos && !composerSubmitting
+        #else
+        return !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !syncManager.isSending
+        #endif
     }
 
     private var defaultComposerHeight: CGFloat {
@@ -1884,18 +1946,74 @@ struct MessageListView: View {
         #endif
     }
 
+    #if os(iOS)
+    private var composerKey: String {
+        syncManager.showingCollections ? "library:" + (syncManager.collectionCategoryId ?? "all")
+            : "records:" + (syncManager.selectedCategoryId ?? syncManager.allCategoryPseudoId)
+    }
+    private func switchComposer(to context: String) {
+        guard context != composerContext else { return }
+        if let previous = composerContext { composerDrafts[previous] = (inputText, composition) }
+        let draft = composerDrafts.removeValue(forKey: context)
+        inputText = draft?.text ?? ""; composition = draft?.images ?? CompositionDraft()
+        composerContext = context; inputHeight = defaultComposerHeight
+    }
+    private func appendCompositionImages(_ images: [Data], context: String, session: UUID) {
+        guard session == composerSession else { return }
+        do {
+            if context == composerContext { try composition.append(images) }
+            else {
+                var draft = composerDrafts[context] ?? (text: "", images: CompositionDraft())
+                try draft.images.append(images); composerDrafts[context] = draft
+            }
+        } catch { syncManager.errorMessage = error.localizedDescription }
+    }
+    #endif
+
     private func submitText() {
+        guard canSend else { return }
         let text = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
-        inputText = ""
-        inputHeight = defaultComposerHeight
         shouldScrollToBottomAfterSend = true
-        Task {
-            let result = await syncManager.sendText(text, categoryId: activeSendCategoryId)
-            if result != .sent {
-                inputText = text
+        #if os(iOS)
+        composerSubmitting = true
+        let context = composerKey, session = composerSession
+        let owner = api.currentUserId, token = api.token
+        let collected = syncManager.showingCollections
+        let category = syncManager.compositionCategoryId(activeSendCategoryId)
+        if !composition.items.isEmpty {
+            let attempt = composition.beginSend(text: inputText, categoryId: category, isCollected: collected)
+            Task {
+                defer { if session == composerSession { composerSubmitting = false } }
+                guard session == composerSession, owner == api.currentUserId, token == api.token else { return }
+                let result = await syncManager.sendComposition(text: attempt.text, images: attempt.images,
+                    uploadID: attempt.id, categoryId: attempt.categoryId, isCollected: attempt.isCollected)
+                guard session == composerSession, result == .sent else { return }
+                if composerContext == context {
+                    if composition.finish(attempt, currentText: inputText) { inputText = "" }
+                } else if var draft = composerDrafts[context] {
+                    if draft.images.finish(attempt, currentText: draft.text) { draft.text = "" }
+                    composerDrafts[context] = draft
+                }
+            }
+        } else {
+            Task {
+                defer { if session == composerSession { composerSubmitting = false } }
+                guard session == composerSession, owner == api.currentUserId, token == api.token else { return }
+                let result = await syncManager.sendText(text, categoryId: category, isCollected: collected)
+                guard session == composerSession, result == .sent else { return }
+                if context == composerContext, inputText.trimmingCharacters(in: .whitespacesAndNewlines) == text { inputText = "" }
+                else if var draft = composerDrafts[context], draft.text.trimmingCharacters(in: .whitespacesAndNewlines) == text {
+                    draft.text = ""; composerDrafts[context] = draft
+                }
             }
         }
+        #else
+        inputText = ""; inputHeight = defaultComposerHeight
+        Task {
+            let result = await syncManager.sendText(text, categoryId: activeSendCategoryId)
+            if result != .sent { inputText = text }
+        }
+        #endif
     }
 
     private var supportedAttachmentTypes: [UTType] { [.data] }
@@ -1903,10 +2021,22 @@ struct MessageListView: View {
     private func handleImportedFiles(_ result: Result<[URL], Error>) async {
         guard case .success(let urls) = result, !urls.isEmpty else { return }
         shouldScrollToBottomAfterSend = true
-
+        #if os(iOS)
+        guard let destination = importDestination else { return }
+        let context = destination.context, session = destination.session
+        let owner = destination.account, token = destination.token
+        let category = destination.category, collected = destination.collected
+        #endif
         for url in urls {
+            #if os(iOS)
+            guard session == composerSession, owner == api.currentUserId, token == api.token else { return }
+            #endif
             if let imageData = PendingFileUpload.imageData(from: url) {
+                #if os(iOS)
+                appendCompositionImages([imageData], context: context, session: session)
+                #else
                 await syncManager.sendImage(imageData, categoryId: activeSendCategoryId)
+                #endif
                 continue
             }
 
@@ -1914,7 +2044,11 @@ struct MessageListView: View {
                 syncManager.errorMessage = unsupportedAttachmentMessage(for: url)
                 continue
             }
+            #if os(iOS)
+            await syncManager.sendFile(file: pendingFile, categoryId: category, isCollected: collected)
+            #else
             await sendPendingFile(pendingFile, categoryId: activeSendCategoryId)
+            #endif
         }
     }
 
@@ -2489,7 +2623,7 @@ private struct TiledCategoryColumn: View {
             .background(Color.syncaPageBackground)
 #else
             HStack(spacing: 10) {
-                PhotosPicker(selection: $selectedPhotoItems, maxSelectionCount: 9, matching: .images) {
+                PhotosPicker(selection: $selectedPhotoItems, maxSelectionCount: 12, selectionBehavior: .ordered, matching: .images) {
                     Image(systemName: "photo.badge.plus")
                         .font(.system(size: 18))
                         .frame(width: 24, height: 34)
