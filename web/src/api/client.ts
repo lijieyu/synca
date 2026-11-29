@@ -155,6 +155,7 @@ class APIClient {
     };
   }
 
+  private readonly imageDownloads = new Map<string,{controller:AbortController;promise:Promise<Blob>;users:number}>();
   private readonly imageCache = new Map<string, { blob: Blob; expiresAt: number; objectURL?: string }>();
   private uploadedImage: { url: string; blob: Blob; expiresAt: number; objectURL?: string } | null = null;
   private sessionVersion = 0;
@@ -367,7 +368,13 @@ class APIClient {
     return this.fetch(`/scratchpad/unused-images/${encodeURIComponent(id)}`,{method:'PUT',headers:this.scratchHeaders(account),body:JSON.stringify({scheduled})});
   }
   deleteScratchCopy(account:string,id:string):Promise<unknown> {return this.fetch(`/scratchpad/conflicts/${id}`,{method:'DELETE',headers:this.scratchHeaders(account)});}
-  private markdownImageIndex: {account:string;token:string;version:number;expiresAt:number;pending:Promise<{images:SyncaMessage[]}>} | null = null;
+  private markdownImageIndex: {account:string;token:string;version:number;expiresAt:number;images?:SyncaMessage[];pending:Promise<{images:SyncaMessage[]}>} | null = null;
+  invalidateMarkdownImageIndex(account:string){if(account===localStorage.getItem('userId'))this.markdownImageIndex=null;}
+  cachedMarkdownImageAsset(account:string,id:string):SyncaMessage|undefined {
+    const entry=this.markdownImageIndex;
+    if(!entry||entry.account!==account||account!==localStorage.getItem('userId')||entry.token!==this.token||entry.version!==this.sessionVersion||entry.expiresAt<=Date.now())return undefined;
+    return entry.images?.find(asset=>asset.id.toLowerCase()===id.toLowerCase());
+  }
   /** A single session-scoped index serves all Markdown rows; arbitrary source URLs are never fetched. */
   async markdownImageAsset(account:string,id:string):Promise<SyncaMessage|null> {
     const token=this.token,version=this.sessionVersion;
@@ -380,6 +387,7 @@ class APIClient {
     try {
       const {images}=await entry.pending;
       if(token!==this.token||version!==this.sessionVersion||account!==localStorage.getItem('userId'))throw new DOMException('Session changed','AbortError');
+      entry.images=images;
       return images.find(asset=>asset.id.toLowerCase()===id.toLowerCase())??null;
     }catch(error){if(this.markdownImageIndex===entry)this.markdownImageIndex=null;throw error;}
   }
@@ -462,6 +470,14 @@ class APIClient {
     return entry.objectURL ??= URL.createObjectURL(entry.blob);
   }
 
+  invalidateImageSource(url:string) {
+    if(!this.token)return;this.ensureImageCacheSession(this.token);
+    let target:URL;try{target=new URL(url,window.location.href);}catch{return;}
+    if(target.origin!==window.location.origin||!target.pathname.startsWith('/api/media/'))return;
+    this.evictImage(target.href);
+    if(this.uploadedImage?.url===target.href){if(this.uploadedImage.objectURL)URL.revokeObjectURL(this.uploadedImage.objectURL);this.uploadedImage=null;}
+  }
+
   private ensureImageCacheSession(requestToken: string) {
     if (this.imageCacheToken === requestToken) return;
     this.clearImageSources();
@@ -515,7 +531,29 @@ class APIClient {
   }
 
   async getProtectedFileBlob(url: string, options: AttachmentOptions = {}): Promise<Blob> {
-    const requestToken = this.token;
+    if(!options.cacheImage)return this.loadProtectedFileBlob(url,options);
+    if(options.signal?.aborted)throw new DOMException('Download cancelled','AbortError');
+    const key=JSON.stringify([this.token,this.sessionVersion,url,options.expiresAt]);
+    let entry=this.imageDownloads.get(key);
+    if(!entry){
+      const controller=new AbortController();
+      entry={controller,users:0,promise:this.loadProtectedFileBlob(url,{...options,signal:controller.signal})};
+      this.imageDownloads.set(key,entry);
+      const current=entry,cleanup=()=>{if(this.imageDownloads.get(key)===current)this.imageDownloads.delete(key);};
+      void entry.promise.then(cleanup,cleanup);
+    }
+    const current=entry;current.users++;
+    return new Promise<Blob>((resolve,reject)=>{
+      let done=false;
+      const release=()=>{if(done)return false;done=true;options.signal?.removeEventListener('abort',abort);if(--current.users===0){current.controller.abort();if(this.imageDownloads.get(key)===current)this.imageDownloads.delete(key);}return true;};
+      const abort=()=>{if(release())reject(new DOMException('Download cancelled','AbortError'));};
+      options.signal?.addEventListener('abort',abort,{once:true});
+      current.promise.then(blob=>{if(release())resolve(blob);},error=>{if(release())reject(error);});
+    });
+  }
+
+  private async loadProtectedFileBlob(url: string, options: AttachmentOptions = {}): Promise<Blob> {
+    const requestToken = this.token,requestVersion=this.sessionVersion;
     if (!requestToken) throw new DOMException('Session changed', 'AbortError');
     const target = new URL(url, window.location.href);
     if (target.origin !== window.location.origin || !target.pathname.startsWith('/api/media/')) {
@@ -547,10 +585,10 @@ class APIClient {
         headers: { Authorization: `Bearer ${requestToken}` }, signal: controller.signal,
         cache: 'no-store', redirect: 'error',
       });
-      if (requestToken !== this.token) throw new DOMException('Session changed', 'AbortError');
+      if (requestToken !== this.token || requestVersion !== this.sessionVersion) throw new DOMException('Session changed', 'AbortError');
       if (!response.ok) return await this.decodeResponse<never>(response, requestToken);
       const blob = await response.blob();
-      if (requestToken !== this.token || controller.signal.aborted) throw new DOMException('Download cancelled', 'AbortError');
+      if (requestToken !== this.token || requestVersion !== this.sessionVersion || controller.signal.aborted) throw new DOMException('Download cancelled', 'AbortError');
       if (expiresAt <= Date.now()) throw new StorageError('attachment_expired');
       if (options.cacheImage && blob.type.startsWith('image/') && blob.size <= IMAGE_CACHE_ITEM_LIMIT_BYTES) {
         for (const [key, entry] of this.imageCache) if (entry.expiresAt <= Date.now()) this.evictImage(key);

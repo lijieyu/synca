@@ -12,3 +12,8 @@
 .message-bubble .markdown-image-row{flex-wrap:wrap}
 .message-bubble .record-image-row>*{flex:0 0 var(--record-image-width,var(--image-width,160px));min-width:0;max-width:100%}
 @media(hover:none){.image-toolbar{opacity:1}}
+
+.markdown-image-placeholder{display:grid;place-items:center;width:160px;max-width:100%;aspect-ratio:4/3;box-sizing:border-box;border:1px solid var(--border-color);border-radius:8px;background:var(--panel-bg-color);color:var(--text-secondary);padding:0;line-height:1}
+.markdown-image-row .markdown-image-placeholder{width:100%}
+button.markdown-image-placeholder{cursor:pointer}
+button.markdown-image-placeholder:focus-visible{outline:2px solid var(--accent-color);outline-offset:2px}

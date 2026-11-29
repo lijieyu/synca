@@ -27,15 +27,16 @@ api.getScratchpadVersion=async()=>({revision:cloud.revision,updatedAt:cloud.upda
 api.getScratchpad=async()=>({...cloud});
 api.saveScratchpad=async(_account,content,revision)=>{await new Promise(r=>setTimeout(r,500));if(revision!==cloud.revision)throw new ScratchConflict({...cloud});cloud={content,revision:revision+1,updatedAt:new Date().toISOString()};localStorage.setItem('fixture.r3.cloud:'+account,JSON.stringify(cloud));return {...cloud};};
 api.preserveScratchCopy=async()=>({...cloud});api.getScratchCopies=async()=>({conflicts:[]});api.getScratchCopyIndex=async()=>({copies:[]});
-const image=(id:string)=>({...record(id,''),type:'image' as const,imageUrl:'/fixture-image/'+id});
-api.getScratchImages=async()=>({images:[image(a),image(b)]});api.markdownImageAsset=async(_account,id)=>image(id);
+const image=(id:string)=>({...record(id,''),type:'image' as const,imageUrl:'/api/media/fixture-'+id});
+api.getScratchImages=async()=>({images:[a,b,...imageIds].map(image)});if(!imageRows)api.markdownImageAsset=async(_account,id)=>image(id);
 api.uploadScratchImage=async(_account,file)=>({...image(crypto.randomUUID()),fileName:file.name});
-api.getProtectedFileBlob=async(url)=>new Blob([`<svg xmlns="http://www.w3.org/2000/svg" width="${imageRows?300:600}" height="${imageRows?650:360}"><rect width="${imageRows?300:600}" height="${imageRows?650:360}" rx="18" fill="${url.includes(a)?'#dfebee':'#f0e6d9'}"/><text x="20" y="50" font-size="28" fill="#333">${url.split('/').at(-1)?.slice(0,8)}</text><circle cx="300" cy="150" r="70" fill="${url.includes(a)?'#7da2ae':'#c3a888'}"/><path d="M80 310L210 190L330 300L450 170L560 310" fill="${url.includes(a)?'#a5c4cb':'#d9c6ac'}"/></svg>`],{type:'image/svg+xml'});
+const fixtureImageBlob=async(url:string)=>new Blob([`<svg xmlns="http://www.w3.org/2000/svg" width="${imageRows?300:600}" height="${imageRows?650:360}"><rect width="${imageRows?300:600}" height="${imageRows?650:360}" rx="18" fill="${url.includes(a)?'#dfebee':'#f0e6d9'}"/><text x="20" y="50" font-size="28" fill="#333">${url.split('/').at(-1)?.slice(0,8)}</text><circle cx="300" cy="150" r="70" fill="${url.includes(a)?'#7da2ae':'#c3a888'}"/><path d="M80 310L210 190L330 300L450 170L560 310" fill="${url.includes(a)?'#a5c4cb':'#d9c6ac'}"/></svg>`],{type:'image/svg+xml'});
+if(!imageRows)api.getProtectedFileBlob=fixtureImageBlob;
 api.sendTextMessage=async(text,categoryId,isCollected)=>{await new Promise(r=>setTimeout(r,1500));const row={...record(crypto.randomUUID(),text,records.length),categoryId:categoryId??'default',collectedAt:isCollected?new Date().toISOString():null};records.push(row);return row;};
 api.collectMessage=async(id)=>{records=records.map(r=>r.id===id?{...r,collectedAt:new Date().toISOString()}:r);return records.find(r=>r.id===id)!;};
 api.deleteMessage=async(id)=>{records=records.filter(r=>r.id!==id);};
 api.updateMessageText=async(id,text)=>{records=records.map(r=>r.id===id?{...r,textContent:text,updatedAt:new Date().toISOString()}:r);return records.find(r=>r.id===id)!;};
-const imageIds=Array.from({length:12},(_,i)=>`${String(i+1).padStart(8,'0')}-1111-4111-8111-111111111111`);
+const imageIds=Array.from({length:imageRows?8:12},(_,i)=>`${String(i+1).padStart(8,'0')}-1111-4111-8111-111111111111`);
 const suffix=(ids:string[])=>ids.map(id=>`![](synca-image:${id})`).join(' ');
 records.push({...record('pure-images',suffix(imageIds),20),composedImageIds:imageIds},
  {...record('mixed-images','图文记录：可以编辑图片、逐张复制。\n\n'+suffix([a,b]),21),composedImageIds:[a,b]},
@@ -50,8 +51,17 @@ api.sendComposedMessage=async(text,images,_upload,categoryId,options)=>{
 };
 api.updateMessageCategoryAssignment=async(id,categoryId)=>{records=records.map(r=>r.id===id?{...r,categoryId}:r);return records.find(r=>r.id===id)!;};
 const originalFetch=window.fetch.bind(window);
+let imageDownloads=0;const failedImages=new Set<string>();
+const downloadCounter=document.createElement('output');downloadCounter.setAttribute('aria-label','验收图片下载次数');downloadCounter.style.cssText='position:fixed;right:8px;bottom:8px;font-size:11px;z-index:3000';if(imageRows)document.body.appendChild(downloadCounter);
 window.fetch=async(input,init)=>{
  const url=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url,location.href);
+ if(url.pathname.startsWith('/api/media/fixture-')){
+  downloadCounter.textContent=`图片请求：${++imageDownloads}`;
+  const delay=Number(new URLSearchParams(location.search).get('imageDelay'))||0;
+  if(delay)await new Promise<void>((resolve,reject)=>{const timer=setTimeout(resolve,delay);init?.signal?.addEventListener('abort',()=>{clearTimeout(timer);reject(new DOMException('Cancelled','AbortError'));},{once:true});});
+  if(new URLSearchParams(location.search).has('imageFailOnce')&&!failedImages.has(url.pathname)){failedImages.add(url.pathname);return new Response('invalid image bytes',{headers:{'content-type':'image/png'}});}
+  return new Response(await fixtureImageBlob(url.pathname),{headers:{'content-type':'image/svg+xml'}});
+ }
  if(url.pathname==='/sync/events')return new Response(new ReadableStream({start(controller){controller.enqueue(new TextEncoder().encode(': fixture\n\n'));init?.signal?.addEventListener('abort',()=>controller.close(),{once:true});}}),{headers:{'content-type':'text/event-stream'}});
  if(url.origin!==location.origin)throw new Error('External requests disabled in fixture');
  return originalFetch(input,init);
