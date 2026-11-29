@@ -6,6 +6,12 @@ struct ScratchDocument: Codable, Sendable {
     var updatedAt: String?
 }
 struct ScratchVersion: Decodable { let revision: Int }
+struct ScratchImageBookmark: Codable, Sendable {
+    let id: UUID
+    let base: String
+    let template: String
+    var ids: [String] = []
+}
 struct ScratchDraft: Codable, Sendable {
     var content = ""
     var revision = 0
@@ -14,12 +20,34 @@ struct ScratchDraft: Codable, Sendable {
     var baseContent: String?
     var updatedAt: String?
     var mutationID: UUID?
+    var uncertainWrite: String?
+    var imageBookmark: ScratchImageBookmark?
+
+    mutating func recoverImages() {
+        guard let bookmark = imageBookmark else { return }
+        imageBookmark = nil
+        let ids = bookmark.ids.filter { !content.contains("synca-image:" + $0) }
+        guard !ids.isEmpty else { return }
+        let row = ids.map { "![](synca-image:" + $0 + ")" }.joined(separator: " ")
+        let marker = "![](synca-image:" + bookmark.id.uuidString.lowercased() + ")"
+        var recovered: String?
+        if bookmark.template.components(separatedBy: marker).count == 2 {
+            let insertion = bookmark.template.replacingOccurrences(of: marker, with: row)
+            var candidate = ScratchDraft(content: insertion, revision: revision, dirty: true, baseContent: bookmark.base)
+            if candidate.reconcile(ScratchDocument(content: content, revision: revision)) { recovered = candidate.content }
+        }
+        if !dirty { baseContent = content }
+        content = recovered ?? (content.isEmpty ? row : content + "\n\n" + row)
+        dirty = true
+        mutationID = UUID()
+    }
 
     mutating func accept(sent: String, remote: ScratchDocument) {
         guard remote.revision >= revision else { return }
         revision = remote.revision
         baseContent = remote.content
         updatedAt = remote.updatedAt
+        uncertainWrite = nil
         dirty = content != sent
         preserveCurrent = false
     }
@@ -36,7 +64,13 @@ struct ScratchDraft: Codable, Sendable {
     mutating func reconcile(_ remote: ScratchDocument) -> Bool {
         guard remote.revision >= revision else { return false }
         let merged: String
-        if content == remote.content { merged = content }
+        if uncertainWrite == remote.content, remote.revision > revision {
+            // The server committed the earlier request but its acknowledgment was lost.
+            merged = content
+        } else if uncertainWrite != nil, content == baseContent, content != remote.content {
+            // The local undo is intentional. An unrecognized remote change needs review.
+            return false
+        } else if content == remote.content { merged = content }
         else if let baseContent {
             let base = Array(baseContent)
             func change(to text: String) -> (Range<Int>, [Character]) {
@@ -56,6 +90,7 @@ struct ScratchDraft: Codable, Sendable {
                 merged = String(result)
             }
         } else { return false }
+        uncertainWrite = nil
         content = merged
         baseContent = remote.content
         updatedAt = remote.updatedAt
