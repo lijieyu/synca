@@ -44,6 +44,9 @@ export function editorExtensions(taskLabel='Toggle task'){return [StarterKit.con
 /** Move a single image using ProseMirror mapping so both row grouping and undo are atomic. */
 export function moveImage(tr:Transaction,from:number,rowPosition:number,mode:'inside'|'before'|'after',index:number):Transaction|null {
  if(from<0||from>=tr.doc.content.size||rowPosition<0||rowPosition>=tr.doc.content.size)return null;
+ const target=tr.doc.resolve(rowPosition);
+ // A cell has one flow; an edge drop means outside its top-level table, never a new cell.
+ if(mode!=='inside'&&Array.from({length:target.depth},(_,i)=>target.node(i+1).type.name).some(n=>n==='tableCell'||n==='tableHeader'))rowPosition=target.before(1);
  const image=tr.doc.nodeAt(from),row=tr.doc.nodeAt(rowPosition);
  if(image?.type.name!=='ownedImage'||!row?.isBlock||mode==='inside'&&row.type.name!=='imageRow')return null;
  const resolved=tr.doc.resolve(from);if(resolved.parent.type.name!=='imageRow')return null;

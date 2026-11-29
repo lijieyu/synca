@@ -96,3 +96,15 @@ test('nested image links and marks in mixed cells stay valid and lossless',()=>{
   }
  }
 });
+
+test('edge drops around a table image do not create columns or split the table',()=>{
+ const doc=schema.nodeFromJSON(markdownToEditor(`![b](${b})\n\n| a | b |\n| - | - |\n| ![a](${a}) | two |`));
+ const rows:number[]=[];doc.descendants((n,p)=>{if(n.type.name==='imageRow')rows.push(p);});
+ for(const mode of ['before','after'] as const){
+  const tr=moveImage(EditorState.create({doc}).tr,rows[0]+1,rows[1],mode,0);assert.ok(tr);tr.doc.check();
+  const reopened=schema.nodeFromJSON(markdownToEditor(editorToMarkdown(tr.doc.toJSON())));reopened.check();
+  const tables=[];reopened.descendants(n=>{if(n.type.name==='table')tables.push(n);});
+  assert.equal(tables.length,1);assert.equal(tables[0].childCount,2);assert.equal(tables[0].child(1).childCount,2);assert.equal(tables[0].child(1).child(1).textContent,'two');
+  assert.equal(reopened.child(mode==='before'?0:1).type.name,'imageRow');
+ }
+});

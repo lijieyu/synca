@@ -37,7 +37,11 @@ function imageDropTarget(view:EditorView,event:DragEvent):DropTarget|null {
  const children=[...element.querySelectorAll<HTMLElement>('[data-scratch-image]')];
  let index=children.findIndex(child=>{const r=child.getBoundingClientRect();return event.clientX<r.left+r.width/2;});
  if(index<0)index=children.length;
- return {row:view.posAtDOM(element,0)-1,mode,index,element};
+ const row=view.posAtDOM(element,0)-1,at=view.state.doc.resolve(row);
+ if(mode!=='inside'&&Array.from({length:at.depth},(_,i)=>at.node(i+1).type.name).some(n=>n==='tableCell'||n==='tableHeader')){
+  const outer=view.nodeDOM(at.before(1));if(outer instanceof HTMLElement)return {row:at.before(1),mode,index:0,element:outer};
+ }
+ return {row,mode,index,element};
 }
 
 export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function MarkdownEditor(props,ref){
