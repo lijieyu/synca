@@ -34,9 +34,11 @@ function installCapture(mainWindow,cfg,services={}){
   if(entry&&(entry.window.isDestroyed()||JSON.stringify(entry.display)!==JSON.stringify(display.bounds))){if(!entry.window.isDestroyed())entry.window.destroy();pool.delete(display.id);entry=null;}
   if(entry)return entry;
   // Windows fullscreen requires resizable:true (Electron #51957); the overlay has no resize UI.
-  const window=new BrowserWindow({...display.bounds,frame:false,transparent:false,backgroundColor:'#18191c',show:false,resizable:process.platform==='win32',movable:false,skipTaskbar:true,alwaysOnTop:true,fullscreenable:process.platform==='win32',fullscreen:process.platform==='win32',hasShadow:false,enableLargerThanScreen:true,
+  // A non-activating macOS panel already joins all Spaces, including fullscreen.
+  // Do not transform the whole application with setVisibleOnAllWorkspaces: that
+  // hides its Dock icon/windows and changes the desktop while we freeze a frame.
+  const window=new BrowserWindow({...display.bounds,...(process.platform==='darwin'?{type:'panel'}:{}),frame:false,transparent:false,backgroundColor:'#18191c',show:false,resizable:process.platform==='win32',movable:false,skipTaskbar:true,alwaysOnTop:true,fullscreenable:process.platform==='win32',fullscreen:process.platform==='win32',hasShadow:false,enableLargerThanScreen:true,
    webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,preload:path.join(__dirname,'preload.cjs'),partition:`capture-${randomUUID()}`,backgroundThrottling:false}});
-  if(process.platform==='darwin')window.setVisibleOnAllWorkspaces(true,{visibleOnFullScreen:true});
   window.setAlwaysOnTop(true,'screen-saver');window.setMenu(null);
   entry={window,display:display.bounds,payload:null};pool.set(display.id,entry);
   window.webContents.setWindowOpenHandler(()=>({action:'deny'}));window.webContents.on('will-navigate',event=>event.preventDefault());
