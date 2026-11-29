@@ -21,4 +21,5 @@
 
 `npm --prefix web run test:node` 121项通过；Web与Electron共享界面构建通过，只有既有包体积提醒。本轮未发布安装包或TF。
 
-Preview发布结果待补记。
+Preview已部署：https://synca-preview.haerth.cn/
+发布目录：`/opt/synca-preview/web-releases/20261129T090425Z-f3034bf-web`。受门禁保护的HTML、资源与图标检查通过；正式Web链接及首页哈希保持不变，后端未部署。代码提交：`f3034bf`。
