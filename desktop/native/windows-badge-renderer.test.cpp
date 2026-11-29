@@ -17,11 +17,15 @@ int wmain(int argc, wchar_t** argv) {
         auto image = synca_badge::render(count, dpis[i]);
         check(image && image->GetWidth() == sizes[i] && image->GetHeight() == sizes[i], "native pixels follow requested DPI");
         unsigned opaque = 0, white = 0, plus = 0;
+        double inkWeight = 0.0, weightedX = 0.0;
         int left = static_cast<int>(sizes[i]), top = left, right = -1, bottom = -1;
         for (UINT y = 0; y < sizes[i]; ++y) for (UINT x = 0; x < sizes[i]; ++x) {
             Gdiplus::Color pixel;
             check(image->GetPixel(x,y,&pixel) == Gdiplus::Ok, "read rendered pixel");
             if (pixel.GetAlpha() > 240) ++opaque;
+            const double weight = std::max(0, static_cast<int>(pixel.GetG()) - 39) * pixel.GetAlpha() / 255.0;
+            inkWeight += weight;
+            weightedX += (x + 0.5) * weight;
             // Red is G=39. Include antialiased visible numeral edges but not
             // the badge background when measuring the actual rendered ink.
             if (pixel.GetAlpha() > 128 && pixel.GetG() > 90) {
@@ -39,9 +43,19 @@ int wmain(int argc, wchar_t** argv) {
         if (count) {
             const int horizontal = left + right + 1 - static_cast<int>(sizes[i]);
             const int vertical = top + bottom + 1 - static_cast<int>(sizes[i]);
-            if (std::abs(horizontal) > 1 || std::abs(vertical) > 1)
-                std::fprintf(stderr, "count=%u dpi=%u ink=[%d,%d,%d,%d] doubled center error=(%d,%d)\n",count,dpis[i],left,top,right+1,bottom+1,horizontal,vertical);
-            check(std::abs(horizontal) <= 1 && std::abs(vertical) <= 1, "visible numeral bounds are centered within half a physical pixel");
+            if (count == 1) {
+                // The asymmetrical 1 has more ink on its right. Its optical
+                // correction should center stroke weight, keeping Y unchanged.
+                check(inkWeight > 0 && std::abs(weightedX / inkWeight - sizes[i] / 2.0) <= 0.35,
+                      "single 1 stroke weight is optically centered");
+                check(horizontal <= 0 && horizontal >= -static_cast<int>(sizes[i]) / 16 - 1,
+                      "single 1 has only a small leftward optical correction");
+                check(std::abs(vertical) <= 1, "single 1 remains vertically centered");
+            } else {
+                if (std::abs(horizontal) > 1 || std::abs(vertical) > 1)
+                    std::fprintf(stderr, "count=%u dpi=%u ink=[%d,%d,%d,%d] doubled center error=(%d,%d)\n",count,dpis[i],left,top,right+1,bottom+1,horizontal,vertical);
+                check(std::abs(horizontal) <= 1 && std::abs(vertical) <= 1, "visible numeral bounds are centered within half a physical pixel");
+            }
         }
         if (argc == 2) {
             const auto file = std::filesystem::path(argv[1]) / (std::to_wstring(count) + L"-" + std::to_wstring(dpis[i]) + L".png");

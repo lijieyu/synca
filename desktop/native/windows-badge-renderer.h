@@ -49,7 +49,10 @@ inline std::unique_ptr<Gdiplus::Bitmap> render(UINT count, UINT dpi) {
     // The font's line box includes unused ascender/descender space. Center
     // actual glyph outlines (and the complete 99+ group) on the badge instead.
     Matrix center;
-    const REAL dx = (static_cast<REAL>(size) - bounds.Width) / 2.0f - bounds.X;
+    // Segoe UI's single 1 carries more stroke weight on its right. A half-DIP
+    // optical correction balances it without changing any other numeral.
+    const REAL singleOneOpticalShift = count == 1 ? 0.5f * scale : 0.0f;
+    const REAL dx = (static_cast<REAL>(size) - bounds.Width) / 2.0f - bounds.X - singleOneOpticalShift;
     const REAL dy = (static_cast<REAL>(size) - bounds.Height) / 2.0f - bounds.Y;
     center.Translate(dx, dy);
     if (ink.Transform(&center) != Ok || graphics.FillPath(&foreground, &ink) != Ok) return nullptr;
