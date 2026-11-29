@@ -28,6 +28,18 @@ async function updateShortcut(action: ShortcutCommand | null, chord: string | nu
     return result;
   } catch { return { error: 'save' }; }
 }
+async function resetShortcuts() {
+  if (!desktop?.resetShortcuts) return { error: 'save' as const };
+  try {
+    const result = await desktop.resetShortcuts();
+    if ('config' in result) {
+      const next = readShortcuts(result.config, platform);
+      if (!next) return { error: 'save' as const };
+      publish({ config: next, availability: 'ready' });
+    }
+    return result;
+  } catch { return { error: 'save' as const }; }
+}
 export function useShortcutPreferences() {
   const snapshot = useSyncExternalStore(subscribe, getSnapshot);
   useEffect(() => {
@@ -38,7 +50,7 @@ export function useShortcutPreferences() {
       publish({ config: next ?? config, availability: next ? 'ready' : 'error' });
     }).catch(() => publish({ config, availability: 'error' }));
   }, []);
-  return { ...snapshot, updateShortcut, recordNative: bridge?.record };
+  return { ...snapshot, updateShortcut, resetShortcuts, recordNative: bridge?.record };
 }
 export function shortcutInput(event: KeyboardEvent) { return normalizeShortcutInput(event, mac); }
 

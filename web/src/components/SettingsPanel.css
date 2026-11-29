@@ -380,13 +380,13 @@
 .settings-shortcuts button[aria-disabled="true"] { opacity:.55; cursor:default; }
 .settings-shortcuts .shortcut-record-button { border-color:var(--ds-line); padding:3px 7px; font-size:12px; }
 .settings-shortcuts .shortcut-record-button[data-recording-shortcut] { border-color:currentColor; background:var(--ds-tint); }
-.settings-shortcuts .shortcut-remove-button { display:grid; place-items:center; min-width:32px; color:var(--text-secondary); }
-.settings-shortcuts .shortcut-reset-button { margin-top:6px; padding-inline:8px; color:var(--text-secondary); font-size:12px; }
+.shortcut-heading { display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:32px; margin-bottom:6px; }
+.settings-shortcuts .shortcut-reset-button { border:0; border-radius:4px; min-height:32px; padding:4px 0; color:var(--text-secondary); font-size:12px; line-height:20px; white-space:nowrap; }
+.settings-shortcuts .shortcut-reset-button:hover { background:transparent; color:var(--text-main); text-decoration:underline; text-underline-offset:3px; }
+.settings-shortcuts .shortcut-reset-button:focus-visible { outline:2px solid var(--accent-color); outline-offset:3px; }
 .settings-shortcuts .shortcut-error { color:var(--ds-danger, var(--text-primary)); margin-bottom:6px; }
-.shortcut-fixed-row { color:var(--text-secondary); }
 @media (width < 640px) {
   .settings-shortcuts button { min-height:44px; }
-  .settings-shortcuts .shortcut-remove-button { min-width:44px; }
 }
 
 .capture-shortcut-row { align-items:flex-start; }

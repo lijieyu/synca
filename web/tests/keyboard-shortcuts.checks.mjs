@@ -8,8 +8,9 @@ export async function keyboardShortcutChecks({ fixture, check, assert, out }) {
       const section = p.locator('.settings-shortcuts');
       await section.waitFor();
       assert.match(await section.innerText(), /搜索/);
+      assert.doesNotMatch(await section.innerText(), /关闭窗口|隐藏应用|仅保存在当前设备/);
       assert.equal(await section.locator('button,input,select,[tabindex]').count(), 0);
-      assert.equal(await section.locator('dt').count(), desktop === 'Windows' ? 5 : desktop ? 6 : 4);
+      assert.equal(await section.locator('dt').count(), 4);
       const body = p.locator('.desk-detail-body:visible');
       assert(await body.evaluate(el => el.scrollHeight <= el.clientHeight + 1), 'normal desktop has no settings scroll');
       if (out) await p.screenshot({ path: out + `/shortcuts-${desktop === 'Windows' ? 'windows' : desktop ? 'mac' : 'web'}-light.png` });
@@ -29,6 +30,37 @@ export async function keyboardShortcutChecks({ fixture, check, assert, out }) {
       await section.locator('dd').last().scrollIntoViewIfNeeded();
       assert(await section.locator('dd').last().isVisible(), 'help remains available when the layout narrows');
       assert.deepEqual(f.errors, []);
+    } finally { await f.ctx.close(); }
+  });
+
+  await check('custom shortcuts use one conditional header reset for app and screenshot', async () => {
+    const f = await fixture(1100,760,'custom'), p=f.page;
+    try {
+      await p.locator('.account-entry').click();await p.getByRole('menuitem',{name:/^(设置|Settings|設定)$/}).click();
+      await p.getByRole('button',{name:'通用',exact:true}).click();
+      const section=p.locator('.settings-shortcuts'), reset=section.getByRole('button',{name:'恢复默认',exact:true});
+      assert.equal(await section.locator('dt').count(),5);
+      assert.equal(await reset.count(),0);
+      assert.doesNotMatch(await section.innerText(),/关闭窗口|隐藏应用|仅保存在当前设备/);
+      await section.getByRole('button',{name:/^修改「搜索」/}).click();await p.keyboard.press('F8');
+      await reset.waitFor();assert.equal(await section.locator('.settings-shortcut-row button').count(),5);
+      assert.equal(await section.locator('.shortcut-heading button').count(),1);
+      await p.locator('[data-capture-shortcut]').click();await p.keyboard.press('Alt+Shift+b');
+      await p.waitForFunction(async()=> (await window.syncaDesktop.captureSettings()).shortcut==='Alt+Shift+B');
+      if(out)await p.screenshot({path:out+'/shortcuts-custom-header-light.png'});
+      await p.getByRole('combobox',{name:'外观'}).click();await p.getByRole('option',{name:'深色',exact:true}).click();
+      if(out)await p.screenshot({path:out+'/shortcuts-custom-header-dark.png'});
+      await p.evaluate(()=>{window.fixtureResetFailure=true;});await reset.click();
+      await section.getByRole('alert').waitFor();
+      assert.equal(await p.evaluate(async()=> (await window.syncaDesktop.shortcuts()).search),'F8');
+      assert.equal(await p.evaluate(async()=> (await window.syncaDesktop.captureSettings()).shortcut),'Alt+Shift+B');
+      await p.evaluate(()=>{window.fixtureResetFailure=false;});await reset.click();await reset.waitFor({state:'detached'});
+      assert.equal(await p.evaluate(async()=> (await window.syncaDesktop.shortcuts()).search),'Meta+KeyF');
+      assert.equal(await p.evaluate(async()=> (await window.syncaDesktop.captureSettings()).shortcut),'Alt+Q');
+      await p.locator('[data-capture-shortcut]').click();await p.keyboard.press('Alt+Shift+b');await reset.waitFor();
+      await reset.click();await reset.waitFor({state:'detached'});
+      assert.equal(await section.locator('.settings-shortcut-row button').count(),5);
+      assert.deepEqual(f.errors,[]);
     } finally { await f.ctx.close(); }
   });
 
