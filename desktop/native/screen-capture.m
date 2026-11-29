@@ -24,6 +24,9 @@
 @property(nonatomic, strong) NSArray *windows;
 @property(nonatomic, copy) NSString *errorCode;
 @property(nonatomic, copy) NSString *errorMessage;
+@property(nonatomic, assign) double lookupMs;
+@property(nonatomic, assign) double captureMs;
+@property(nonatomic, assign) double encodeMs;
 @end
 @implementation SyncaCaptureJob
 @end
@@ -61,6 +64,7 @@ static void execute(napi_env env, void *data) {
                 return;
             }
         }
+        CFAbsoluteTime lookupStarted = CFAbsoluteTimeGetCurrent();
         dispatch_time_t deadline = dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC);
         dispatch_semaphore_t ready = dispatch_semaphore_create(0);
         SyncaCaptureReply *reply = [SyncaCaptureReply new];
@@ -79,6 +83,7 @@ static void execute(napi_env env, void *data) {
             return;
         }
         job.windows = windowBounds();
+        job.lookupMs = (CFAbsoluteTimeGetCurrent() - lookupStarted) * 1000;
         if (!job.windows) { fail(job, @"SCREEN_CAPTURE_FAILED", @"Window enumeration failed"); return; }
         if (!job.screenshots) return;
 
@@ -103,6 +108,7 @@ static void execute(napi_env env, void *data) {
                 config.height = height;
                 config.showsCursor = NO;
                 config.colorSpaceName = kCGColorSpaceSRGB;
+                CFAbsoluteTime captureStarted = CFAbsoluteTimeGetCurrent();
                 SyncaCaptureReply *frame = [SyncaCaptureReply new];
                 dispatch_semaphore_t captured = dispatch_semaphore_create(0);
                 [SCScreenshotManager captureImageWithFilter:filter configuration:config completionHandler:^(CGImageRef image, NSError *error) {
@@ -123,6 +129,8 @@ static void execute(napi_env env, void *data) {
                     fail(job, @"SCREEN_CAPTURE_FAILED", @"Screenshot dimensions do not match display backing pixels");
                     return;
                 }
+                job.captureMs += (CFAbsoluteTimeGetCurrent() - captureStarted) * 1000;
+                CFAbsoluteTime encodeStarted = CFAbsoluteTimeGetCurrent();
                 NSMutableData *png = [NSMutableData data];
                 CGImageDestinationRef destination = CGImageDestinationCreateWithData((__bridge CFMutableDataRef)png, CFSTR("public.png"), 1, NULL);
                 if (!destination) { fail(job, @"SCREEN_CAPTURE_FAILED", @"PNG encoder unavailable"); return; }
@@ -130,6 +138,7 @@ static void execute(napi_env env, void *data) {
                 CGImageDestinationAddImage(destination, frame.image, NULL);
                 BOOL encoded = CGImageDestinationFinalize(destination);
                 CFRelease(destination);
+                job.encodeMs += (CFAbsoluteTimeGetCurrent() - encodeStarted) * 1000;
                 if (!encoded || !png.length) { fail(job, @"SCREEN_CAPTURE_FAILED", @"PNG encoding failed"); return; }
                 [screens addObject:@{@"displayId":@(display.displayID), @"width":@(CGImageGetWidth(frame.image)), @"height":@(CGImageGetHeight(frame.image)), @"png":png}];
             }
@@ -165,6 +174,12 @@ static void complete(napi_env env, napi_status status, void *data) {
             napi_set_element(env, windows, index++, window);
         }
         napi_set_named_property(env, result, "windows", windows);
+        napi_value timings;
+        napi_create_object(env, &timings);
+        numberProperty(env, timings, "lookupMs", job.lookupMs);
+        numberProperty(env, timings, "captureMs", job.captureMs);
+        numberProperty(env, timings, "encodeMs", job.encodeMs);
+        napi_set_named_property(env, result, "timings", timings);
         if (job.screenshots) {
             napi_value screens;
             napi_create_array_with_length(env, job.screens.count, &screens);

@@ -22,6 +22,7 @@ async function windowBounds(){
 function installCapture(mainWindow,cfg,services={}){
  const preferences=createCapturePreferences(app.getPath('userData'),app.getPath('downloads'));let shortcut=DEFAULT,shortcutError=false,active=null,starting=false,activeLanguage=language(),disposed=false;
  const pool=new Map();
+ const ownerPage=mainWindow.webContents;
  const trustedMain=e=>e.sender===mainWindow.webContents&&e.senderFrame===e.sender.mainFrame&&new URL(e.senderFrame.url).origin===cfg.home;
  const overlayURL=pathToFileURL(path.join(__dirname,'index.html')).href;
  const overlay=e=>{const entry=active?.entries.find(item=>item.window.webContents===e.sender);if(!entry||e.senderFrame!==e.sender.mainFrame||!isCaptureDocument(e.senderFrame.url,overlayURL))throw Error('Untrusted capture request');return entry;};
@@ -29,7 +30,7 @@ function installCapture(mainWindow,cfg,services={}){
   const state=active;active=null;if(!state)return;
   for(const entry of state.entries){entry.payload=null;entry.rejectReady?.(Error('Capture cancelled'));entry.resolveReady=entry.rejectReady=null;if(!entry.window.isDestroyed()){entry.window.hide();entry.window.webContents.send('capture:reset');}}
  }
- function dispose(){disposed=true;cancel();for(const entry of pool.values())if(!entry.window.isDestroyed())entry.window.destroy();pool.clear();}
+ function dispose(){disposed=true;ownerPage.removeListener?.('did-finish-load',prepareOverlays);cancel();for(const entry of pool.values())if(!entry.window.isDestroyed())entry.window.destroy();pool.clear();}
  function getOverlay(display){
   let entry=pool.get(display.id);
   if(entry&&(entry.window.isDestroyed()||JSON.stringify(entry.display)!==JSON.stringify(display.bounds))){if(!entry.window.isDestroyed())entry.window.destroy();pool.delete(display.id);entry=null;}
@@ -53,6 +54,15 @@ function installCapture(mainWindow,cfg,services={}){
   window.webContents.on('render-process-gone',()=>{if(active?.entries.includes(entry))cancel();if(!window.isDestroyed())window.destroy();});
   entry.loaded=window.loadFile(path.join(__dirname,'index.html'));entry.loaded.catch(()=>{if(!window.isDestroyed())window.destroy();});return entry;
  }
+ async function prepareOverlays(){
+  if(disposed||active||starting)return;
+  try{
+   // Prepare only the empty local UI. No screen pixels, SCK lookup or consent
+   // request occurs until the person invokes capture. Panels stay hidden.
+   const displays=(services.displays??(()=>screen.getAllDisplays()))();
+   await Promise.all(displays.map(display=>getOverlay(display).loaded));
+  }catch(error){console.warn('[capture] overlay preparation deferred',error?.code??error?.message??'unknown');}
+ }
  async function withTimeout(promise,milliseconds,message){let timer;try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(message)),milliseconds);})]);}finally{clearTimeout(timer);}}
 
  async function report(error){
@@ -70,14 +80,16 @@ function installCapture(mainWindow,cfg,services={}){
    for(const [id,entry] of pool)if(!displays.some(d=>d.id===id)){entry.window.destroy();pool.delete(id);}
    const reused=displays.every(d=>pool.has(d.id));
    const entries=displays.map(getOverlay);state={entries,finishing:false};active=state;
+   let frameMs=0,windowMs=0;
    const [preference,frames]=await withTimeout(Promise.all([
     mainWindow.webContents.executeJavaScript('localStorage.getItem("synca.language")').catch(()=>null),
-    acquireCaptureFrames(displays,{nativeCapture:process.platform==='darwin'&&!services.sources?require(path.join(process.resourcesPath,'native','synca-screen-capture.node')):undefined,getWindows:services.windows??windowBounds,getSources:services.sources??(options=>desktopCapturer.getSources(options))}),
-    ...entries.map(entry=>entry.loaded),
+    acquireCaptureFrames(displays,{nativeCapture:process.platform==='darwin'&&!services.sources?require(path.join(process.resourcesPath,'native','synca-screen-capture.node')):undefined,getWindows:services.windows??windowBounds,getSources:services.sources??(options=>desktopCapturer.getSources(options))}).then(value=>{frameMs=Date.now()-begun;return value;}),
+    Promise.all(entries.map(entry=>entry.loaded)).then(()=>{windowMs=Date.now()-begun;}),
    ]),12000,'Capture preparation timeout');
    if(active!==state||disposed)return;
    activeLanguage=preference==='zh-Hans'?'zh':['zh-Hant','en'].includes(preference)?preference:language();
    const {windows,screens}=frames;
+   const decodeStarted=Date.now();
    await Promise.all(entries.map(async(entry,index)=>{
     const source=screens.find(item=>String(item.displayId)===String(displays[index].id));if(!source||!source.png?.length||!Number.isInteger(source.width)||!Number.isInteger(source.height)||source.width<=0||source.height<=0)throw Error('Missing screen');
     const frozen=source.png;entry.size={width:source.width,height:source.height};
@@ -90,7 +102,9 @@ function installCapture(mainWindow,cfg,services={}){
    // All displays have decoded fresh frames before any overlay becomes visible.
    for(const entry of entries)entry.window.showInactive();
    const target=entries.find(entry=>cursor.x>=entry.display.x&&cursor.x<entry.display.x+entry.display.width&&cursor.y>=entry.display.y&&cursor.y<entry.display.y+entry.display.height)||entries[0];target.window.focus();
-   services.metrics?.({reused,readyMs:Date.now()-begun,displays:entries.length});
+   const metrics={reused,readyMs:Date.now()-begun,windowMs,frameMs,decodeMs:Date.now()-decodeStarted,displays:entries.length,...(frames.timings?{native:frames.timings}:{})};
+   services.metrics?.(metrics);
+   if(!services.metrics)console.info('[capture] timing',JSON.stringify(metrics));
   }catch(error){if(active===state||(!state&&!active)){cancel();if(!disposed)await report(error);}}finally{starting=false;}
  }
  function register(value){
@@ -166,6 +180,10 @@ function installCapture(mainWindow,cfg,services={}){
  });
  mainWindow.on('closed',()=>{dispose();globalShortcut.unregister(shortcut);ipcMain.removeListener('capture:cancel',onCancel);for(const channel of ['desktop:capture-settings','desktop:capture-shortcut','desktop:capture-start','capture:load','capture:ready','capture:finish'])ipcMain.removeHandler(channel);});
  app.once('will-quit',()=>{dispose();globalShortcut.unregister(shortcut);});
+ if(process.platform==='darwin'){
+  if(mainWindow.webContents.getURL?.()&&!mainWindow.webContents.isLoadingMainFrame())void prepareOverlays();
+  else mainWindow.webContents.once?.('did-finish-load',prepareOverlays);
+ }
  return{start,prepareShortcutReset,get registeredShortcut(){return shortcutError ? undefined : shortcut;}};
 }
 module.exports={installCapture,windowBounds};
