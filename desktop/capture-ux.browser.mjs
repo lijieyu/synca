@@ -32,7 +32,21 @@ try {
   assert.equal((await page.locator('#toolbar').innerText()).trim(),'','no permanent toolbar text');
   assert.match(await page.locator('#size').innerText(),/1600 × 860 px/);
   await page.locator('#annotate').click();await page.locator('#annotation-options').waitFor();
-  await page.mouse.move(140,300);await page.mouse.down();await page.mouse.move(650,410);await page.mouse.up();await page.screenshot({path:path.join(out,platform+'-annotated.png')});
+  for(const tool of ['annotate','arrow','redact']) {
+   if(tool!=='annotate')await page.locator('#'+tool).click();
+   await page.evaluate(()=>new Promise(requestAnimationFrame));
+   const toolbar=await page.locator('#toolbar').boundingBox(),options=await page.locator('#annotation-options').boundingBox();
+   assert.ok(toolbar);assert.equal(!!options,tool!=='redact');
+   await page.mouse.move(140,300);await page.mouse.down();
+   for(const [x,y] of [[350,350],[650,410]]) {
+    await page.mouse.move(x,y,{steps:4});await page.evaluate(()=>new Promise(requestAnimationFrame));
+    assert.deepEqual(await page.locator('#toolbar').boundingBox(),toolbar,tool+' toolbar stays visible and stationary during drag');
+    assert.deepEqual(await page.locator('#annotation-options').boundingBox(),options,tool+' options keep their visibility and position during drag');
+   }
+   await page.mouse.up();await page.evaluate(()=>new Promise(requestAnimationFrame));
+   assert.deepEqual(await page.locator('#toolbar').boundingBox(),toolbar,tool+' toolbar remains stationary after release');
+  }
+  await page.locator('#annotate').click();await page.screenshot({path:path.join(out,platform+'-annotated.png')});
   await page.locator('#annotate').click();await page.locator('#annotation-options').waitFor({state:'hidden'});
   const annotated=await page.evaluate(()=>({selection,marks,mode}));
   await page.mouse.move(30,30);await page.mouse.down();await page.mouse.move(70,70);await page.locator('#screen').dispatchEvent('pointercancel');await page.mouse.up();
@@ -40,6 +54,8 @@ try {
 
   // Re-select outside the existing window and inspect magnifier during region drag.
   await page.mouse.move(50,70);await page.mouse.down();await page.mouse.move(430,370,{steps:12});
+  assert.equal(await page.locator('#toolbar').isVisible(),false,'region selection still hides the toolbar');
+  assert.equal(await page.locator('#annotation-options').isVisible(),false,'region selection still hides options');
   await page.locator('#magnifier').waitFor();const lens=await page.locator('#magnifier').boundingBox();assert.equal(lens.width,lens.height,'magnifier including coordinates is square');const target=await page.locator('#zoom-target').boundingBox();const pane=await page.locator('#zoom-pane').boundingBox();assert.ok(target&&pane,'reticle has a dedicated image-pane anchor');assert.equal(target.x+target.width/2,pane.x+pane.width/2,'reticle is horizontally centered');assert.equal(target.y+target.height/2,pane.y+pane.height/2+4,'reticle uses the approved optical center below the mathematical center');const zoom=await page.locator('#zoom').boundingBox();const coordinates=await page.locator('#zoom-position').boundingBox();assert.equal(zoom.y+zoom.height,coordinates.y,'coordinates are below the full image viewport');assert.equal(zoom.height,98);assert.deepEqual(await page.locator('#zoom').evaluate(el=>[el.width,el.height]),[Math.round(120*dpr),Math.round(98*dpr)],'image backing follows device scale');const sampling=await page.evaluate(()=>{const z=document.getElementById('zoom'),sample=z.getContext('2d').getImageData(Math.round(60*devicePixelRatio),Math.round(53*devicePixelRatio),1,1).data;const source=document.createElement('canvas');source.width=source.height=1;const c=source.getContext('2d');c.drawImage(image,Math.floor(pointer.x*image.naturalWidth/data.display.width),Math.floor(pointer.y*image.naturalHeight/data.display.height),1,1,0,0,1,1);return {sample:[...sample],source:[...c.getImageData(0,0,1,1).data]};});assert.deepEqual(sampling.sample,sampling.source,'optical target still shows the exact pointer pixel');const vertical=await page.locator('#zoom-crosshair').evaluate(el=>{const s=getComputedStyle(el,'::before');return {top:s.top,height:s.height};});assert.equal(vertical.top,'0px');assert.equal(vertical.height,'98px','vertical line reaches both image edges');const cross=await page.locator('#zoom-crosshair').boundingBox();assert.deepEqual(cross,pane,'crosshair and white target share the image viewport');assert.match(await page.locator('#zoom-position').innerText(),/\d+, \d+ px/);await page.screenshot({path:path.join(out,platform+'-magnifier.png')});await page.locator('#magnifier').screenshot({path:path.join(out,platform+'-magnifier-detail.png')});
   await page.mouse.move(730,520,{steps:4});await page.mouse.up();await page.locator('#magnifier').waitFor({state:'hidden'});
   assert.equal(await page.locator('#size').innerText(),'1360 × 900 px');

@@ -34,7 +34,8 @@ function draw(){
   if(selection&&mode==='select'){ctx.fillStyle='#fff';for(const [x,y]of handles(r))ctx.fillRect(x-3,y-3,6,6);}
   const pixel=geometry.pixels(r,{width:image.naturalWidth,height:image.naturalHeight},data.display);$('size').textContent=`${pixel.width} × ${pixel.height} px`;$('size').hidden=false;place($('size'),r.x,r.y>=32?r.y-30:r.y+8);
  }else $('size').hidden=true;
- $('toolbar').hidden=!selection||!!drag?.active;$('annotation-options').hidden=!selection||!!drag?.active||!['annotate','arrow','text'].includes(mode);$('hint').hidden=!!selection&&!error;$('undo').disabled=marks.length===0||busy;
+ const changingSelection=drag?.active&&drag.type!=='annotation';
+ $('toolbar').hidden=!selection||!!changingSelection;$('annotation-options').hidden=!selection||!!changingSelection||!['annotate','arrow','text'].includes(mode);$('hint').hidden=!!selection&&!error;$('undo').disabled=marks.length===0||busy;
  if(selection&&!drag?.active){const bar=$('toolbar'),options=$('annotation-options');
   // Place the primary toolbar independently of annotation options, so toggling never moves it.
   const below=selection.y+selection.height+GAP;
