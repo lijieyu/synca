@@ -60,9 +60,16 @@
 
 @media (min-width:640px) {
   .calm-sidebar .account-menu-panel { width:100%; max-width:100%; padding:6px; border-radius:12px; }
-  .account-menu-identity { display:flex; align-items:center; padding:8px 10px; min-height:36px; color:var(--text-secondary); }
-  .account-menu-identity strong { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; font-weight:500; }
   .calm-sidebar .account-menu-panel button { min-height:36px; padding:8px 10px; gap:10px; font-size:14px; line-height:20px; }
   .account-menu-panel button svg { flex:none; color:var(--text-secondary); }
   .account-menu-panel hr { margin:5px 4px; }
+}
+
+@media (min-width:640px) {
+  .calm-sidebar .account-menu-panel .account-plan-entry { min-height:44px; justify-content:space-between; gap:8px; }
+  .account-plan-entry strong { flex-shrink:0; font-size:13px; font-weight:600; }
+  .account-plan-action { display:inline-flex; align-items:center; justify-content:flex-end; gap:2px; min-width:0; white-space:nowrap; font-size:12px; color:var(--text-secondary); }
+  .account-plan-action.is-upgrade { color:var(--accent-color); }
+  .account-menu-panel .account-plan-action svg { color:inherit; }
+  .account-plan-entry[aria-disabled=true] { color:var(--text-secondary); cursor:default; }
 }

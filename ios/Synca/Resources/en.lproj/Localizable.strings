@@ -525,7 +525,7 @@
 "scratch.delete_image" = "Delete this unused image? Offline drafts on another device may still need it.";
 "scratch.image_in_use" = "The image is used by a record, the scratchpad or a conflict copy, or deletion failed.";
 "scratch.editor" = "Markdown scratchpad";
-"scratch.placeholder" = "Pick up where you left off…\nWrite Markdown, or paste and insert images.";
+"scratch.placeholder" = "Capture ideas. Organize your thoughts.\nWrite in Markdown. Paste or insert images.";
 
 // Update reminders
 "updates.idle" = "Check for a new version";

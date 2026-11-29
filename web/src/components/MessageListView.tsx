@@ -1,18 +1,21 @@
-import { UpdateNotice } from './UpdateNotice';
-import { FileText } from 'lucide-react';
-import { Scratchpad } from './Scratchpad';
+import {restoreNavigation} from '../utils/navigationState';
+import { UpgradeLink } from './UpdateNotice';
+
 import { createChangeNotifications } from '../utils/changeNotifications';
 import type { SyncState } from '../api/client';
 import { mergeMessageChanges, messageChangesSince, nextMessageCheckpoint } from '../utils/messageSync';
 import { SyncFeedback } from './SyncFeedback';
-import { desktopClearShortcut } from '../utils/desktopShortcuts';
+import { activeShortcutDialog, useShortcutCommands, useShortcutPreferences } from '../hooks/useAppShortcuts';
+import { shortcutAria, shortcutLabels } from '../utils/appShortcuts';
+import type { ShortcutCommand } from '../utils/appShortcuts';
 import { MobileCategoryDrawer } from './MobileCategoryDrawer';
 import { SettingsSurface } from './SettingsSurface';
 import { recordsInArea, taskCounts } from '../utils/collections';
-import { PanelLeft, X, Tags, Bookmark } from 'lucide-react';
+import { Check, PanelLeft, X, Tags, LockKeyhole, NotebookPen } from 'lucide-react';
 import { categoryEditPatch } from '../utils/categoryEdit';
 import { AppLoading } from './AppLoading';
 import { CategoryContextMenu, type CategoryMenuAnchor } from './CategoryContextMenu';
+import { CategoryAssignmentMenu } from './CategoryAssignmentMenu';
 import { SidebarFrame } from './SidebarFrame';
 import { AIPage } from './AIPage';
 import { moveItem, usePointerSort } from '../hooks/usePointerSort';
@@ -34,6 +37,9 @@ import { Modal } from './Modal';
 import './CategoryManager.css';
 import { MessageSearch } from './MessageSearch';
 import { revealSearchTarget } from '../utils/revealSearchTarget';
+import { useRecordBottom } from '../hooks/useRecordBottom';
+
+const Scratchpad=React.lazy(()=>import('./Scratchpad').then(module=>({default:module.Scratchpad})));
 
 const ALL_CATEGORY_ID = '__all__';
 
@@ -58,6 +64,7 @@ const sortMessages = (items: SyncaMessage[]) =>
   });
 
 const categoryScopeStorageKey = (email: string | null) => `synca.selectedCategory.${email ?? 'guest'}`;
+const navigationStorageKey = (email: string | null) => `synca.navigation.${email ?? 'guest'}`;
 const defaultSendCategoryStorageKey = (email: string | null) => `synca.defaultSendCategory.${email ?? 'guest'}`;
 const formatTodoBadgeCount = (count: number) => (count > 99 ? '99+' : String(count));
 
@@ -115,8 +122,7 @@ export const MessageListView: React.FC = () => {
   }, []);
   const [searchPointerOpened, setSearchPointerOpened] = useState(false);
   const [searchTarget, setSearchTarget] = useState<{id: string; nonce: number; matchedText?: string} | null>(null);
-  const scrollRevision = useRef(0);
-  const searchNavigation = useRef(false);
+  const [searchSequence, setSearchSequence] = useState(0);
   const [categoryMenu, setCategoryMenu] = useState<CategoryMenuAnchor | null>(null);
   const [editingMessage, setEditingMessage] = useState<SyncaMessage | null>(null);
   const [panel, setPanel] = useState<'account' | 'feedback' | 'about' | null>(null);
@@ -124,10 +130,13 @@ export const MessageListView: React.FC = () => {
   const [categories, setCategories] = useState<MessageCategory[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [composerFocusRequest, requestComposerFocus] = useState(0);
+  const [noteFocusRequest,requestNoteFocus]=useState(0);
   const [showScratchpad, setShowScratchpad] = useState(false);
+  const [scratchpadMounted,setScratchpadMounted]=useState(false);
+  const [scratchSearch,setScratchSearch]=useState<{text?:string;nonce:number}>();
+  const selectScratchSearch=useCallback((text?:string)=>{setScratchpadMounted(true);setShowScratchpad(true);setShowSearch(false);setScratchSearch({text,nonce:Date.now()});setSearchTarget(null);},[]);
   const [showCollections, setShowCollections] = useState(false);
-  const collectionsViewRef = useRef(false);
-  collectionsViewRef.current = showCollections;
+  const [sendScrollRequest, setSendScrollRequest] = useState(0);
   const [collectionCategory, setCollectionCategory] = useState(ALL_CATEGORY_ID);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>(ALL_CATEGORY_ID);
   const [defaultSendCategoryId, setDefaultSendCategoryId] = useState<string | null>(null);
@@ -156,7 +165,6 @@ export const MessageListView: React.FC = () => {
   const [newCategoryName, setNewCategoryName] = useState('');
   const [newCategoryHex, setNewCategoryHex] = useState<string | null | undefined>(undefined);
   const [newCategoryColor, setNewCategoryColor] = useState<MessageCategoryColor>('sky');
-  const listRef = useRef<HTMLDivElement>(null);
   const didRestorePreferencesRef = useRef(false);
   const fetchRevision = useRef(0);
   const messageCheckpoint = useRef<string | null>(null);
@@ -171,8 +179,7 @@ export const MessageListView: React.FC = () => {
   const { userId, token, logout, email, plan, accessStatus, refreshAccessStatus } = useAuth();
   const { t } = useTranslation();
 
-  const fetchData = async (scrollToBottom = false, state?: SyncState) => {
-    const scrollVersion = scrollRevision.current;
+  const fetchData = async (state?: SyncState) => {
     const revision = ++fetchRevision.current;
     const previousState = confirmedSyncState.current;
     const reset = state && previousState && (state.latestMessage ?? '') < (previousState.latestMessage ?? '');
@@ -208,11 +215,12 @@ export const MessageListView: React.FC = () => {
       const storedDefaultSend = localStorage.getItem(defaultSendCategoryStorageKey(email));
 
       if (!didRestorePreferencesRef.current) {
-        setSelectedCategoryId(
-          storedSelected === ALL_CATEGORY_ID || categoriesRes.categories.some((category) => category.id === storedSelected)
-            ? storedSelected
-            : ALL_CATEGORY_ID
-        );
+        const navigation=restoreNavigation(localStorage.getItem(navigationStorageKey(email)),categoriesRes.categories.map(category=>category.id),ALL_CATEGORY_ID,storedSelected);
+        setSelectedCategoryId(navigation.category);
+        setCollectionCategory(navigation.libraryCategory);
+        setShowScratchpad(navigation.area==='note');
+        setShowCollections(navigation.area==='library');
+        if(navigation.area==='note')setScratchpadMounted(true);
         setDefaultSendCategoryId(
           storedDefaultSend && categoriesRes.categories.some((category) => category.id === storedDefaultSend)
             ? storedDefaultSend
@@ -226,13 +234,6 @@ export const MessageListView: React.FC = () => {
       }
 
       setCollectionCategory(current => current === ALL_CATEGORY_ID || categoriesRes.categories.some(c => c.id === current) ? current : ALL_CATEGORY_ID);
-      if (scrollToBottom) {
-        requestAnimationFrame(() => {
-          if (listRef.current && scrollVersion === scrollRevision.current && !searchNavigation.current) {
-            listRef.current.scrollTop = collectionsViewRef.current ? 0 : listRef.current.scrollHeight;
-          }
-        });
-      }
       return true;
     } catch (error) {
       console.error(error);
@@ -247,10 +248,9 @@ export const MessageListView: React.FC = () => {
     didRestorePreferencesRef.current = false;
     messageCheckpoint.current = null;
     setMessages([]); setShowSearch(false); setSearchTarget(null); setSearchQuery('');
-    searchNavigation.current = false; ++scrollRevision.current;
     confirmedSyncState.current = null;
     syncedCategories.current = [];
-    void fetchData(true);
+    void fetchData();
     let subscription: ReturnType<typeof createChangeNotifications> | undefined;
     const check = async () => {
       if (document.hidden) return true;
@@ -260,7 +260,7 @@ export const MessageListView: React.FC = () => {
       if (pendingFetches.current || categoryWritePending.current || categoryDragPending.current) return false;
       const previous = confirmedSyncState.current;
       if (previous && previous.messages === state.messages && previous.categories === state.categories && previous.access === state.access) return true;
-      return fetchData(false, state);
+      return fetchData(state);
     };
     const start = () => {
       subscription?.stop(); subscription = undefined;
@@ -285,7 +285,8 @@ export const MessageListView: React.FC = () => {
     // Do not overwrite the saved selection before this account's categories load.
     if (!didRestorePreferencesRef.current) return;
     localStorage.setItem(categoryScopeStorageKey(email), selectedCategoryId);
-  }, [email, selectedCategoryId]);
+    localStorage.setItem(navigationStorageKey(email),JSON.stringify({area:showScratchpad?'note':showCollections?'library':'tasks',category:selectedCategoryId,libraryCategory:collectionCategory}));
+  }, [email, selectedCategoryId, showScratchpad, showCollections, collectionCategory]);
 
   useEffect(() => {
     if (defaultSendCategoryId) {
@@ -303,6 +304,11 @@ export const MessageListView: React.FC = () => {
   const selectedCategory = showCollections ? undefined : categories.find(category => category.id === selectedCategoryId);
   const heading = showScratchpad ? t('scratch.title') : showCollections ? t('collections.title') : selectedScopeIsAll ? t('common.all') : selectedCategory?.isDefault ? t('message_category.default_badge') : selectedCategory?.name;
   const activeSendCategoryId = showCollections ? (collectionCategory === ALL_CATEGORY_ID ? defaultCategory?.id : collectionCategory) : selectedScopeIsAll ? effectiveDefaultSendCategoryId : selectedCategoryId;
+  const composerScope = showCollections ? `collection:${collectionCategory}` : selectedCategoryId;
+  const listScope = showScratchpad ? null : JSON.stringify([token, composerScope]);
+  const { listRef, contentRef, recordScroll } = useRecordBottom(listScope, sendScrollRequest, Boolean(searchTarget));
+  const activeList = useRef({ listScope, searchSequence, showSearch });
+  useLayoutEffect(() => { activeList.current = { listScope, searchSequence, showSearch }; });
 
   const filteredMessages = useMemo(() => recordsInArea(messages, showCollections,
     (showCollections ? collectionCategory : selectedCategoryId) === ALL_CATEGORY_ID ? undefined : (showCollections ? collectionCategory : selectedCategoryId)),
@@ -313,27 +319,13 @@ export const MessageListView: React.FC = () => {
   const visibleSingleModeCategories = useMemo(() => categories, [categories]);
   const [syncSequence, setSyncSequence] = useState(0);
   const handleRefresh = async () => {
+    if(showScratchpad){window.dispatchEvent(new Event('synca:scratch-refresh'));return;}
     // Keep in-flight category edits/order and concurrent sync responses authoritative.
     if (pendingFetches.current || categoryWritePending.current || categoryDragPending.current) return;
-    if (!await fetchData(false)) return;
+    if (!await fetchData()) return;
     if (compact) { setToastMsg(t('message_list.sync_success', 'Synced')); setShowToast(true); }
     else setSyncSequence(value => value + 1);
   };
-
-  const refreshRef = useRef(handleRefresh);
-  useLayoutEffect(() => { refreshRef.current = handleRefresh; });
-  useEffect(() => {
-    const refresh = () => { void refreshRef.current(); };
-    const shortcut = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'r' && !event.altKey && !event.shiftKey) {
-        event.preventDefault();
-        if (!event.isComposing && event.keyCode !== 229) refresh();
-      }
-    };
-    window.addEventListener('keydown', shortcut);
-    const unsubscribe = window.syncaDesktop?.subscribe('sync', refresh);
-    return () => { window.removeEventListener('keydown', shortcut); unsubscribe?.(); };
-  }, []);
 
   const buildCategoryManagerRows = () =>
     categories
@@ -410,7 +402,7 @@ export const MessageListView: React.FC = () => {
       const updated = await api.updateMessageCategory(row.id, patch);
       setCategoryManagerRows(rows => rows.map(item => item.id === updated.id ? {...item,...(patch.name !== undefined ? {name:updated.name} : {}),...(patch.color !== undefined || patch.colorHex !== undefined ? {color:updated.color,colorHex:updated.colorHex} : {})} : item));
       setCategories(current => current.map(item => item.id === updated.id ? updated : item));
-      await fetchData(false);
+      await fetchData();
     } catch { setCategoryManagerError({title:t('common.error'),message:t('navigation.save_failed')}); }
     finally { categoryWritePending.current = false; setCategorySaving(false); }
   };
@@ -462,7 +454,7 @@ export const MessageListView: React.FC = () => {
     try {
       await api.deleteCompletedMessages(categoryId ?? null);
       setShowClearModal(false);
-      await fetchData(false);
+      await fetchData();
     } catch {
       setClearError(true);
     } finally { setClearing(false); }
@@ -502,7 +494,7 @@ export const MessageListView: React.FC = () => {
       setNewCategoryName('');
       setNewCategoryColor('sky');
       setShowCreateCategoryModal(false);
-      await fetchData(false);
+      await fetchData();
     } catch (error) {
       console.error(error);
       setCategoryManagerError({ title: t('common.error'), message: t('navigation.save_failed') });
@@ -543,7 +535,7 @@ export const MessageListView: React.FC = () => {
       }
 
       finishManager();
-      await fetchData(false);
+      await fetchData();
     } catch (error) {
       console.error(error);
       setCategoryManagerError({ title: t('common.error'), message: t('navigation.save_failed') });
@@ -577,7 +569,7 @@ export const MessageListView: React.FC = () => {
     setShowScratchpad(false);
     setShowCollections(false);
     setDrawerOpen(false);
-    setSearchTarget(null); searchNavigation.current = false; ++scrollRevision.current;
+    setSearchTarget(null);
     setSelectedCategoryId(id);
     requestComposerFocus(value => value + 1);
   };
@@ -590,7 +582,7 @@ export const MessageListView: React.FC = () => {
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
       : Math.max(0, Math.min(buttons.length - 1, index + (['ArrowDown', 'ArrowRight'].includes(event.key) ? 1 : -1)));
     buttons[next].focus();
-    setSearchTarget(null); searchNavigation.current = false; ++scrollRevision.current;
+    setSearchTarget(null);
     setShowScratchpad(false);
     setShowCollections(false);
     setSelectedCategoryId(buttons[next].dataset.categoryId!);
@@ -598,40 +590,47 @@ export const MessageListView: React.FC = () => {
 
   const fetchDataRef = useRef(fetchData);
   useLayoutEffect(() => { fetchDataRef.current = fetchData; });
-  const updateMessageList = useCallback(() => { void fetchDataRef.current(false); }, []);
+  const updateMessageList = useCallback(() => { void fetchDataRef.current(); }, []);
+  const moveFocusBeforeRemoval = useCallback((row: HTMLElement) => {
+    const list = listRef.current;
+    if (!list?.contains(row) || !row.contains(document.activeElement)) return;
+    const rows = [...list.querySelectorAll<HTMLElement>('[data-message-id]')];
+    const index = rows.indexOf(row);
+    const target = rows[index + 1] ?? rows[index - 1] ?? list;
+    target.focus({ preventScroll: true });
+  }, [listRef]);
   const applySavedText = useCallback((updated: SyncaMessage) => {
     ++fetchRevision.current;
     setMessages(current => sortMessages(current.map(item => item.id === updated.id && Date.parse(updated.updatedAt) >= Date.parse(item.updatedAt) ? updated : item)));
-    void fetchDataRef.current(false);
+    void fetchDataRef.current();
   }, []);
+  const onCollected = useCallback((updated: SyncaMessage) => {
+    applySavedText(updated);
+    setToastMsg(t('collections.moved'));
+    setShowToast(true);
+  }, [applySavedText, t]);
   const editMessage = useCallback((message: SyncaMessage) => setEditingMessage({ ...message }), []);
 
-  useEffect(() => {
-    const shortcut = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f' && !event.altKey) {
-        const searchInput = document.querySelector<HTMLInputElement>('.message-search-field input');
-        if (searchInput) { event.preventDefault(); searchInput.focus(); return; }
-        if (document.querySelector('[role="dialog"]')) return;
-        event.preventDefault(); setShowSearch(true);
-      }
-    };
-    window.addEventListener('keydown', shortcut);
-    return () => window.removeEventListener('keydown', shortcut);
-  }, []);
   useLayoutEffect(() => {
     if (!searchTarget || !listRef.current) return;
+    const release = () => {
+      // The queued scroll event may not yet reflect the position set by the reveal.
+      recordScroll();
+      setSearchTarget(current => current === searchTarget ? null : current);
+    };
     return revealSearchTarget(listRef.current, searchTarget.id, () => {
+      release();
       setToastMsg(t('search.unavailable')); setShowToast(true);
-    }, searchTarget.matchedText);
-  }, [searchTarget, t]);
+    }, searchTarget.matchedText, release);
+  }, [listRef, recordScroll, searchTarget, t]);
   const selectSearchResult = (id: string, matchedText?: string) => {
     const live = messages.find(message => message.id === id && !message.isDeleted);
     if (!live) { setToastMsg(t('search.unavailable')); setShowToast(true); return false; }
-    ++scrollRevision.current; searchNavigation.current = true;
     setShowScratchpad(false);
     setShowCollections(Boolean(live.collectedAt));
     if (live.collectedAt) setCollectionCategory(ALL_CATEGORY_ID);
     setSelectedCategoryId(categories.some(category => category.id === live.categoryId) ? live.categoryId! : ALL_CATEGORY_ID);
+    setSearchSequence(value => value + 1);
     setShowSearch(false); setSearchTarget({ id, matchedText, nonce: Date.now() });
     return true;
   };
@@ -642,41 +641,54 @@ export const MessageListView: React.FC = () => {
 
   const completed = filteredMessages.filter((message) => message.isCleared && !message.isDeleted);
   const pending = filteredMessages.filter((message) => !message.isCleared);
+  const lastMessageId = showCollections ? filteredMessages.at(-1)?.id : pending.at(-1)?.id ?? completed.at(-1)?.id;
+  const renderMessage = (message: SyncaMessage) => (
+    <MessageBubble key={message.id} showsSeparator={message.id !== lastMessageId} message={message}
+      categories={categories} onEdit={editMessage} onTextSaved={applySavedText} onCollected={onCollected}
+      onRemoveFocus={moveFocusBeforeRemoval} onUpdate={updateMessageList} />
+  );
+  const onSent = (sentScope?:string) => {
+    // A send may finish after navigating elsewhere or picking a newer search result.
+    if (!showScratchpad && (!sentScope||sentScope===composerScope) && activeList.current.listScope === listScope && activeList.current.searchSequence === searchSequence && !activeList.current.showSearch) {
+      setSearchTarget(null);
+      setSendScrollRequest(value => value + 1);
+    }
+    updateMessageList();
+  };
 
-  const clearComposing = useRef(false);
   const requestClearCompleted = useCallback(() => {
-    if (showScratchpad || showCollections || !completed.length || clearing || clearComposing.current || document.querySelector('[role="dialog"]')) return;
+    if (showScratchpad || showCollections || !completed.length || clearing || activeShortcutDialog()) return false;
     setClearError(false);
     setShowClearModal(true);
+    return true;
   }, [completed.length, clearing, showScratchpad, showCollections]);
 
-  useEffect(() => {
-    const desktop = window.syncaDesktop;
-    const clear = desktopClearShortcut(desktop?.platform);
-    if (!desktop || !clear) return;
-    const shortcut = (event: KeyboardEvent) => {
-      if (event.key !== clear.key || !event.shiftKey || event.altKey ||
-          (clear.mac ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey)) return;
-      if (event.isComposing || event.keyCode === 229 || clearComposing.current) return;
-      // Consume repeated presses even while the confirmation is open: never edit the draft.
-      event.preventDefault();
-      if (!event.repeat) requestClearCompleted();
-    };
-    const compositionStart = () => { clearComposing.current = true; };
-    const compositionEnd = () => { clearComposing.current = false; };
-    const unsubscribe = desktop.subscribe('clear-completed', requestClearCompleted);
-    window.addEventListener('keydown', shortcut);
-    window.addEventListener('compositionstart', compositionStart);
-    window.addEventListener('compositionend', compositionEnd);
-    window.addEventListener('blur', compositionEnd);
-    return () => {
-      unsubscribe();
-      window.removeEventListener('keydown', shortcut);
-      window.removeEventListener('compositionstart', compositionStart);
-      window.removeEventListener('compositionend', compositionEnd);
-      window.removeEventListener('blur', compositionEnd);
-    };
-  }, [requestClearCompleted]);
+  const { config: shortcuts } = useShortcutPreferences();
+  const shortcutAttributes = (action: ShortcutCommand, label: string) => {
+    const chord = shortcuts?.[action];
+    const mac = window.syncaDesktop ? window.syncaDesktop.platform === 'macOS' : /Mac/.test(navigator.platform);
+    return chord ? { 'aria-keyshortcuts': shortcutAria(chord), title: label + ' · ' + shortcutLabels(chord, mac).join(' ') } : { title: label };
+  };
+  useShortcutCommands({
+    search: () => {
+      const dialog = activeShortcutDialog();
+      if (dialog) {
+        const field = dialog.querySelector<HTMLInputElement>('.message-search-field input');
+        if (!field) return false;
+        field.focus();
+      } else {
+        setSearchPointerOpened(false);
+        setShowSearch(true);
+      }
+      return true;
+    },
+    sync: () => {
+      if (activeShortcutDialog()) return false;
+      void handleRefresh();
+      return true;
+    },
+    'clear-completed': requestClearCompleted,
+  });
 
   useEffect(() => {
     window.syncaDesktop?.clearCompletedAvailable?.(!showScratchpad && !showCollections && completed.length > 0 && !clearing);
@@ -685,16 +697,23 @@ export const MessageListView: React.FC = () => {
 
   const sidebar=(
       <SidebarFrame>
-        <div className="sidebar-brand"><img src="/logo.png?v=a2" alt="" /><span>Synca</span>{compact && <button type="button" className="close-categories" aria-label={t('navigation.close')} onClick={()=>setDrawerOpen(false)}><X size={18}/></button>}</div>
+        <div className="sidebar-brand"><img src="/logo.png?v=a2" alt="" /><span>Synca</span><UpgradeLink/>{compact && <button type="button" className="close-categories" aria-label={t('navigation.close')} onClick={()=>setDrawerOpen(false)}><X size={18}/></button>}</div>
 
         <div className="category-toolbar">
           <div className="category-switcher" ref={sidebarSort.containerRef}>
-            <button className={`category-chip has-badge ${selectedScopeIsAll ? 'active' : ''} category-all`} aria-pressed={selectedScopeIsAll} data-category-id={ALL_CATEGORY_ID} onKeyDown={navigateCategories} onClick={() => activateCategory(ALL_CATEGORY_ID)}>
+            <button className={`category-chip category-top-level has-badge ${selectedScopeIsAll ? 'active' : ''} category-all`} aria-pressed={selectedScopeIsAll} data-category-id={ALL_CATEGORY_ID} onKeyDown={navigateCategories} onClick={() => activateCategory(ALL_CATEGORY_ID)}>
               <LayoutGrid size={16} aria-hidden="true" />{t('common.all', 'All')}
               <CategoryTodoBadge count={allTodoCount} />
+              <Check className="category-selection-check" size={13} aria-hidden="true" />
             </button>
-            <button className={`category-chip ${showScratchpad ? 'active' : ''}`} aria-pressed={showScratchpad} onClick={()=>{setShowScratchpad(true);setDrawerOpen(false);}}><FileText size={16} aria-hidden="true"/>{t('scratch.title')}</button>
-            <button className={`category-chip ${!showScratchpad && showCollections ? 'active' : ''}`} aria-pressed={!showScratchpad && showCollections} onClick={() => { setShowScratchpad(false); setShowCollections(true); setDrawerOpen(false); setSearchTarget(null); }}><Bookmark size={16} aria-hidden="true"/>{t('collections.title')}</button>
+            <button className={`category-chip category-top-level ${showScratchpad ? 'active' : ''}`} aria-pressed={showScratchpad} onClick={()=>{requestNoteFocus(value=>value+1);setScratchpadMounted(true);setShowScratchpad(true);setScratchSearch(undefined);setDrawerOpen(false);setSearchTarget(null);}}>
+              <NotebookPen size={16} aria-hidden="true"/>{t('scratch.title')}
+              <Check className="category-selection-check" size={13} aria-hidden="true" />
+            </button>
+            <button className={`category-chip category-top-level ${!showScratchpad && showCollections ? 'active' : ''}`} aria-pressed={!showScratchpad && showCollections} onClick={() => { setShowScratchpad(false); setShowCollections(true); setDrawerOpen(false); setSearchTarget(null); requestComposerFocus(value=>value+1); }}>
+              <LockKeyhole size={16} aria-hidden="true"/>{t('collections.title')}
+              <Check className="category-selection-check" size={13} aria-hidden="true" />
+            </button>
             <div className="category-section-heading">
               <span>{t('message_category.section_title')}</span>
               <button type="button" onClick={()=>{setDrawerOpen(false);openSettings('categories')}} aria-label={t('message_list.manage_categories')} title={t('message_list.manage_categories')}>
@@ -727,9 +746,10 @@ export const MessageListView: React.FC = () => {
           </div>
 
         </div>
-      <FunctionMenu onAI={() => setShowAI(true)} email={email} planLabel={t(!accessStatus ? 'message_list.loading' : accessStatus.isUnlimited ? 'access.purchased_lifetime' : 'access.free_title')}
+      <FunctionMenu planTier={accessStatus ? (accessStatus.isUnlimited ? 'pro' : 'free') : null} onUpgrade={() => openSettings('upgrade')} onAI={() => setShowAI(true)} email={email} planLabel={t(!accessStatus ? 'message_list.loading' : accessStatus.isUnlimited ? 'access.purchased_lifetime' : 'access.free_title')}
         usage={plan === 'free' && accessStatus ? { used: accessStatus.todayUsed, limit: accessStatus.todayLimit ?? 20 } : null}
         onAccount={() => openSettings('account')} onSettings={() => {setDrawerOpen(false);openSettings()}} onCategories={openCategoryManager}
+        settingsShortcut={shortcutAria(shortcuts?.settings ?? null)}
         onFeedback={() => openSettings('feedback')} onAbout={() => openSettings('about')} onLogout={() => setShowLogoutModal(true)} />
       </SidebarFrame>
   );
@@ -745,37 +765,47 @@ export const MessageListView: React.FC = () => {
         onDelete={() => setCategoryManagerDeleteTarget({ ...menuCategory, clientId: menuCategory.id })} />}
       {compact ? <MobileCategoryDrawer open={drawerOpen} onClose={()=>setDrawerOpen(false)}>{sidebar}</MobileCategoryDrawer> : sidebar}
       <main className="calm-main">
-        <UpdateNotice/>
         <header className="header">
           {!compact && <SyncFeedback sequence={syncSequence} label={t('message_list.sync_success', 'Synced')}/>}
-          {compact ? <button type="button" className="mobile-category-trigger" onClick={()=>setDrawerOpen(true)} aria-haspopup="dialog" aria-expanded={drawerOpen} aria-label={t('message_category.section_title')+' · '+heading+(showScratchpad || showCollections ? '' : ' · '+pending.length)}>
-            <PanelLeft size={19}/>{selectedCategory && <i style={categoryStyle(selectedCategory.colorHex,selectedCategory.color)} />}<strong>{heading}</strong>{!showScratchpad && !showCollections && <span>{pending.length}</span>}
-          </button> : <div className="stream-heading"><h1 title={heading}>{heading}</h1>
-          {!showScratchpad && !showCollections && <p>{t('preferences.pending_count', { count: pending.length })}<span aria-hidden="true"> · </span>{t('preferences.completed_count', { count: completed.length })}</p>}</div>}
+          <div className={`stream-heading${showCollections && !showScratchpad ? ' collection-heading' : ''}`}>
+            <h1 title={heading} aria-label={compact ? heading : undefined}>
+              {compact ? <button type="button" className="mobile-category-trigger" onClick={()=>setDrawerOpen(true)} aria-haspopup="dialog" aria-expanded={drawerOpen} aria-label={t('message_category.section_title')+' · '+heading}>
+                <PanelLeft size={19} aria-hidden="true"/>{!showScratchpad && selectedCategory && <i style={categoryStyle(selectedCategory.colorHex,selectedCategory.color)} aria-hidden="true" />}<strong>{heading}</strong>
+              </button> : heading}
+            </h1>
+            <span id="scratch-header-time" hidden={!showScratchpad}/>
+            {!showScratchpad && (showCollections ? (
+              <CategoryAssignmentMenu categories={categories} categoryId={collectionCategory} allCategoryId={ALL_CATEGORY_ID}
+                onChange={id => { setCollectionCategory(id); setSearchTarget(null); }} />
+            ) : (
+              <p className="stream-summary">
+                <span>{t('preferences.pending_count', { count: pending.length })}</span>
+                <span aria-hidden="true">·</span>
+                <span>{t('preferences.completed_count', { count: completed.length })}</span>
+              </p>
+            ))}
+          </div>
           <div className="header-actions">
-            <button className="header-btn search-trigger" data-pointer-opened={searchPointerOpened} onPointerDown={() => setSearchPointerOpened(true)} onKeyDown={() => setSearchPointerOpened(false)} onClick={() => setShowSearch(true)} aria-label={t('search.title')} title={t('search.title')} aria-keyshortcuts="Meta+f Control+f"><Search size={18} strokeWidth={1.7} /></button>
-            <button className="header-btn" onClick={() => void handleRefresh()} aria-label={t('navigation.sync')} title={t('navigation.sync')} aria-keyshortcuts="Meta+r Control+r"><RotateCw size={18} strokeWidth={1.7} /></button>
-            {!showScratchpad && !showCollections && <button className="header-btn" disabled={!completed.length || clearing} onClick={requestClearCompleted} aria-label={t('message_list.clear_completed')} aria-keyshortcuts={desktopClearShortcut(window.syncaDesktop?.platform)?.aria} title={t('message_list.clear_completed') + (desktopClearShortcut(window.syncaDesktop?.platform) ? ` · ${desktopClearShortcut(window.syncaDesktop?.platform)!.keys.join(' ')}` : '')}><BroomIcon size={18} /></button>}
+            <span id="scratch-header-tools" className="scratch-header-tools" style={{display:showScratchpad?'flex':'none'}}/>
+            <button className="header-btn search-trigger" data-pointer-opened={searchPointerOpened} onPointerDown={() => setSearchPointerOpened(true)} onKeyDown={() => setSearchPointerOpened(false)} onClick={() => setShowSearch(true)} aria-label={t('search.title')} {...shortcutAttributes('search', t('search.title'))}><Search size={18} strokeWidth={1.7} /></button>
+            <button className="header-btn" onClick={() => void handleRefresh()} aria-label={t('navigation.sync')} {...shortcutAttributes('sync', t('navigation.sync'))}><RotateCw size={18} strokeWidth={1.7} /></button>
+            {!showScratchpad && !showCollections && <button className="header-btn" disabled={!completed.length || clearing} onClick={requestClearCompleted} aria-label={t('message_list.clear_completed')} {...shortcutAttributes('clear-completed', t('message_list.clear_completed'))}><BroomIcon size={18} /></button>}
           </div>
         </header>
-        {showScratchpad ? (userId ? <Scratchpad key={userId} account={userId}/> : <AppLoading/>) : <>
-        {showCollections && <div className="collection-filter"><label>{t('collections.category')} <select value={collectionCategory} onChange={e=>{setCollectionCategory(e.target.value);setSearchTarget(null);}}>
-          <option value={ALL_CATEGORY_ID}>{t('collections.all')}</option>{categories.map(category=><option key={category.id} value={category.id}>{category.isDefault?t('message_category.default_badge'):category.name}</option>)}
-        </select></label><span>{t('collections.save_to', {name: categories.find(c=>c.id===activeSendCategoryId)?.isDefault ? t('message_category.default_badge') : categories.find(c=>c.id===activeSendCategoryId)?.name})}</span></div>}
-          <div className="message-list" ref={listRef}>
+        {scratchpadMounted&&<div className="scratch-panel" style={{display:showScratchpad?'flex':'none',flex:1,minHeight:0}}>{userId?<React.Suspense fallback={<AppLoading contained/>}><Scratchpad key={userId} account={userId} active={showScratchpad} focusRequest={noteFocusRequest} searchText={scratchSearch?.text} searchNonce={scratchSearch?.nonce}/></React.Suspense>:<AppLoading contained/>}</div>}
+        {!showScratchpad && <>
+          <div className="message-list" ref={listRef} onScroll={recordScroll} tabIndex={-1} role="region" aria-label={heading}>
             {isLoading && messages.length === 0 && <AppLoading overlay />}
-
+            <div className="message-list-content" ref={contentRef}>
             {!isLoading && filteredMessages.length === 0 && (
-              showCollections ? <div className="empty-state"><Bookmark size={48} aria-hidden="true"/><h2>{t('collections.empty')}</h2><p>{t('collections.empty_detail')}</p></div> : <EmptyMessageState />
+              showCollections ? <div className="empty-state"><LockKeyhole size={48} aria-hidden="true"/><h2>{t('collections.empty')}</h2><p>{t('collections.empty_detail')}</p></div> : <EmptyMessageState />
             )}
 
-            {filteredMessages.length > 0 && (
+            {showCollections ? filteredMessages.map(renderMessage) : (
               <>
-                {completed.map((message) => (
-                  <MessageBubble key={message.id} showsSeparator={message.id !== (pending.at(-1)?.id ?? completed.at(-1)?.id)} message={message} categories={categories} onEdit={editMessage} onTextSaved={applySavedText} onUpdate={updateMessageList} />
-                ))}
+                {completed.map(renderMessage)}
 
-                {!showCollections && pending.length > 0 && (
+                {pending.length > 0 && (
                   <div style={{ marginTop: '8px', marginBottom: '4px' }}>
                     <span style={{ fontSize: '12px', fontWeight: 'bold', color: 'var(--text-secondary)', background: 'var(--border-color)', padding: '2px 8px', borderRadius: '4px' }}>
                       {t('message_list.todo_section', 'Inbox')}
@@ -783,21 +813,22 @@ export const MessageListView: React.FC = () => {
                   </div>
                 )}
 
-                {pending.map((message) => (
-                  <MessageBubble key={message.id} showsSeparator={message.id !== (pending.at(-1)?.id ?? completed.at(-1)?.id)} message={message} categories={categories} onEdit={editMessage} onTextSaved={applySavedText} onUpdate={updateMessageList} />
-                ))}
+                {pending.map(renderMessage)}
               </>
             )}
+            </div>
           </div>
 
-          <InputBar key={token} isCollected={showCollections} availableScopeIds={window.syncaDesktop ? undefined : [ALL_CATEGORY_ID, ...categories.map(category => category.id), `collection:${ALL_CATEGORY_ID}`, ...categories.map(category => `collection:${category.id}`)]} fallbackScopeId={defaultCategory?.id} scopeId={showCollections ? `collection:${collectionCategory}` : selectedCategoryId} focusRequest={composerFocusRequest} categoryId={activeSendCategoryId} onSent={() => { setSearchTarget(null); searchNavigation.current = false; void fetchData(true); }} />
         </>}
+          <div style={{display:showScratchpad?'none':'contents'}}><InputBar isActive={!showScratchpad} key={token} isCollected={showCollections} availableScopeIds={window.syncaDesktop ? undefined : [ALL_CATEGORY_ID, ...categories.map(category => category.id), `collection:${ALL_CATEGORY_ID}`, ...categories.map(category => `collection:${category.id}`)]} fallbackScopeId={defaultCategory?.id} scopeId={composerScope} focusRequest={composerFocusRequest} categoryId={activeSendCategoryId} onSent={onSent} /></div>
       </main>
 
-      {showSearch && <MessageSearch key={email} query={searchQuery} onQueryChange={setSearchQuery} messages={messages} categories={categories} currentCategoryId={undefined} onCancel={() => setShowSearch(false)} onSelect={selectSearchResult} />}
+      {showSearch && <MessageSearch key={email} query={searchQuery} onQueryChange={setSearchQuery} messages={messages} categories={categories} currentCategoryId={undefined} onCancel={() => setShowSearch(false)} onSelect={selectSearchResult} onSelectScratch={selectScratchSearch} />}
 
       {editingMessage && <MessageTextEditor key={editingMessage.id} message={editingMessage}
-        onCancel={() => setEditingMessage(null)} onSaved={updated => {
+        onCancel={() => setEditingMessage(null)} onDeleted={id => {
+          setEditingMessage(null); setMessages(current => current.filter(item => item.id !== id)); void updateMessageList();
+        }} onSaved={updated => {
           setEditingMessage(null);
           applySavedText(updated);
           setToastMsg(t('message_edit.saved')); setShowToast(true);
@@ -945,7 +976,7 @@ export const MessageListView: React.FC = () => {
                 setSelectedCategoryId(current => current === id ? defaultCategory.id : current);
                 setDefaultSendCategoryId(current => current === id ? defaultCategory.id : current);
               }
-              setCategoryManagerDeleteTarget(null); await fetchData(false);
+              setCategoryManagerDeleteTarget(null); await fetchData();
             }
             catch { setCategoryManagerError({title:t('common.error'),message:t('navigation.save_failed')}); }
             finally { categoryWritePending.current = false; setCategorySaving(false); }

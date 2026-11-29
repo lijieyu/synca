@@ -64,7 +64,7 @@ function queryTokens(query: string) {
   const roman = compact(normalize(query.normalize('NFKC').replace(/ü/gi, 'v')).trim());
   return { raw, roman, phonetic: /^[a-z]{2,}$/.test(roman) };
 }
-export function searchMatchRanges(text: string, query: string): SearchMatchRange[] {
+export function searchMatchRanges(text: string, query: string, merge = true): SearchMatchRange[] {
   const q = queryTokens(query); if (!q.raw) return [];
   const field = fieldFor(text, true);
   const ranges: SearchMatchRange[] = [];
@@ -76,6 +76,7 @@ export function searchMatchRanges(text: string, query: string): SearchMatchRange
     }
   }
   ranges.sort((a, b) => a.start - b.start || a.end - b.end);
+  if (!merge) return ranges.filter((range,index)=>index===0||range.start!==ranges[index-1].start||range.end!==ranges[index-1].end);
   const merged: SearchMatchRange[] = [];
   for (const range of ranges) {
     const last = merged.at(-1);

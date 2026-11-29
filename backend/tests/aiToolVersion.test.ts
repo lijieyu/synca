@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { z } from 'zod';
 import { versionedSchema, withVersionNotice } from '../src/aiToolVersion.js';
 
-it.each(['0', '999'])('makes version %s notices explicitly non-blocking without changing success', (version) => {
+it.each(['0', '1', '999'])('makes version %s notices explicitly non-blocking without changing success', (version) => {
     const original = { content: [{ type: 'text' as const, text: '{"id":"created-record"}' }] };
     const result = withVersionNotice(original, version);
     expect(result.isError).toBeUndefined();
@@ -16,7 +16,7 @@ it.each(['0', '999'])('makes version %s notices explicitly non-blocking without 
 
 it('returns current-version results unchanged', () => {
     const original = { content: [{ type: 'text' as const, text: '{}' }] };
-    expect(withVersionNotice(original, '1')).toBe(original);
+    expect(withVersionNotice(original, '2')).toBe(original);
 });
 
 it('rejects reserved business fields rather than silently replacing them', () => {

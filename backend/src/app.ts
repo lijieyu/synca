@@ -1,5 +1,7 @@
+import { receiveComposition } from './compositionUpload.js';
+import { prepareCompositionEdit, editComposition, editImageID } from './compositionEdit.js';
 import { appReleases } from './appReleases.js';
-import {readScratchpad, writeScratchpad, preserveScratchpadCopy, scratchpadImages, deleteScratchpadImage} from './scratchpad.js';
+import {MAX_SCRATCHPAD_LENGTH, readScratchpad, writeScratchpad, preserveScratchpadCopy, scratchpadImages, deleteScratchpadImage, unusedScratchImages, setScratchCleanup, renewScratchImageUse} from './scratchpad.js';
 import { notifySync, openSyncStream, syncState } from './syncEvents.js';
 import { isEmailAuthConfigured } from './emailAuth.js';
 import { trackActivity } from './activity.js';
@@ -13,7 +15,7 @@ import { prepareUpload, trackUpload, releaseUpload } from './storage.js';
 import { db } from './db.js';
 import { createEmailAuthRouter } from './emailAuthRoutes.js';
 import express from 'express';
-import { v4 as uuidv4 } from 'uuid';
+import { v4 as uuidv4, v5 as uuidv5 } from 'uuid';
 import { z } from 'zod';
 import path from 'path';
 import fs from 'fs';
@@ -61,7 +63,8 @@ app.use(['/mcp', '/api/ai/tools/create_attachment'], async (req, res, next) => {
 // Text-only writes need room for 10000 complex emoji, including escaped JSON.
 // Keep the default 100 KB cap for all unrelated APIs and the existing attachment cap.
 const recordTextJson = express.json({ limit: '1mb' });
-app.post(['/messages', '/api/ai/tools/create_record', '/api/ai/tools/update_records'], recordTextJson);
+app.post(['/messages', '/api/ai/tools/create_record', '/api/ai/tools/update_records', '/api/ai/tools/create_composed_record', '/api/ai/tools/update_composed_record'], recordTextJson);
+app.post('/api/ai/tools/update_scratchpad', express.json({ limit: '2mb' }));
 app.patch('/messages/:id/text', recordTextJson);
 app.use('/scratchpad', express.json({limit:'2mb'}));
 app.use(express.json());
@@ -159,7 +162,7 @@ async function auth(req: express.Request, res: express.Response, next: express.N
     if (req.header('Authorization')?.startsWith('Bearer synca_ai_')) {
         try {
             // Integration credentials are NEVER accepted by account, admin, purchases or legacy mutation routes.
-            const upload = req.method === 'POST' && ['/messages/image', '/messages/file'].includes(req.path);
+            const upload = req.method === 'POST' && ['/messages/image', '/messages/file', '/scratchpad/images'].includes(req.baseUrl + req.path);
             const download = req.method === 'GET' && /^\/api\/media\/[^/]+$/.test(req.path);
             if (!upload && !download) return res.status(403).json({ error: 'use_ai_api' });
             const actor = await authenticateAI(req.header('Authorization'));
@@ -222,8 +225,9 @@ app.get('/api/media/:filename', auth, async (req, res) => {
     const userId = getUserId(req);
     const user = await getUser(userId);
     
-    const attachment = await db.selectFrom('messages').select(['attachment_expires_at', 'attachment_purged', 'user_id'])
+    const attachment = await db.selectFrom('messages').select(['id', 'attachment_expires_at', 'attachment_purged', 'user_id', 'scratchpad_asset'])
         .where(eb => eb.or([eb('image_path', '=', filename), eb('file_path', '=', filename)])).executeTakeFirst();
+    if (res.locals.aiActor && attachment?.scratchpad_asset) return res.status(403).json({ error: 'forbidden' });
     if (attachment && attachment.user_id === userId && (attachment.attachment_purged ||
         (attachment.attachment_expires_at && attachment.attachment_expires_at <= new Date().toISOString()))) {
         return res.status(410).json({ error: 'attachment_expired' });
@@ -247,6 +251,7 @@ app.get('/api/media/:filename', auth, async (req, res) => {
         return res.status(404).json({ error: 'not_found' });
     }
 
+    if (attachment?.user_id === userId) await renewScratchImageUse(userId, attachment.id);
     const contentType = lookupMimeType(filePath);
     if (contentType) {
         res.type(contentType);
@@ -466,15 +471,22 @@ app.use('/scratchpad', auth, (req,res,next) => {
     next();
 });
 app.post('/scratchpad/conflicts', async(req,res,next)=>{
-    const parsed=z.object({content:z.string().max(250000),mutationId:z.string().uuid()}).strict().safeParse(req.body);
+    const parsed=z.object({content:z.string().max(MAX_SCRATCHPAD_LENGTH),mutationId:z.string().uuid()}).strict().safeParse(req.body);
     if(!parsed.success)return res.status(400).json({error:'invalid_payload'});
     try{res.json(await preserveScratchpadCopy(getUserId(req),parsed.data));}catch(error){next(error);}
 });
 app.get('/scratchpad', auth, async (req, res, next) => {
     try { res.json(await readScratchpad(getUserId(req))); } catch(error) { next(error); }
 });
+app.get('/scratchpad/version', async (req, res, next) => {
+    try {
+        const row = await db.selectFrom('scratchpads').select(['revision', 'updated_at as updatedAt'])
+            .where('user_id', '=', getUserId(req)).executeTakeFirst();
+        res.set('Cache-Control', 'no-store').json(row ?? {revision: 0, updatedAt: null});
+    } catch (error) { next(error); }
+});
 app.put('/scratchpad', auth, async (req, res, next) => {
-    const parsed = z.object({content:z.string().max(250000),expectedRevision:z.number().int().nonnegative(),mutationId:z.string().uuid(),preserveCurrent:z.boolean().optional()}).strict().safeParse(req.body);
+    const parsed = z.object({content:z.string().max(MAX_SCRATCHPAD_LENGTH),expectedRevision:z.number().int().nonnegative(),mutationId:z.string().uuid(),preserveCurrent:z.boolean().optional()}).strict().safeParse(req.body);
     if (!parsed.success) return res.status(400).json({error:'invalid_payload'});
     try {
         const result=await writeScratchpad(getUserId(req),parsed.data);
@@ -485,6 +497,31 @@ app.put('/scratchpad', auth, async (req, res, next) => {
 app.get('/scratchpad/conflicts', auth, async(req,res,next)=>{
     try { res.json({conflicts:await db.selectFrom('scratchpad_conflicts').select(['id','content','created_at']).where('user_id','=',getUserId(req)).orderBy('created_at','desc').execute()}); }
     catch(error){next(error);}
+});
+app.get('/scratchpad/conflicts/index', async(req,res,next)=>{
+    try {
+        const copies=await db.selectFrom('scratchpad_conflicts').select(['id','created_at']).where('user_id','=',getUserId(req))
+            .orderBy('created_at','desc').orderBy('id').execute();
+        res.set('Cache-Control','no-store').json({copies});
+    }catch(error){next(error);}
+});
+app.get('/scratchpad/conflicts/:id', async(req,res,next)=>{
+    try {
+        const copy=await db.selectFrom('scratchpad_conflicts').select(['id','content','created_at'])
+            .where('user_id','=',getUserId(req)).where('id','=',req.params.id).executeTakeFirst();
+        res.set('Cache-Control','no-store').status(copy?200:404).json(copy??{error:'copy_not_found'});
+    }catch(error){next(error);}
+});
+app.get('/scratchpad/unused-images', async(req,res,next)=>{
+    try {res.set('Cache-Control','no-store').json({images:await unusedScratchImages(getUserId(req))});}catch(error){next(error);}
+});
+app.put('/scratchpad/unused-images/:id', async(req,res,next)=>{
+    const input=z.object({scheduled:z.boolean()}).strict().safeParse(req.body);
+    if(!input.success)return res.status(400).json({error:'invalid_payload'});
+    try {
+        const result=await setScratchCleanup(getUserId(req),req.params.id,input.data.scheduled);
+        res.status(result.status).json(result.body);
+    }catch(error){next(error);}
 });
 app.delete('/scratchpad/conflicts/:id', auth, async(req,res,next)=>{
     try { await db.deleteFrom('scratchpad_conflicts').where('user_id','=',getUserId(req)).where('id','=',req.params.id).execute();res.json({ok:true}); }
@@ -550,8 +587,32 @@ app.post('/messages', auth, async (req, res, next) => {
     } catch (error) { next(error); }
 });
 
+// Commit a single text record and its hidden image assets in one transaction.
+app.post('/messages/composed', auth, prepareUpload('composition'), receiveComposition(uploadsDir), async (req,res,next) => {
+    const upload = res.locals.upload;
+    try {
+        if (req.aborted || res.destroyed) return;
+        const files = req.files as Express.Multer.File[] | undefined;
+        const meta = attachmentMetadata.extend({textContent:z.string().default('')}).strict().safeParse(req.body);
+        if (!meta.success || !files?.length) return res.status(400).json({error:'invalid_payload'});
+        const images = files.map(file => ({id:uuidv4(),filename:file.filename,size:file.size,mimeType:file.mimetype}));
+        const row = images.map(image => `![](synca-image:${image.id})`).join(' ');
+        const caption = meta.data.textContent;
+        const content = caption.trim() ? caption + '\n\n' + row : row;
+        if (!isRecordTextWithinLimit(content)) return res.status(400).json({error:'message_too_long'});
+        const userId = getUserId(req);
+        await createMessage({id:upload.messageId,userId,type:'text',textContent:content,compositionImages:images,
+            categoryId:meta.data.categoryId,isCollected:meta.data.isCollected,sourceDevice:meta.data.sourceDevice,
+            reservationId:upload.reservationId,now:new Date().toISOString()});
+        const record = await getMessage(upload.messageId,getBaseUrl(req));
+        notifyOtherDevices(userId,req.header('Authorization')).catch(console.error);
+        res.status(201).json(record);
+    } catch (error) { next(error); }
+    finally { await releaseUpload(upload.reservationId).catch(console.error); }
+});
+
 // Send image message
-app.post(['/messages/image', '/scratchpad/images'], auth, prepareUpload('image'), receiveAttachment('image'), async (req, res, next) => {
+const imageUpload: express.RequestHandler = async (req, res, next) => {
     res.locals.upload.processing = true;
     try {
     if (req.aborted || res.destroyed) return;
@@ -570,6 +631,7 @@ app.post(['/messages/image', '/scratchpad/images'], auth, prepareUpload('image')
     const now = new Date().toISOString();
     const sourceDevice = res.locals.aiActor ? `AI: ${res.locals.aiActor.name}`.slice(0, 50) : metadata.data.sourceDevice ?? null;
     const categoryId = metadata.data.categoryId ?? null;
+    const stagedByAI = req.path === '/scratchpad/images' && Boolean(res.locals.aiActor);
 
     try {
         await assertCanCreateMessage(userId);
@@ -588,6 +650,7 @@ app.post(['/messages/image', '/scratchpad/images'], auth, prepareUpload('image')
         attachmentExpiresAt: expiresAt,
         isCollected: req.path === '/scratchpad/images' || metadata.data.isCollected,
         scratchpadAsset: req.path === '/scratchpad/images',
+        exemptFromRecordUsage: stagedByAI,
         reservationId: res.locals.upload.reservationId,
         beforeCommit: res.locals.aiActor ? async trx => {
             const actor = res.locals.aiActor as Actor;
@@ -601,6 +664,7 @@ app.post(['/messages/image', '/scratchpad/images'], auth, prepareUpload('image')
         type: 'image',
         imagePath: file.filename,
         fileSize: file.size,
+        fileMimeType: stagedByAI ? file.mimetype : undefined,
         categoryId,
         sourceDevice,
         now,
@@ -613,10 +677,15 @@ app.post(['/messages/image', '/scratchpad/images'], auth, prepareUpload('image')
         console.error('[push] notify failed:', err);
     });
 
-    res.status(201).json(message);
+    res.status(201).json(stagedByAI ? { id, scratchpadAsset: true } : message);
     } catch (error) { next(error); }
     finally { await releaseUpload(res.locals.upload.reservationId).catch(console.error); }
-});
+};
+app.post('/messages/image', auth, prepareUpload('image'), receiveAttachment('image'), imageUpload);
+app.post('/scratchpad/images', auth, prepareUpload('image', {
+    scopeId: (id, res) => uuidv5(`${(res.locals.aiActor as Actor).id}:scratchpad-upload:${id.toLowerCase()}`, uuidv5.URL),
+    authorizeReplay: res => db.transaction().execute(trx => assertActive(res.locals.aiActor as Actor, trx)),
+}), receiveAttachment('image'), imageUpload);
 
 app.post('/messages/file', auth, prepareUpload('file'), receiveAttachment('file'), async (req, res, next) => {
     res.locals.upload.processing = true;
@@ -760,6 +829,29 @@ app.patch('/messages/:id/text', auth, async (req, res, next) => {
     } catch (error) { next(error); }
 });
 
+app.post('/messages/:id/composition', auth, prepareCompositionEdit, receiveComposition(uploadsDir), async(req,res,next)=>{
+    const upload=res.locals.upload;
+    try {
+        if(req.aborted||res.destroyed)return;
+        const meta=z.object({textContent:z.string(),expectedUpdatedAt:z.iso.datetime({offset:true}),imageOrder:z.string(),isCollected:z.string().optional()}).strict().safeParse(req.body);
+        if(!meta.success)return res.status(400).json({error:'invalid_payload'});
+        let raw:unknown;try{raw=JSON.parse(meta.data.imageOrder);}catch{return res.status(400).json({error:'invalid_payload'});}
+        const order=z.array(z.union([z.string().uuid(),z.string().regex(/^new:(?:[0-9]|1[01])$/)])).max(12).safeParse(raw);
+        const files=(req.files as Express.Multer.File[]|undefined)??[];
+        if(!order.success||new Set(order.data).size!==order.data.length)return res.status(400).json({error:'invalid_payload'});
+        const userId=getUserId(req),images=files.map((file,index)=>({id:editImageID(userId,req.params.id,upload.reservationId,index),filename:file.filename,size:file.size,mimeType:file.mimetype}));
+        if(files.some((_,index)=>!order.data.includes('new:'+index))||order.data.some(id=>id.startsWith('new:')&&!images[Number(id.slice(4))]))return res.status(400).json({error:'invalid_payload'});
+        const ids=order.data.map(id=>id.startsWith('new:')?images[Number(id.slice(4))].id:id);
+        const suffix=ids.map(id=>`![](synca-image:${id})`).join(' ');
+        const content=suffix?(meta.data.textContent.trim()?meta.data.textContent+'\n\n'+suffix:suffix):meta.data.textContent;
+        if(!content.trim()||!isRecordTextWithinLimit(content))return res.status(400).json({error:'invalid_payload'});
+        const result=await editComposition({id:req.params.id,userId,caption:meta.data.textContent,ids,images,expectedUpdatedAt:meta.data.expectedUpdatedAt,reservationId:upload.reservationId,allowCollected:supportsCollections(req),baseUrl:getBaseUrl(req)});
+        if('error' in result)return res.status(result.status).json({error:result.error});
+        notifyOtherDevices(userId,req.header('Authorization')).catch(()=>{});
+        res.json(result.message);
+    }catch(error){next(error);}finally{await releaseUpload(upload.reservationId).catch(console.error);}
+});
+
 // Explicit target state makes retries safe; the legacy clear endpoint remains unchanged.
 app.patch('/messages/:id/completion', auth, async (req, res) => {
     const parsed = z.object({ isCleared: z.boolean() }).strict().safeParse(req.body);
@@ -814,8 +906,11 @@ app.patch('/messages/:id/category', auth, async (req, res) => {
 // Delete single message (True Delete)
 app.delete('/messages/:id', auth, async (req, res) => {
     const userId = getUserId(req);
-    const deleted = await deleteMessage(req.params.id, userId, uploadsDir, filesDir, supportsCollections(req));
+    const parsed=z.object({expectedUpdatedAt:z.iso.datetime({offset:true}).optional()}).strict().safeParse(req.body??{});
+    if(!parsed.success)return res.status(400).json({error:'invalid_payload'});
+    const deleted = await deleteMessage(req.params.id, userId, uploadsDir, filesDir, supportsCollections(req),parsed.data.expectedUpdatedAt);
     if (!deleted) {
+        if(parsed.data.expectedUpdatedAt)return res.status(409).json({error:'message_edit_conflict'});
         return res.status(404).json({ error: 'message_not_found' });
     }
 
@@ -1075,7 +1170,7 @@ app.use((err: any, req: express.Request, res: express.Response, next: express.Ne
         return res.status(err.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ error });
     }
     if (err instanceof MessageWriteError) {
-        const status = err.code === 'unauthorized' ? 401 : err.code === 'upload_cancelled' ? 409 :
+        const status = err.code === 'unauthorized' ? 401 : ['upload_cancelled','category_changed'].includes(err.code) ? 409 :
             err.code === 'storage_limit_reached' ? 413 : 403;
         if (err.code === 'daily_limit_reached' || err.code === 'file_upload_requires_paid') {
             void buildAccessStatus(getUserId(req)).then(accessStatus => {

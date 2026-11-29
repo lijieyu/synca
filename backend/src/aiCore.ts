@@ -1,3 +1,4 @@
+import { syncCompositionReferences, hasExpiredCompositionImage, imageIDs } from './compositionReferences.js';
 import { categoryColorSchema, categoryColorHexSchema, categoryColorPatch } from './categoryPalette.js';
 import { trimmedRecordTextSchema } from './recordText.js';
 import { nextMessageTimestamp } from './messageRevision.js';
@@ -18,11 +19,11 @@ import { createMessage, getMessage, listMessageCategories } from './store.js';
 export const scopes = ['read', 'create', 'update', 'delete', 'attachments'] as const;
 export const scopeSchema = z.array(z.enum(scopes)).min(1).max(scopes.length).transform(v => [...new Set(v)]);
 export type Scope = typeof scopes[number];
-export interface Actor { id: string; userId: string; name: string; scopes: Scope[] }
+export interface Actor { id: string; userId: string; name: string; scopes: Scope[]; credentialHash: string }
 export const publicOrigin = () => new URL(process.env.PUBLIC_URL || 'https://synca.haerth.cn').origin;
 export const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 export const secret = () => randomBytes(32).toString('base64url');
-export class AIError extends Error { constructor(public status: number, public code: string) { super(code); } }
+export class AIError extends Error { constructor(public status: number, public code: string, public detail?: string) { super(code); } }
 export function requireScope(actor: Actor, scope: Scope) {
     if (!actor.scopes.includes(scope)) throw new AIError(403, `scope_required:${scope}`);
 }
@@ -46,20 +47,26 @@ export async function connection(userId: string, name: string, permissions: Scop
 export async function authenticate(header?: string): Promise<Actor> {
     if (!header?.startsWith('Bearer synca_ai_')) throw new AIError(401, 'invalid_token');
     const now = new Date().toISOString();
+    const credentialHash = hash(header.slice(7));
     const row = await db.selectFrom('ai_connections').innerJoin('users', 'users.id', 'ai_connections.user_id')
-        .selectAll('ai_connections').where('token_hash', '=', hash(header.slice(7)))
+        .selectAll('ai_connections').where('token_hash', '=', credentialHash)
         .where('revoked_at', 'is', null).where('expires_at', '>', now).executeTakeFirst();
     if (!row || (row.access_expires_at && row.access_expires_at <= now)) throw new AIError(401, 'invalid_token');
     await assertAIAccess(row.user_id);
-    await db.updateTable('ai_connections').set({ last_used_at: now }).where('id', '=', row.id).execute();
-    return { id: row.id, userId: row.user_id, name: row.name, scopes: scopeSchema.parse(JSON.parse(row.scopes)) };
+    await db.updateTable('ai_connections').set({ last_used_at: now }).where('id', '=', row.id).where('token_hash', '=', credentialHash).execute();
+    return { id: row.id, userId: row.user_id, name: row.name, scopes: scopeSchema.parse(JSON.parse(row.scopes)), credentialHash };
 }
-// Recheck inside write transactions: revocation and writes have a defined serialization order.
+// Fence admitted requests against revocation, access expiry and OAuth rotation at the transaction boundary.
 export async function assertActive(actor: Actor, trx: Transaction<Database>) {
-    const row = await trx.selectFrom('ai_connections').innerJoin('users', 'users.id', 'ai_connections.user_id')
-        .select('ai_connections.id').where('ai_connections.id', '=', actor.id).where('user_id', '=', actor.userId)
-        .where('revoked_at', 'is', null).where('expires_at', '>', new Date().toISOString()).executeTakeFirst();
-    if (!row) throw new AIError(401, 'invalid_token');
+    const now = new Date().toISOString();
+    const row = await trx.selectFrom('ai_connections').select(['scopes', 'access_expires_at'])
+        .where('id', '=', actor.id).where('user_id', '=', actor.userId).where('token_hash', '=', actor.credentialHash)
+        .where('revoked_at', 'is', null).where('expires_at', '>', now).executeTakeFirst();
+    if (!row || (row.access_expires_at && row.access_expires_at <= now)) throw new AIError(401, 'invalid_token');
+    const currentScopes = scopeSchema.parse(JSON.parse(row.scopes));
+    if (actor.scopes.length !== currentScopes.length || actor.scopes.some(scope => !currentScopes.includes(scope))) {
+        throw new AIError(401, 'invalid_token');
+    }
     await assertAIAccess(actor.userId, trx);
 }
 export const colors = categoryColorSchema;
@@ -107,10 +114,25 @@ export async function readMessage(actor: Actor, id: string) {
     // URLs are protected; attachment scope is enforced again at download time.
     return message;
 }
-function operation(actor: Actor, kind: string, payload: unknown, result: unknown, key: string | null = null) {
+export function operation(actor: Actor, kind: string, payload: unknown, result: unknown, key: string | null = null) {
     return { id: randomUUID(), user_id: actor.userId, connection_id: actor.id, kind, payload: JSON.stringify(payload),
         result: JSON.stringify(result), status: 'completed', created_at: new Date().toISOString(), expires_at: null, request_key: key };
 }
+async function hasOwnedImageReferences(trx: Transaction<Database>, userId: string, content: string) {
+    const ids = imageIDs(content);
+    if (!ids.length) return false;
+    const image = await trx.selectFrom('messages').select('id').where('user_id', '=', userId)
+        .where('scratchpad_asset', '=', 1).where('type', '=', 'image')
+        .where(sql<boolean>`id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`).executeTakeFirst();
+    return Boolean(image);
+}
+
+async function assertTextImageScope(actor: Actor, trx: Transaction<Database>, text: string) {
+    if (!actor.scopes.includes('attachments') && await hasOwnedImageReferences(trx, actor.userId, text)) {
+        requireScope(actor, 'attachments');
+    }
+}
+
 export const createSchema = z.object({ isCollected: z.boolean().optional(), textContent: trimmedRecordTextSchema, categoryId: z.string().uuid().optional(),
     idempotencyKey: z.string().uuid() }).strict();
 export async function createText(actor: Actor, args: z.infer<typeof createSchema>) {
@@ -132,6 +154,7 @@ export async function createText(actor: Actor, args: z.infer<typeof createSchema
             sourceDevice: `AI: ${actor.name}`.slice(0, 50), now: new Date().toISOString(),
             beforeCommit: async trx => {
                 await assertActive(actor, trx);
+                await assertTextImageScope(actor, trx, args.textContent);
                 if (args.categoryId && !await trx.selectFrom('message_categories').select('id').where('user_id', '=', actor.userId).where('id', '=', args.categoryId).executeTakeFirst()) throw new AIError(404, 'category_not_found');
                 await trx.insertInto('ai_operations').values(operation(actor, 'create_message', JSON.parse(payload), result, args.idempotencyKey)).execute();
             } });
@@ -155,10 +178,21 @@ export async function updateMessages(actor: Actor, args: z.infer<typeof mutation
             if (args.isCollected && !row.collected_at && row.type !== 'text' && (row.attachment_purged ||
                 (row.attachment_expires_at && row.attachment_expires_at <= new Date().toISOString()))) throw new AIError(410, 'attachment_expired');
             if (args.textContent !== undefined && row.type !== 'text') throw new AIError(400, 'text_message_required');
+            if (args.textContent !== undefined && args.textContent !== row.text_content) {
+                if (row.composition_image_ids || await hasOwnedImageReferences(trx, actor.userId, row.text_content ?? '')) {
+                    throw new AIError(409, 'use_update_composed_record', 'Read the record, then send its complete caption and ordered image IDs with update_composed_record.');
+                }
+                await assertTextImageScope(actor, trx, args.textContent);
+            }
             const now = new Date(Math.max(Date.now(), Date.parse(row.updated_at) + 1)).toISOString();
+            if (args.isCollected && !row.collected_at && row.composition_image_ids &&
+                await hasExpiredCompositionImage(trx,row.id,args.textContent ?? row.text_content ?? '',now)) {
+                throw new AIError(410,'attachment_expired');
+            }
             const patch = { updated_at: nextMessageTimestamp(now), ...(args.isCollected ? {collected_at: row.collected_at ?? now, is_cleared: 0, attachment_expires_at: null} : {}), ...(args.textContent !== undefined ? { text_content: args.textContent } : {}),
                 ...(args.categoryId ? { category_id: args.categoryId } : {}), ...(args.isCleared !== undefined ? { is_cleared: args.isCleared ? 1 : 0 } : {}) };
             await trx.updateTable('messages').set(patch).where('id', '=', item.id).where('user_id', '=', actor.userId).execute();
+            if (args.textContent !== undefined) await syncCompositionReferences(trx,actor.userId,'record',row.id,args.textContent);
             before.push({ id: row.id, updatedAt: row.updated_at });
             const committed = await trx.selectFrom('messages').select('updated_at').where('id', '=', row.id).executeTakeFirstOrThrow();
             after.push({ id: row.id, updatedAt: committed.updated_at });
@@ -280,37 +314,51 @@ export async function executeDelete(actor: Actor, args: z.infer<typeof executeDe
 
 export const attachmentSchema = z.object({
     isCollected: z.boolean().optional(),
+    destination: z.enum(['record', 'scratchpad']).optional().describe('Default record. Use scratchpad to stage a hidden image for a note or composed record.'),
     kind: z.enum(['image', 'file']), fileName: z.string().trim().min(1).max(255), mimeType: z.string().max(100),
     base64: z.string().min(4).max(6990508), categoryId: z.string().uuid().optional(), idempotencyKey: z.string().uuid(),
 }).strict();
 export async function createAttachment(actor: Actor, args: z.infer<typeof attachmentSchema>) {
     requireScope(actor, 'create'); requireScope(actor, 'attachments');
+    const stage = args.destination === 'scratchpad';
+    if (stage && (args.kind !== 'image' || args.categoryId !== undefined || args.isCollected !== undefined)) {
+        throw new AIError(400, 'invalid_image_destination', 'The scratchpad destination accepts images with no category or collection setting.');
+    }
     if (args.base64.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(args.base64)) throw new AIError(400, 'invalid_base64');
     const data = Buffer.from(args.base64, 'base64');
     if (data.toString('base64') !== args.base64) throw new AIError(400, 'invalid_base64');
     if (!data.length || data.length > 5 * 1024 * 1024) throw new AIError(413, 'use_attachment_transfer');
     const descriptor = { originalname: args.fileName, mimetype: args.mimeType };
     if (args.kind === 'image' && !allowedImageMimeTypes.includes(args.mimeType)) throw new AIError(400, 'unsupported_file_type');
-    const { base64: _, ...metadata } = args;
-    const payload = { ...metadata, contentHash: hash(args.base64) };
-    const previous = await db.selectFrom('ai_operations').selectAll().where('connection_id', '=', actor.id).where('request_key', '=', args.idempotencyKey).executeTakeFirst();
-    if (previous) {
+    const { base64: _, destination: _destination, ...metadata } = args;
+    const payload = { ...metadata, ...(stage ? { destination: 'scratchpad' } : {}), contentHash: hash(args.base64) };
+    const replay = () => db.transaction().execute(async trx => {
+        await assertActive(actor, trx);
+        const previous = await trx.selectFrom('ai_operations').selectAll().where('connection_id', '=', actor.id)
+            .where('user_id', '=', actor.userId).where('request_key', '=', args.idempotencyKey).executeTakeFirst();
+        if (!previous) return undefined;
         if (previous.kind !== 'create_attachment' || previous.payload !== JSON.stringify(payload)) throw new AIError(409, 'idempotency_conflict');
-        return JSON.parse(previous.result!);
-    }
+        return JSON.parse(previous.result!) as { id: string; created: true };
+    });
+    const previous = await replay();
+    if (previous) return previous;
     const status = await assertCanCreateMessage(actor.userId);
     const policy = storagePolicy(status.isUnlimited);
     if (args.kind === 'file' && !policy.canUploadFiles) throw new AIError(403, 'file_upload_requires_paid');
     const id = uuidv5(`${actor.id}:${args.idempotencyKey}`, uuidv5.URL);
     const reservation = await reserveUpload(actor.userId, data.length, policy.limitBytes, args.kind, id);
-    if (!reservation) throw new AIError(409, 'upload_in_progress_or_storage_limit');
+    if (!reservation) {
+        const retry = await replay();
+        if (retry) return retry;
+        throw new AIError(409, 'upload_in_progress_or_storage_limit');
+    }
     const filename = args.kind === 'image' ? `${id}${imageExtensionForMimeType(args.mimeType)}` : `file-${id}.${supportedFileExtension(descriptor)}`;
     const result = { id, created: true };
     try {
         await trackUpload(reservation, filename);
         await fs.writeFile(path.resolve(process.cwd(), args.kind === 'image' ? 'uploads' : 'files', filename), data, { flag: 'wx' });
         const now = new Date().toISOString();
-        await createMessage({ id, userId: actor.userId, type: args.kind, isCollected: args.isCollected,
+        await createMessage({ id, userId: actor.userId, type: args.kind, isCollected: stage || args.isCollected, scratchpadAsset: stage, exemptFromRecordUsage: stage,
             imagePath: args.kind === 'image' ? filename : null, filePath: args.kind === 'file' ? filename : null,
             fileName: args.fileName, fileMimeType: args.mimeType, fileSize: data.length, categoryId: args.categoryId,
             sourceDevice: `AI: ${actor.name}`.slice(0, 50), now, reservationId: reservation,
@@ -321,6 +369,10 @@ export async function createAttachment(actor: Actor, args: z.infer<typeof attach
                 await trx.insertInto('ai_operations').values(operation(actor, 'create_attachment', payload, result, args.idempotencyKey)).execute();
             } });
         return result;
+    } catch (error) {
+        const retry = await replay();
+        if (retry) return retry;
+        throw error;
     } finally { await releaseUpload(reservation); }
 }
 

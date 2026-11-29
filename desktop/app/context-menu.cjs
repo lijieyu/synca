@@ -6,8 +6,6 @@ const { pipeline } = require('node:stream/promises')
 const { execFile } = require('node:child_process')
 const { promisify } = require('node:util')
 const openApplication = promisify(execFile)
-const actionIds = new Set(['edit', 'copyRecord', 'copySelection', 'openLink', 'copyLink', 'complete',
-  'collect', 'category', 'delete', 'preview', 'save', 'saveAs', 'reveal'])
 const attachmentActions = new Set(['preview', 'saveAs', 'reveal'])
 
 function webLink(value) {
@@ -92,6 +90,12 @@ function installContextMenus(window, ses, handle, getSession, getDirectory, cfg)
   // The same trusted-main-frame guard as native menus applies to button copies.
   // Keep browser clipboard/read permissions denied; expose only this write action.
   handle('copy-record', copyRecord)
+  // Business menus render in React on every platform. Keep file-system actions behind
+  // the same main-frame, signed-in, same-origin and current-session validation.
+  handle('attachment-action', (action, attachment) => {
+    if (!attachmentActions.has(action)) throw Error('Invalid attachment action')
+    return performAttachment(action, attachment)
+  })
 
   function popup(template, position, choose) {
     currentMenu?.closePopup(window)
@@ -103,49 +107,6 @@ function installContextMenus(window, ses, handle, getSession, getDirectory, cfg)
       setImmediate(() => choose?.(null))
     }})
   }
-
-  handle('record-menu', args => new Promise((resolve, reject) => {
-    if (!Array.isArray(args?.items) || args.items.length > 20) return resolve(null)
-    const link = cfg.isolated ? null : webLink(args.link)
-    const template = []
-    let chosen = false
-    const finish = value => { if (!chosen) { chosen = true; resolve(value) } }
-    const select = async id => {
-      if (chosen) return
-      chosen = true
-      try {
-        if (id === 'copySelection' && typeof args.selection === 'string') await clipboard.writeText(args.selection)
-        else if (id === 'copyRecord') {
-          await copyRecord(args)
-          resolve('copied')
-          return
-        }
-        else if (id === 'copyLink' && link) await clipboard.writeText(link)
-        else if (id === 'openLink' && link) await shell.openExternal(link)
-        else if (attachmentActions.has(id)) await performAttachment(id, args.attachment)
-        else { resolve(id); return }
-        resolve(null)
-      } catch (error) { reject(error) }
-    }
-    for (const item of args.items) {
-      if (item === null) { template.push({type: 'separator'}); continue }
-      if (!item || !actionIds.has(item.id) || typeof item.label !== 'string') continue
-      if (['copyLink','openLink'].includes(item.id) && !link) continue
-      const entry = {id: item.id, label: item.label.slice(0, 160), enabled: item.enabled !== false}
-      if (item.id === 'category') {
-        if (!Array.isArray(item.options)) continue
-        entry.submenu = item.options.filter(o => typeof o?.label === 'string' && typeof o.id === 'string')
-          .map(o => ({label: o.label.slice(0, 160), type: 'radio', checked: o.checked === true,
-            click: () => finish('category:' + o.id)}))
-        if (!entry.submenu.length) continue
-      } else entry.click = () => { void select(item.id) }
-      template.push(entry)
-    }
-    if (!template.length) return finish(null)
-    const position = Number.isFinite(args.x) && Number.isFinite(args.y)
-      ? {x: Math.round(args.x * page.getZoomFactor()), y: Math.round(args.y * page.getZoomFactor())} : {}
-    popup(template, position, finish)
-  }))
 
   page.on('context-menu', async (event, p) => {
     // Record and sidebar menus prevent the DOM default; Chromium emits this event for the remainder.

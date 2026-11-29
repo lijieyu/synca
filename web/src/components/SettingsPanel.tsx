@@ -1,6 +1,7 @@
-import { CaptureSettings } from './CaptureSettings';
 import { SettingsSelect } from './SettingsSelect';
 import { KeyboardShortcuts } from './KeyboardShortcuts';
+import { activeShortcutDialog, useShortcutCommands } from '../hooks/useAppShortcuts';
+import type { ShortcutCommand } from '../utils/appShortcuts';
 import { SettingsSurface, type SettingsAction } from './SettingsSurface';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -18,6 +19,7 @@ import {
   resolveLanguage,
 } from '../preferences';
 import type { AppearancePreference, LanguagePreference } from '../preferences';
+import {ScratchpadSettings} from './ScratchpadSettings';
 import './SettingsPanel.css';
 
 const allSections = ['account', 'general', 'desktop', 'about'] as const;
@@ -29,7 +31,8 @@ export interface RecordMenuItem {
   id: string;
   label: string;
   enabled?: boolean;
-  options?: {id: string; label: string; checked: boolean}[];
+  disabledReason?: string;
+  options?: {id: string; label: string; checked: boolean; color?: import('../api/client').MessageCategoryColor; colorHex?: string | null}[];
 }
 export interface RecordMenuOptions {
   x: number;
@@ -52,24 +55,25 @@ declare global {
       captureStart?: () => Promise<unknown>;
       updateState?: () => Promise<import('./UpdateNotice').UpdateState>;
       updateAction?: (action: 'check' | 'download' | 'install') => Promise<import('./UpdateNotice').UpdateState>;
-      recordMenu?: (options: RecordMenuOptions) => Promise<string | null>;
+      attachmentAction?: (action: 'preview' | 'saveAs' | 'reveal', attachment: NonNullable<RecordMenuOptions['attachment']>) => Promise<void>;
       copyRecord?: (options: Pick<RecordMenuOptions, 'text' | 'attachment'>) => Promise<void>;
       preferences: () => Promise<Preferences>;
       change: (key: 'ask' | 'badge', value: boolean) => Promise<Preferences>;
       directory: () => Promise<Preferences>;
-      subscribe: (event: 'settings' | 'refresh' | 'sync' | 'clear-completed' | 'update', listener: () => void) => () => void;
+      fixedAppShortcuts?: boolean;
+      subscribe: (event: ShortcutCommand | 'refresh' | 'update', listener: () => void) => () => void;
       clearCompletedAvailable?: (available: boolean) => void;
       session: (token: string | null) => void;
       count: (count: number) => void;
     };
   }
 }
-export function openSettings(section: Section | SettingsAction = 'account') {
+export function openSettings(section: Section | SettingsAction | 'upgrade' = 'account') {
   window.dispatchEvent(new CustomEvent('synca-settings', { detail: section }));
 }
 export function SettingsFrame({ children }: { children: ReactNode }) {
   const { t, i18n } = useTranslation();
-  const { token, email, logout } = useAuth();
+  const { token, email, userId, logout } = useAuth();
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [accountPage, setAccountPage] = useState<AccountPage>('overview');
   function showAccountPage(page: AccountPage) {
@@ -164,16 +168,18 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
       const target = (event as CustomEvent).detail;
       directAction.current = ['feedback','categories','ai'].includes(target);
       if (target === 'feedback' || target === 'categories' || target === 'ai') openAction(target);
-      setMobileDetail(target === 'about');
+      setMobileDetail(target === 'about' || target === 'upgrade');
       setSection(sections.includes(target) ? target : 'account');
+      if (target === 'upgrade') setAccountPage('plan');
     };
     window.addEventListener('synca-settings', show);
-    const off = desktop?.subscribe('settings', () => openSettings());
-    return () => {
-      window.removeEventListener('synca-settings', show);
-      off?.();
-    };
+    return () => window.removeEventListener('synca-settings', show);
   }, [open, desktop, location, section, compact, mobileDetail, action, host]);
+  useShortcutCommands({ settings: () => {
+    if (activeShortcutDialog() || location.pathname !== '/') return false;
+    openSettings();
+    return true;
+  } });
   useLayoutEffect(() => {
     if (!open) return;
     back.current?.focus();
@@ -227,7 +233,7 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!open) return;
     const guard = (e: KeyboardEvent) => {
-      if (e.isComposing || e.keyCode === 229 || document.querySelector('.modal-overlay')) return;
+      if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || document.querySelector('.modal-overlay')) return;
       if (['Escape', 'Tab'].includes(e.key) && document.querySelector('.settings-select[data-select-open]')) return;
       if (e.key === 'Tab') {
         const controls = [...document.querySelectorAll<HTMLElement>('.desk-settings :is(button,select,input,textarea):not(:disabled), .desk-settings a[href], .desk-settings summary')].filter(el=>el.getClientRects().length && !el.closest('details:not([open]) > :not(summary)'));
@@ -320,7 +326,8 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
                       options={(['system','zh-Hans','zh-Hant','en'] as LanguagePreference[]).map((value,index) => ({value,label:[t('preferences.system'),'简体中文','繁體中文','English'][index]}))}
                       onChange={value => { localStorage.setItem('synca.language',value); setLanguage(value); void i18n.changeLanguage(resolveLanguage(value,navigator.languages)); }}/>
                   </div></div>
-                  {section === 'general' && <KeyboardShortcuts />}
+                  {(section === 'general' || mobileHome) && !action && <KeyboardShortcuts />}
+                  {token && userId && !action && <ScratchpadSettings key={userId+token} account={userId}/>}
                 </>
               )}
               {section === 'desktop' && desktop && prefs && (
@@ -342,7 +349,6 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
                     />
                   </label>
                   </div>
-                  <CaptureSettings/>
                   <h3>{t('review.page.downloads')}</h3>
                   <div className="settings-pref-group">
                   <label>

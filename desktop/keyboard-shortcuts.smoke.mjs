@@ -33,7 +33,7 @@ try {
       if(url.origin!=='https://synca-testflight.invalid')return new Response(null,{status:403});
       if(p==='/messages/delete-completed'){
         const body=await req.json();globalThis.shortcutSmoke.deletes.push(body);
-        messages=messages.filter(m=>!(m.isCleared&&(!body.categoryId||m.categoryId===body.categoryId)));
+        messages=messages.map(m=>m.isCleared&&(!body.categoryId||m.categoryId===body.categoryId)?{...m,isDeleted:true,updatedAt:new Date().toISOString()}:m);
         return Response.json({ok:true});
       }
       if(p==='/messages')return Response.json({messages});
@@ -57,7 +57,7 @@ try {
   await page.reload();
   await page.locator('[data-message-id=pending]').waitFor();
   const native = fn => app.evaluate(fn);
-  await page.locator('.settings-entry').click();
+  await page.locator('.account-entry').click();await page.getByRole('menuitem',{name:/^(设置|Settings|設定)$/}).click();
   await page.getByRole('button',{name:'通用',exact:true}).click();
   const layout = () => page.locator('.settings-general').evaluate(el=>({height:el.clientHeight,content:el.scrollHeight,width:el.clientWidth,contentWidth:el.scrollWidth}));
   for(const [name,width,height,theme,language] of [
@@ -69,7 +69,7 @@ try {
     await app.evaluate(({BrowserWindow},{width,height})=>BrowserWindow.getAllWindows()[0].setSize(width,height),{width,height});
     await page.evaluate(({theme,language})=>{localStorage.setItem('synca.appearance',theme);localStorage.setItem('synca.language',language);},{theme,language});
     await page.reload();await page.locator('[data-message-id=pending]').waitFor();
-    await page.locator('.settings-entry').click();
+    await page.locator('.account-entry').click();await page.getByRole('menuitem',{name:/^(设置|Settings|設定)$/}).click();
     await page.getByRole('button',{name:language==='en'?'General':'通用',exact:true}).click();
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     const size=await layout();assert(size.content<=size.height+1,`${name} overflow: ${JSON.stringify(size)}`);
@@ -88,7 +88,7 @@ try {
       BrowserWindow.getAllWindows()[0].webContents.emit('before-input-event',{preventDefault(){prevented=true;}},{type:'keyDown',key:'Backspace',meta:true,shift:true,control:false,alt:false,...extra});
       return prevented;
     },extra);
-    assert.equal(prevented,true,'native accelerator must be suppressed during IME/repeat');
+    assert.equal(prevented, Boolean(extra.isAutoRepeat), 'IME input reaches the editor and repeats cannot fall through to native accelerators');
     assert.equal(await page.getByRole('dialog').count(),0);
   }
   await native(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.show();w.focus();w.webContents.sendInputEvent({type:'keyDown',keyCode:'Backspace',modifiers:['meta','shift']});w.webContents.sendInputEvent({type:'keyUp',keyCode:'Backspace',modifiers:['meta','shift']});});
@@ -106,7 +106,7 @@ try {
   assert.equal(await page.getByRole('dialog').count(),0);
   console.log('PASS native key and menu open confirmation; scoped clearing updates list and disables menu');
   // Zoomed text must stay reachable without horizontal clipping.
-  await page.locator('.settings-entry').click();await page.getByRole('button',{name:'General',exact:true}).click();
+  await page.locator('.account-entry').click();await page.getByRole('menuitem',{name:/^(设置|Settings|設定)$/}).click();await page.getByRole('button',{name:'General',exact:true}).click();
   await native(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(1.25));
   await page.getByRole('button',{name:'Done',exact:true}).waitFor();
   await page.locator('.settings-shortcuts dd').last().scrollIntoViewIfNeeded();

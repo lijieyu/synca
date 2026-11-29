@@ -19,20 +19,21 @@ if (process.isMainFrame && location.origin === origin) {
   contextBridge.exposeInMainWorld('syncaDesktop', {
     version:process.argv.find(value=>value.startsWith('--synca-version='))?.slice('--synca-version='.length) ?? '',
     build:process.argv.find(value=>value.startsWith('--synca-build='))?.slice('--synca-build='.length) ?? '', emailAuth:!masPreflight, preview, localPreview, platform:process.platform === 'darwin' ? 'macOS' : 'Windows',
-    ...(!preview && !process.windowsStore && !process.argv.includes('--synca-store') ? {updateState:()=>ipcRenderer.invoke('desktop:update-state'), updateAction:action=>ipcRenderer.invoke('desktop:update-action',action)} : {}),
+    ...(!preview ? {updateState:()=>ipcRenderer.invoke('desktop:update-state'), updateAction:action=>ipcRenderer.invoke('desktop:update-action',action)} : {}),
     captureSettings:()=>ipcRenderer.invoke('desktop:capture-settings'),
     captureShortcut:value=>ipcRenderer.invoke('desktop:capture-shortcut',value),
     captureStart:()=>ipcRenderer.invoke('desktop:capture-start'),
-    recordMenu:options=>ipcRenderer.invoke('desktop:record-menu',options),
+    attachmentAction:(action,attachment)=>ipcRenderer.invoke('desktop:attachment-action',action,attachment),
     copyRecord:options=>ipcRenderer.invoke('desktop:copy-record',options),
     preferences:()=>ipcRenderer.invoke('desktop:preferences'),
     change:(key,value)=>ipcRenderer.invoke('desktop:change',key,value),
     directory:()=>ipcRenderer.invoke('desktop:directory'),
     count:n=>ipcRenderer.send('desktop:count',n),
+    fixedAppShortcuts:true,
     clearCompletedAvailable:available=>ipcRenderer.send('desktop:clear-available',available),
     session:token=>ipcRenderer.send('desktop:session',token),
     subscribe:(name,fn)=>{
-      if (!['settings','refresh','sync','clear-completed','update'].includes(name)) throw Error('Unknown desktop event')
+      if (!['settings','search','refresh','sync','clear-completed','update'].includes(name)) throw Error('Unknown desktop event')
       const listener=()=>fn()
       ipcRenderer.on('desktop:'+name,listener)
       return ()=>ipcRenderer.removeListener('desktop:'+name,listener)

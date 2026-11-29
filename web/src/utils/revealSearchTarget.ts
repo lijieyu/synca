@@ -1,5 +1,5 @@
 /** Keep the original row visible through attachment layout changes, until user intent. */
-export function revealSearchTarget(container: HTMLElement, id: string, onMissing: () => void, matchedText?: string) {
+export function revealSearchTarget(container: HTMLElement, id: string, onMissing: () => void, matchedText?: string, onRelease?: () => void) {
   let stopped=false, frame=0, focused=false, expansionRequested=false;
   const find=()=>Array.from(container.querySelectorAll<HTMLElement>('[data-message-id]')).find(row=>row.dataset.messageId===id);
   let highlightTimer=0;
@@ -50,9 +50,10 @@ export function revealSearchTarget(container: HTMLElement, id: string, onMissing
   const resize=new ResizeObserver(schedule);
   const observe=()=>{resize.disconnect();resize.observe(container);container.querySelectorAll('[data-message-id]').forEach(row=>resize.observe(row));schedule();};
   const mutations=new MutationObserver(observe);
-  const key=(event:KeyboardEvent)=>{if(['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(event.key)) stop();};
-  function stop() {stopped=true;cancelAnimationFrame(frame);resize.disconnect();mutations.disconnect();container.removeEventListener('wheel',stop);container.removeEventListener('touchstart',stop);container.removeEventListener('pointerdown',stop);window.removeEventListener('keydown',key);}
-  container.addEventListener('wheel',stop,{passive:true});container.addEventListener('touchstart',stop,{passive:true});container.addEventListener('pointerdown',stop,{passive:true});window.addEventListener('keydown',key);
+  const release=()=>{stop();onRelease?.();};
+  const key=(event:KeyboardEvent)=>{if(['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(event.key)) release();};
+  function stop() {stopped=true;cancelAnimationFrame(frame);resize.disconnect();mutations.disconnect();container.removeEventListener('wheel',release);container.removeEventListener('touchstart',release);container.removeEventListener('pointerdown',release);window.removeEventListener('keydown',key);}
+  container.addEventListener('wheel',release,{passive:true});container.addEventListener('touchstart',release,{passive:true});container.addEventListener('pointerdown',release,{passive:true});window.addEventListener('keydown',key);
   mutations.observe(container,{childList:true,subtree:true});observe();
   return ()=>{stop();clearTimeout(highlightTimer);find()?.classList.remove('search-target');};
 }

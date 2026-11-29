@@ -17,13 +17,13 @@
   }
   .calm-sidebar .sidebar-brand { font-size:22px; padding-bottom:26px; }
   .calm-sidebar .category-chip { background:transparent; box-shadow:none; padding-inline:12px; gap:10px; }
-  .calm-sidebar .category-chip.active:not(.category-all) {
+  .calm-sidebar .category-chip.active:not(.category-top-level) {
     background:color-mix(in srgb, var(--category-accent) 13%, var(--sidebar-bg));
     color:var(--text-main); box-shadow:none;
   }
   .calm-sidebar .category-chip:not(.active):hover { background:var(--desktop-hover); }
   .calm-sidebar .category-all { border:0; margin-bottom:4px; color:var(--text-main); background:transparent; box-shadow:none; }
-  .calm-sidebar .category-all.active { background:var(--desktop-hover); color:var(--text-main); box-shadow:none; }
+  .calm-sidebar .category-top-level.active { background:var(--desktop-hover); color:var(--text-main); box-shadow:none; }
   .calm-sidebar .category-todo-badge,
   .calm-sidebar .category-all .category-todo-badge,
   .calm-sidebar .category-all.active .category-todo-badge {
@@ -45,8 +45,6 @@
   .desktop-account .identity-copy { min-width:0; }
   .desktop-account .identity-copy strong { font-weight:550; font-size:12px; }
   .desktop-account .identity-copy small { margin-top:4px; font-size:11px; line-height:1.4; overflow-wrap:anywhere; }
-  .desktop-account .settings-entry { display:grid; place-items:center; flex:none; width:34px; height:36px; padding:0; border:0; border-radius:8px; background:transparent; color:var(--text-secondary); cursor:pointer; }
-  .desktop-account .settings-entry:hover { background:var(--desktop-hover); color:var(--text-main); }
   .desktop-account .daily-quota { margin:8px 6px 0; }
 
   .calm-main { --stream-max-width:760px; }
@@ -55,7 +53,7 @@
   .calm-main .header-btn { color:var(--text-secondary); }
   .calm-main .message-list { padding-block:12px; }
   .calm-main .message-bubble { padding-block:20px 14px; gap:10px; transition:background-color 120ms ease; }
-  .calm-main .message-content { font-size:15px; line-height:1.8; }
+  .calm-main .message-content, .calm-main .scratch-editor { font-size:15px; line-height:1.8; }
   .calm-main .message-header { gap:8px 16px; min-height:34px; margin-top:2px; }
   .calm-main .message-metadata { min-width:0; flex:1; gap:8px; font-size:11px; }
   .calm-main .message-metadata .category-assignment { order:-1; }
@@ -220,7 +218,6 @@
   .calm-main .message-header .action-btn,
   .calm-main .input-shell .photo-upload,
   .calm-main .input-shell .send-btn,
-  .desktop-account .settings-entry,
   .desk-detail .settings-title .settings-close,
   .desk-detail .settings-title .settings-back { width:36px; min-width:36px; height:36px; min-height:36px; border-radius:8px; }
 }

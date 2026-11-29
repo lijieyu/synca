@@ -11,7 +11,7 @@ describe('Web API session and upload contracts', () => {
       getItem: (key: string) => values.get(key) ?? null,
       removeItem: (key: string) => values.delete(key),
     });
-    vi.stubGlobal('window', { location: { reload } });
+    vi.stubGlobal('window', { location: { reload }, dispatchEvent: vi.fn(() => true) });
   });
   afterEach(() => vi.unstubAllGlobals());
 

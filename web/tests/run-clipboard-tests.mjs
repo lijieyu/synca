@@ -4,6 +4,7 @@ const server = await createServer({server:{middlewareMode:true,hmr:false,ws:fals
 const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
 try {
   const {copyText, copyProtectedImage} = await server.ssrLoadModule('/src/utils/clipboard.ts');
+  globalThis.localStorage={getItem:key=>key==='authToken'?'clipboard-test-session':null};
   const writes = [];
   globalThis.window = {syncaDesktop:{copyRecord:async value => {writes.push(value);}}};
   Object.defineProperty(globalThis, 'navigator', {configurable:true,value:{clipboard:{writeText:async()=>{throw Error('Browser clipboard must not be used in Electron');}}}});
@@ -30,6 +31,7 @@ try {
   console.log('PASS Web retains authenticated PNG copy');
 } finally {
   delete globalThis.window;
+  delete globalThis.localStorage;
   delete globalThis.ClipboardItem;
   if(originalNavigator) Object.defineProperty(globalThis,'navigator',originalNavigator);
   else delete globalThis.navigator;

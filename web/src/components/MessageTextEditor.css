@@ -1,0 +1,16 @@
+.message-text-editor .message-editor-input{margin-block-start:8px}
+.message-text-editor .record-edit-tools{display:flex;align-items:center;justify-content:flex-end;gap:12px;min-height:36px;margin-top:8px}
+.message-text-editor .record-edit-tools .message-editor-count{margin:0;order:0}
+.message-text-editor .record-edit-tools .record-edit-add{order:1}
+.record-edit-add{display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:8px;background:transparent;color:var(--text-secondary);cursor:pointer}
+.record-edit-add:hover:not(:disabled){background:var(--selection-bg)}
+.record-edit-add:disabled{opacity:.4;cursor:default}
+.record-edit-images{display:flex;flex-wrap:wrap;gap:10px;padding:10px 3px 0;max-height:210px;overflow-y:auto}
+.record-edit-image{position:relative;display:grid;place-items:center;flex:0 0 84px;width:84px;height:94px;border-radius:8px;background:var(--sidebar-bg);border:1px solid var(--border-color);overflow:hidden}
+.record-edit-image img{width:100%;height:100%;object-fit:contain;padding-bottom:22px}
+.record-edit-image button{display:grid;place-items:center;border:0;cursor:pointer;color:inherit}
+.record-edit-image-remove{position:absolute;right:2px;top:2px;width:24px;height:24px;border-radius:50%;background:var(--panel-bg-color);box-shadow:0 1px 4px #0003}
+.record-edit-image-move{display:flex;position:absolute;bottom:0;left:0;right:0;justify-content:space-between;background:var(--panel-bg-color)}
+.record-edit-image-move button{width:28px;height:24px;background:transparent}
+.record-edit-image button:disabled{opacity:.35;cursor:default}
+.record-edit-image button:focus-visible,.record-edit-add:focus-visible{outline:2px solid var(--accent-color);outline-offset:-2px}

@@ -1,0 +1,18 @@
+.image-preview-host{position:fixed;inset:0;z-index:10000}
+.image-preview{position:absolute;inset:0;display:flex;flex-direction:column;background:rgba(15,17,21,.97);color:#fff;overscroll-behavior:contain}
+.image-preview-toolbar{z-index:1;display:flex;align-items:center;gap:4px;flex:none;min-height:64px;padding:8px max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left));background:rgba(15,17,21,.7)}
+.image-preview button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:44px;min-height:44px;padding:8px;border:0;border-radius:10px;background:transparent;color:inherit;cursor:pointer;font:inherit}
+.image-preview button:hover:not(:disabled){background:rgba(255,255,255,.12)}
+.image-preview button:focus-visible{outline:2px solid #fff;outline-offset:-3px}
+.image-preview button:disabled{opacity:.32;cursor:default}
+.image-preview-count{flex:1;min-width:42px;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:14px}
+.image-preview-stage{flex:1;min-height:0;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;touch-action:none;user-select:none}
+.image-preview-stage img{display:block;max-width:100%;max-height:100%;object-fit:contain;transform-origin:center;flex:none}
+.image-preview-stage.is-zoomed{cursor:grab}.image-preview-stage.is-zoomed:active{cursor:grabbing}
+.image-preview-navigation{display:flex;justify-content:center;gap:40px;padding:4px 12px max(12px,env(safe-area-inset-bottom));flex:none}
+.image-preview-error{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;background:rgba(15,17,21,.8);padding:24px;text-align:center}
+@media(max-width:600px){.image-preview-toolbar{padding-top:max(8px,env(safe-area-inset-top));gap:0}.image-preview-toolbar button{padding:6px}.image-preview-toolbar button span{font-size:12px}}
+.image-preview-copy-status{position:absolute;top:64px;left:50%;transform:translateX(-50%);z-index:2;color:white;font-size:13px;pointer-events:none}
+.image-preview-copy-status:not(:empty){padding:7px 12px;border-radius:8px;background:rgba(0,0,0,.72)}
+
+@media(max-width:420px){.image-preview-toolbar{padding-inline:8px}.image-preview-toolbar button span{display:none}.image-preview-count{min-width:26px;font-size:12px}}

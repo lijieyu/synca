@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 
 // Independent of app and protocol versions; bump only when tool definitions change.
-export const MCP_TOOL_VERSION = '1';
+export const MCP_TOOL_VERSION = '2';
 export function versionedSchema<T extends z.ZodRawShape>(schema: z.ZodObject<T>) {
     if (Object.hasOwn(schema.shape, 'toolVersion')) throw new Error('Reserved MCP parameter: toolVersion');
     return schema.extend({ toolVersion: z.string().regex(/^[0-9]{1,9}$/)

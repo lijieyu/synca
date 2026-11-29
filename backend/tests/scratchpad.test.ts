@@ -72,3 +72,29 @@ it('retries scratchpad image deletion after a transient disk failure',async()=>{
  await cleanupExpiredAttachments();
  expect((await db.selectFrom('messages').selectAll().where('id','=',id).executeTakeFirstOrThrow()).attachment_purged).toBe(1);
 });
+
+it('reads secondary recovery metadata and a selected copy without changing the primary document',async()=>{
+ const index=()=>auth(request(app).get('/scratchpad/conflicts/index'));
+ expect((await index()).body).toEqual({copies:[]});
+ await save('cloud',0);
+ const id=randomUUID();
+ await auth(request(app).post('/scratchpad/conflicts')).send({content:'unselected version',mutationId:id});
+ const before=(await auth(request(app).get('/scratchpad'))).body;
+ const list=await index();expect(list.body.copies).toEqual([{id,created_at:expect.any(String)}]);
+ const read=await auth(request(app).get('/scratchpad/conflicts/'+id));
+ expect(read.body.content).toBe('unselected version');
+ expect((await auth(request(app).get('/scratchpad/conflicts/'+randomUUID()))).status).toBe(404);
+ expect((await auth(request(app).get('/scratchpad'))).body).toEqual(before);
+});
+
+it('checks only revision metadata with account authentication and no document body',async()=>{
+ const version=()=>auth(request(app).get('/scratchpad/version'));
+ expect((await version()).body).toEqual({revision:0,updatedAt:null});
+ const saved=await save('private document',0);
+ const current=await version();
+ expect(current.status).toBe(200);
+ expect(current.body).toEqual({revision:1,updatedAt:saved.body.updatedAt});
+ expect(current.headers['cache-control']).toBe('no-store');
+ expect((await request(app).get('/scratchpad/version')).status).toBe(401);
+ expect((await version().set('X-Synca-Account',randomUUID())).status).toBe(409);
+});

@@ -1,3 +1,4 @@
+import { closeImagePreview } from '../utils/imagePreview';
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { api, type AccessStatus } from '../api/client';
 
@@ -70,6 +71,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     const handleStorage = (event: StorageEvent) => {
       if (event.key !== 'authToken' && event.key !== null) return;
+      closeImagePreview();
       api.resetSession();
       setToken(localStorage.getItem('authToken'));
       setIsAdmin(false);
@@ -84,6 +86,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const login = (newToken: string, adminStatus?: boolean, userEmail?: string, userPlan?: string) => {
     localStorage.setItem('authToken', newToken);
+    closeImagePreview();
     api.resetSession();
     setAccessStatus(null);
     localStorage.removeItem('isAdmin');
@@ -110,6 +113,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logout = () => {
     localStorage.removeItem('authToken');
+    closeImagePreview();
     api.resetSession();
     localStorage.removeItem('isAdmin');
     localStorage.removeItem('userId');setUserId(null);

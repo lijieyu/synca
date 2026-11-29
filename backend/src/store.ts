@@ -1,3 +1,4 @@
+import { referencedImages, syncCompositionReferences } from './compositionReferences.js';
 import { categoryColorPatch } from './categoryPalette.js';
 import { nextMessageTimestamp } from './messageRevision.js';
 import { db } from './db.js';
@@ -28,6 +29,7 @@ function toUser(row: UsersTable): SyncaUser {
 function toMessage(row: Selectable<MessagesTable>, baseUrl?: string): SyncaMessage {
     const expired = Boolean(row.attachment_purged || (row.attachment_expires_at && row.attachment_expires_at <= new Date().toISOString()));
     return {
+        composedImageIds: !row.is_deleted && row.composition_image_ids ? JSON.parse(row.composition_image_ids) : undefined,
         scratchpadAsset: row.scratchpad_asset === 1,
         collectedAt: row.collected_at ?? null,
         attachmentExpiresAt: row.attachment_expires_at,
@@ -670,7 +672,7 @@ export async function updateMessageCategoryAssignment(input: {
             updated_at: nextMessageTimestamp(input.now),
         })
         .where('id', '=', input.id)
-        .where('user_id', '=', input.userId)
+        .where('scratchpad_asset', '=', 0).where('user_id', '=', input.userId)
         .where('is_deleted', '=', 0)
         .$if(!input.allowCollected, q => q.where('collected_at', 'is', null))
         .execute();
@@ -687,6 +689,7 @@ export async function updateMessageCategoryAssignment(input: {
 export async function listMessages(params: {
     userId: string;
     since?: string;
+    scratchpadAssets?: boolean;
     limit?: number;
     baseUrl?: string;
 }): Promise<SyncaMessage[]> {
@@ -700,7 +703,7 @@ export async function listMessages(params: {
             'message_categories.color as category_color', 'message_categories.color_hex as category_color_hex',
             'message_categories.is_default as category_is_default',
         ])
-        .where('messages.user_id', '=', params.userId).where('messages.scratchpad_asset', '=', 0);
+        .where('messages.user_id', '=', params.userId).where('messages.scratchpad_asset', '=', params.scratchpadAssets ? 1 : 0);
 
     if (params.since) {
         query = query.where('messages.updated_at', '>', params.since);
@@ -744,12 +747,12 @@ export async function getMessage(id: string, baseUrl?: string): Promise<SyncaMes
 }
 
 export class MessageWriteError extends Error {
-    constructor(public readonly code: 'unauthorized' | 'daily_limit_reached' | 'file_upload_requires_paid' | 'upload_cancelled' | 'storage_limit_reached') {
+    constructor(public readonly code: 'unauthorized' | 'daily_limit_reached' | 'file_upload_requires_paid' | 'upload_cancelled' | 'storage_limit_reached' | 'category_changed') {
         super(code);
     }
 }
 
-export async function createMessage(message: {
+type NewMessage = {
     id: string;
     userId: string;
     type: 'text' | 'image' | 'file';
@@ -764,11 +767,16 @@ export async function createMessage(message: {
     now: string;
     attachmentExpiresAt?: string;
     scratchpadAsset?: boolean;
+    exemptFromRecordUsage?: boolean;
     isCollected?: boolean;
     reservationId?: string;
+    composedImageIds?: string[];
+    compositionImages?: { id: string; filename: string; size: number; mimeType: string }[];
     beforeCommit?: (trx: Transaction<Database>) => Promise<void>;
-}): Promise<void> {
-    await db.transaction().execute(async (trx) => {
+};
+
+export async function createMessage(message: NewMessage, transaction?: Transaction<Database>): Promise<void> {
+    const insert = async (trx: Transaction<Database>) => {
         // Admission and insert share a transaction, so concurrent devices cannot
         // both consume the final free message or commit after an account deletion.
         const user = await trx.selectFrom('users').selectAll().where('id', '=', message.userId).executeTakeFirst();
@@ -776,6 +784,7 @@ export async function createMessage(message: {
         const currentTime = new Date();
         const isPaid = Boolean(user.lifetime_purchased_at ||
             (user.subscription_expires_at && user.subscription_expires_at > currentTime.toISOString()));
+        const uploadBytes = message.compositionImages?.reduce((sum, file) => sum + file.size, 0) ?? message.fileSize ?? 0;
         if (message.reservationId && message.type === 'file' && !isPaid) {
             throw new MessageWriteError('file_upload_requires_paid');
         }
@@ -783,7 +792,7 @@ export async function createMessage(message: {
             const usage = await trx.selectFrom('messages').select(eb => eb.fn.sum<number>('file_size').as('bytes'))
                 .where('user_id', '=', message.userId).where('is_deleted', '=', 0).where('attachment_purged', '!=', 1)
                 .where('type', 'in', ['image', 'file']).executeTakeFirst();
-            if (Number(usage?.bytes ?? 0) + (message.fileSize ?? 0) > storagePolicy(isPaid).limitBytes) {
+            if (Number(usage?.bytes ?? 0) + uploadBytes > storagePolicy(isPaid).limitBytes) {
                 throw new MessageWriteError('storage_limit_reached');
             }
         }
@@ -795,8 +804,14 @@ export async function createMessage(message: {
             if (Number(usage.count) >= FREE_DAILY_MESSAGE_LIMIT) throw new MessageWriteError('daily_limit_reached');
         }
         const resolvedCategoryId = await resolveCategoryId(message.userId, message.categoryId, message.now, trx);
+        if (message.compositionImages && message.categoryId && message.categoryId !== resolvedCategoryId) {
+            throw new MessageWriteError('category_changed');
+        }
+        const compositionIds = message.composedImageIds ?? message.compositionImages?.map(image => image.id);
         await trx.insertInto('messages').values({
+            composition_image_ids: compositionIds ? JSON.stringify(compositionIds) : null,
             scratchpad_asset: message.scratchpadAsset ? 1 : 0,
+            record_usage_exempt: message.exemptFromRecordUsage ? 1 : 0,
             collected_at: message.isCollected ? message.now : null,
             attachment_expires_at: message.isCollected ? null : message.attachmentExpiresAt ?? null,
             id: message.id,
@@ -816,20 +831,33 @@ export async function createMessage(message: {
             updated_at: nextMessageTimestamp(message.now, message.userId),
         }).execute();
 
+        if (message.compositionImages) {
+            const expires = new Date(currentTime.getTime() + storagePolicy(isPaid).retentionDays * 86400000).toISOString();
+            await trx.insertInto('messages').values(message.compositionImages.map(asset => ({
+                id: asset.id, user_id: message.userId, category_id: resolvedCategoryId, type: 'image', scratchpad_asset: 1, is_cleared: 0, is_deleted: 0,
+                composition_parent_id: message.id, composition_expires_at: expires, attachment_expires_at: message.isCollected ? null : expires,
+                image_path: asset.filename, file_size: asset.size, file_mime_type: asset.mimeType, created_at: message.now, updated_at: message.now,
+            }))).execute();
+        }
+        if (message.type === 'text') await syncCompositionReferences(trx,message.userId,'record',message.id,message.textContent ?? '');
         if (message.reservationId) {
             const reservation = await sql`DELETE FROM upload_reservations WHERE id = ${message.reservationId}
-                AND user_id=${message.userId} AND kind=${message.type} AND bytes >= ${message.fileSize ?? 0}
+                AND user_id=${message.userId} AND kind=${message.compositionImages ? 'composition' : message.type} AND bytes >= ${uploadBytes}
                 AND expires_at > ${currentTime.toISOString()}`.execute(trx);
             if (reservation.numAffectedRows !== 1n) throw new MessageWriteError('upload_cancelled');
         }
-        await trx.insertInto('message_usage_events').values({
-            message_id: message.id,
-            user_id: message.userId,
-            created_at: message.now,
-            recorded_at: message.now,
-        }).execute();
+        if (!message.exemptFromRecordUsage) {
+            await trx.insertInto('message_usage_events').values({
+                message_id: message.id,
+                user_id: message.userId,
+                created_at: message.now,
+                recorded_at: message.now,
+            }).execute();
+        }
         await message.beforeCommit?.(trx);
-    });
+    };
+    if (transaction) await insert(transaction);
+    else await db.transaction().execute(insert);
 }
 
 /** A conditional write fences stale drafts and never converts attachment records to text. */
@@ -849,6 +877,7 @@ export async function updateMessageText(input: {
             .where('type', '=', 'text').where('image_path', 'is', null).where('file_path', 'is', null)
             .where('updated_at', '=', input.expectedUpdatedAt).executeTakeFirst();
         if (updated.numUpdatedRows === 0n) return { error: 'message_edit_conflict' as const };
+        await syncCompositionReferences(trx,input.userId,'record',input.id,input.textContent);
         const row = await trx.selectFrom('messages')
             .leftJoin('message_categories', 'message_categories.id', 'messages.category_id')
             .selectAll('messages').select(['message_categories.name as category_name',
@@ -862,12 +891,12 @@ export async function updateMessageText(input: {
 export async function setMessageCompletion(id: string, userId: string, completed: boolean, baseUrl?: string) {
     return db.transaction().execute(async trx => {
         const existing = await trx.selectFrom('messages').selectAll().where('id', '=', id)
-            .where('user_id', '=', userId).where('is_deleted', '=', 0).executeTakeFirst();
+            .where('scratchpad_asset', '=', 0).where('user_id', '=', userId).where('is_deleted', '=', 0).executeTakeFirst();
         if (!existing || existing.collected_at) return undefined;
         if (Boolean(existing.is_cleared) !== completed) {
             const now = new Date(Math.max(Date.now(), Date.parse(existing.updated_at) + 1)).toISOString();
             await trx.updateTable('messages').set({ is_cleared: completed ? 1 : 0, updated_at: nextMessageTimestamp(now) })
-                .where('id', '=', id).where('user_id', '=', userId).execute();
+                .where('id', '=', id).where('scratchpad_asset', '=', 0).where('user_id', '=', userId).execute();
         }
         const row = await trx.selectFrom('messages')
             .leftJoin('message_categories', 'message_categories.id', 'messages.category_id')
@@ -884,7 +913,7 @@ export async function clearMessage(id: string, userId: string): Promise<boolean>
     const result = await db.updateTable('messages')
         .set({ is_cleared: 1, updated_at: nextMessageTimestamp(now) })
         .where('id', '=', id)
-        .where('user_id', '=', userId)
+        .where('scratchpad_asset', '=', 0).where('user_id', '=', userId)
         .where('collected_at', 'is', null)
         .where('is_cleared', '=', 0)
         .execute();
@@ -894,11 +923,25 @@ export async function clearMessage(id: string, userId: string): Promise<boolean>
 // Preserve paths until unlink succeeds; the expiry sweeper retries disk failures.
 export async function purgeMessageMedia(message: Pick<MessagesTable, 'id' | 'image_path' | 'file_path' | 'is_deleted'>,
     uploadsDir: string, filesDir: string, now = new Date().toISOString()): Promise<void> {
-    const claimed = await db.updateTable('messages').set({ attachment_purged: 2 })
-        .where('id', '=', message.id).where('attachment_purged', 'in', [0, 2])
-        .where(eb => eb.or([eb('is_deleted', '=', 1), eb.and([
-            eb('collected_at', 'is', null), eb('attachment_expires_at', '<=', now),
-        ])])).returningAll().executeTakeFirst();
+    const claimed = await db.transaction().execute(async trx => {
+        const current = await trx.selectFrom('messages').selectAll().where('id','=',message.id).executeTakeFirst();
+        // A recovery copy can arrive between expiry release and physical cleanup. The claim is
+        // the final transactional boundary; state 2 retries must never revive partially unlinked media.
+        if (current?.scratchpad_asset && current.scratch_unreferenced_since && current.attachment_purged === 0) {
+            const refs = await referencedImages(trx,current.user_id,[current.id]);
+            if (refs.has(current.id.toLowerCase())) {
+                await trx.updateTable('messages').set({is_deleted:0,attachment_expires_at:null,
+                    scratch_cleanup_after:null,scratch_unreferenced_since:null,updated_at:nextMessageTimestamp(now)})
+                    .where('id','=',current.id).execute();
+                return undefined;
+            }
+        }
+        return await trx.updateTable('messages').set({ attachment_purged: 2 })
+            .where('id', '=', message.id).where('attachment_purged', 'in', [0, 2])
+            .where(eb => eb.or([eb('is_deleted', '=', 1), eb.and([
+                eb('collected_at', 'is', null), eb('attachment_expires_at', '<=', now),
+            ])])).returningAll().executeTakeFirst();
+    });
     if (!claimed) return;
     for (const [directory, filename] of [[uploadsDir, claimed.image_path], [filesDir, claimed.file_path]]) {
         if (!filename) continue;
@@ -912,17 +955,19 @@ export async function purgeMessageMedia(message: Pick<MessagesTable, 'id' | 'ima
     }).where('id', '=', message.id).execute();
 }
 
-export async function deleteMessage(id: string, userId: string, uploadsDir: string, filesDir: string, allowCollected = false): Promise<boolean> {
+export async function deleteMessage(id: string, userId: string, uploadsDir: string, filesDir: string, allowCollected = false, expectedUpdatedAt?: string): Promise<boolean> {
     const now = new Date().toISOString();
     const message = await db.selectFrom('messages').selectAll()
-        .where('id', '=', id).where('user_id', '=', userId).executeTakeFirst();
+        .where('id', '=', id).where('scratchpad_asset', '=', 0).where('user_id', '=', userId).executeTakeFirst();
     if (!message) return false;
+    if (message.is_deleted) return true;
 
     const deletion = await db.updateTable('messages').set({
         is_deleted: 1, updated_at: nextMessageTimestamp(now), text_content: null,
         attachment_expires_at: now,
         file_name: null, file_size: null, file_mime_type: null,
-    }).where('id', '=', id).where('user_id', '=', userId)
+    }).where('id', '=', id).where('scratchpad_asset', '=', 0).where('user_id', '=', userId)
+        .$if(Boolean(expectedUpdatedAt), q => q.where('updated_at', '=', expectedUpdatedAt!))
         .$if(!allowCollected, q => q.where('collected_at', 'is', null)).executeTakeFirst();
     if (!deletion.numUpdatedRows) return false;
     try { await purgeMessageMedia({ ...message, is_deleted: 1 }, uploadsDir, filesDir, now); }
@@ -934,7 +979,7 @@ export async function clearAllMessages(userId: string, categoryId?: string | nul
     const now = new Date().toISOString();
     let query = db.updateTable('messages')
         .set({ is_cleared: 1, updated_at: nextMessageTimestamp(now) })
-        .where('user_id', '=', userId)
+        .where('scratchpad_asset', '=', 0).where('user_id', '=', userId)
         .where('collected_at', 'is', null)
         .where('is_cleared', '=', 0);
 
@@ -949,7 +994,7 @@ export async function clearAllMessages(userId: string, categoryId?: string | nul
 export async function deleteCompletedMessages(userId: string, uploadsDir: string, filesDir: string, categoryId?: string | null): Promise<number> {
     const now = new Date().toISOString();
     let query = db.selectFrom('messages').selectAll()
-        .where('user_id', '=', userId).where('collected_at', 'is', null).where('is_cleared', '=', 1).where('is_deleted', '=', 0);
+        .where('scratchpad_asset', '=', 0).where('user_id', '=', userId).where('collected_at', 'is', null).where('is_cleared', '=', 1).where('is_deleted', '=', 0);
     if (categoryId) query = query.where('category_id', '=', categoryId);
     const messages = await query.execute();
     if (messages.length === 0) return 0;
@@ -961,7 +1006,7 @@ export async function deleteCompletedMessages(userId: string, uploadsDir: string
             attachment_expires_at: now,
             attachment_purged: sql<number>`CASE WHEN image_path IS NULL AND file_path IS NULL THEN 1 ELSE attachment_purged END`,
             file_name: null, file_size: null, file_mime_type: null,
-        }).where('user_id', '=', userId)
+        }).where('scratchpad_asset', '=', 0).where('user_id', '=', userId)
             .where('collected_at', 'is', null)
             .where('is_cleared', '=', 1)
             .where('id', 'in', messages.slice(offset, offset + 200).map(message => message.id)).execute();
@@ -977,7 +1022,7 @@ export async function deleteCompletedMessages(userId: string, uploadsDir: string
 export async function getUnclearedCount(userId: string): Promise<number> {
     const row = await db.selectFrom('messages')
         .select((eb) => eb.fn.count<string>('id').as('count'))
-        .where('user_id', '=', userId)
+        .where('scratchpad_asset', '=', 0).where('user_id', '=', userId)
         .where('collected_at', 'is', null)
         .where('is_cleared', '=', 0)
         .where('is_deleted', '=', 0)

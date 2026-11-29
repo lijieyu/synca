@@ -1,6 +1,8 @@
 import type { ScratchDocument } from '../utils/scratchpad';
 export class ScratchConflict extends Error { readonly current: ScratchDocument; constructor(current: ScratchDocument) { super('scratchpad_conflict'); this.current=current; } }
 export interface ScratchCopy { id:string; content:string; created_at:string }
+export type ScratchCopySummary = Omit<ScratchCopy,'content'>;
+export interface UnusedScratchImage {id:string;createdAt:string;size:number|null;cleanupAfter:string|null}
 export interface SyncState { messages: string; categories: string; access: string; latestMessage: string | null; count: number }
 import { saveDownload } from '../utils/downloads';
 export class SessionExpiredError extends Error {}
@@ -13,7 +15,7 @@ export interface EmailChallenge { challengeId: string; expiresAt: string; resend
 export interface LoginMethods { apple: boolean; email: string | null }
 
 export class MessageEditError extends Error {
-  readonly code: 'message_edit_conflict' | 'message_not_found' | 'message_not_text';
+  readonly code: 'message_edit_conflict' | 'message_not_found' | 'message_not_text' | 'message_image_missing';
   constructor(code: MessageEditError['code']) { super(code); this.code = code; }
 }
 
@@ -21,6 +23,7 @@ const BASE_URL = '';
 const ATTACHMENT_CACHE_NAME = 'synca-attachment-cache-v1';
 
 export interface SyncaMessage {
+  composedImageIds?: string[];
   collectedAt?: string | null;
   attachmentExpiresAt?: string | null;
   attachmentExpired?: boolean;
@@ -107,7 +110,7 @@ export class StorageError extends Error {
   readonly code: string;
   constructor(code: string) { super(code); this.code = code; }
 }
-export interface UploadOptions { isCollected?: boolean; signal: AbortSignal; onProgress: (value: number) => void }
+export interface UploadOptions { ownerToken?: string | null; isCollected?: boolean; signal: AbortSignal; onProgress: (value: number) => void }
 export interface AttachmentOptions { signal?: AbortSignal; expiresAt?: string | null; cacheImage?: boolean }
 const IMAGE_CACHE_LIMIT_BYTES = 16 * 1024 * 1024;
 const IMAGE_CACHE_ITEM_LIMIT_BYTES = 4 * 1024 * 1024;
@@ -152,6 +155,7 @@ class APIClient {
     };
   }
 
+  private readonly imageDownloads = new Map<string,{controller:AbortController;promise:Promise<Blob>;users:number}>();
   private readonly imageCache = new Map<string, { blob: Blob; expiresAt: number; objectURL?: string }>();
   private uploadedImage: { url: string; blob: Blob; expiresAt: number; objectURL?: string } | null = null;
   private sessionVersion = 0;
@@ -161,6 +165,7 @@ class APIClient {
 
   // Never persist protected attachments: an old browser cache must not bypass expiry or sign-out.
   resetSession() {
+    window.dispatchEvent(new Event('synca-session-reset'));
     this.sessionVersion += 1;
     this.clearImageSources();
     this.imageCacheToken = this.token;
@@ -178,8 +183,20 @@ class APIClient {
     return localStorage.getItem('authToken');
   }
 
-  private async fetch<T>(path: string, options: RequestInit = {}, anonymous = false): Promise<T> {
-    const requestToken = this.token;
+  private tokenForRequest(ownerToken?: string | null) {
+    const current = this.token;
+    if (ownerToken !== undefined && (!ownerToken || ownerToken !== current)) {
+      throw new DOMException('Composer session changed','AbortError');
+    }
+    return current;
+  }
+
+  private get sourceDevice() {
+    return typeof window !== 'undefined' ? window.syncaDesktop?.platform ?? 'Web' : 'Web';
+  }
+
+  private async fetch<T>(path: string, options: RequestInit = {}, anonymous = false, ownerToken?: string | null): Promise<T> {
+    const requestToken = this.tokenForRequest(ownerToken);
     const headers: Record<string, string> = {
       'X-Synca-Features': 'collections',
       ...(!options.body || typeof options.body === 'string' ? { 'Content-Type': 'application/json' } : {}),
@@ -218,7 +235,7 @@ class APIClient {
         const errorJson = JSON.parse(errorText);
         if (errorJson.error === "scratchpad_conflict") throw new ScratchConflict(errorJson.current);
         if (typeof errorJson.error === 'string' && (anonymous || response.url.includes('/login-methods') || ['invalid_payload','invalid_email','invalid_code','code_expired','code_attempts_exceeded','apple_auth_failed','email_in_use','apple_in_use','email_already_bound','apple_already_bound','rate_limited','email_unavailable','email_send_failed'].includes(errorJson.error))) throw new AuthError(errorJson.error, errorJson.retryAfter);
-        if (['message_edit_conflict', 'message_not_found', 'message_not_text'].includes(errorJson.error)) throw new MessageEditError(errorJson.error);
+        if (['message_edit_conflict', 'message_not_found', 'message_not_text', 'message_image_missing'].includes(errorJson.error)) throw new MessageEditError(errorJson.error);
         if (['file_upload_requires_paid', 'storage_limit_reached', 'attachment_expired', 'file_too_large'].includes(errorJson.error)) throw new StorageError(errorJson.error);
         if (response.status === 403 && errorJson.error === 'daily_limit_reached') {
           throw new DailyLimitError();
@@ -256,6 +273,7 @@ class APIClient {
     if (token !== this.token) throw new DOMException('Session changed', 'AbortError');
     if (response.status === 304 && cached) return cached.value;
     const value = await this.decodeResponse<{ messages: SyncaMessage[] }>(response, token);
+    if (value.messages.some(record => record.composedImageIds?.length)) this.markdownImageIndex=null;
     const etag = response.headers.get('ETag');
     this.messageDeltaCache = etag ? { token, since, etag, value } : null;
     return value;
@@ -286,7 +304,9 @@ class APIClient {
   }
 
   async listMessages(_allowOffline = false): Promise<{ messages: SyncaMessage[] }> {
-    return this.fetch<{ messages: SyncaMessage[] }>('/messages');
+    const value=await this.fetch<{ messages: SyncaMessage[] }>('/messages');
+    if (value.messages.some(record => record.composedImageIds?.length)) this.markdownImageIndex=null;
+    return value;
   }
 
   async listMessageCategories(_allowOffline = false): Promise<{ categories: MessageCategory[] }> {
@@ -318,15 +338,16 @@ class APIClient {
     });
   }
 
-  async sendTextMessage(text: string, categoryId?: string | null, isCollected = false): Promise<SyncaMessage> {
+  async sendTextMessage(text: string, categoryId?: string | null, isCollected = false, ownerToken?: string | null): Promise<SyncaMessage> {
     return this.fetch<SyncaMessage>('/messages', {
       method: 'POST',
-      body: JSON.stringify({ textContent: text, sourceDevice: 'Web', categoryId: categoryId ?? null, isCollected }),
-    });
+      body: JSON.stringify({ textContent: text, sourceDevice: this.sourceDevice, categoryId: categoryId ?? null, isCollected }),
+    }, false, ownerToken);
   }
 
   private scratchHeaders(account:string) { return {'X-Synca-Account':account}; }
   getScratchpad(account:string):Promise<ScratchDocument> {return this.fetch('/scratchpad',{cache:'no-store',headers:this.scratchHeaders(account)});}
+  getScratchpadVersion(account:string):Promise<{revision:number;updatedAt:string|null}> {return this.fetch('/scratchpad/version',{cache:'no-store',headers:this.scratchHeaders(account)});}
   saveScratchpad(account:string,content:string,expectedRevision:number,mutationId:string,preserveCurrent=false):Promise<ScratchDocument> {
     return this.fetch('/scratchpad',{method:'PUT',headers:this.scratchHeaders(account),body:JSON.stringify({content,expectedRevision,mutationId,preserveCurrent})});
   }
@@ -334,8 +355,26 @@ class APIClient {
     return this.fetch('/scratchpad/conflicts',{method:'POST',headers:this.scratchHeaders(account),body:JSON.stringify({content,mutationId:crypto.randomUUID()})});
   }
   getScratchCopies(account:string):Promise<{conflicts:ScratchCopy[]}> {return this.fetch('/scratchpad/conflicts',{headers:this.scratchHeaders(account)});}
+  getScratchCopyIndex(account:string):Promise<{copies:ScratchCopySummary[]}> {
+    return this.fetch('/scratchpad/conflicts/index',{headers:this.scratchHeaders(account),cache:'no-store'});
+  }
+  getScratchCopy(account:string,id:string):Promise<ScratchCopy> {
+    return this.fetch(`/scratchpad/conflicts/${encodeURIComponent(id)}`,{headers:this.scratchHeaders(account),cache:'no-store'});
+  }
+  getUnusedScratchImages(account:string):Promise<{images:UnusedScratchImage[]}> {
+    return this.fetch('/scratchpad/unused-images',{headers:this.scratchHeaders(account),cache:'no-store'});
+  }
+  setScratchImageCleanup(account:string,id:string,scheduled:boolean):Promise<{cleanupAfter:string|null}> {
+    return this.fetch(`/scratchpad/unused-images/${encodeURIComponent(id)}`,{method:'PUT',headers:this.scratchHeaders(account),body:JSON.stringify({scheduled})});
+  }
   deleteScratchCopy(account:string,id:string):Promise<unknown> {return this.fetch(`/scratchpad/conflicts/${id}`,{method:'DELETE',headers:this.scratchHeaders(account)});}
-  private markdownImageIndex: {account:string;token:string;version:number;expiresAt:number;pending:Promise<{images:SyncaMessage[]}>} | null = null;
+  private markdownImageIndex: {account:string;token:string;version:number;expiresAt:number;images?:SyncaMessage[];pending:Promise<{images:SyncaMessage[]}>} | null = null;
+  invalidateMarkdownImageIndex(account:string){if(account===localStorage.getItem('userId'))this.markdownImageIndex=null;}
+  cachedMarkdownImageAsset(account:string,id:string):SyncaMessage|undefined {
+    const entry=this.markdownImageIndex;
+    if(!entry||entry.account!==account||account!==localStorage.getItem('userId')||entry.token!==this.token||entry.version!==this.sessionVersion||entry.expiresAt<=Date.now())return undefined;
+    return entry.images?.find(asset=>asset.id.toLowerCase()===id.toLowerCase());
+  }
   /** A single session-scoped index serves all Markdown rows; arbitrary source URLs are never fetched. */
   async markdownImageAsset(account:string,id:string):Promise<SyncaMessage|null> {
     const token=this.token,version=this.sessionVersion;
@@ -348,6 +387,7 @@ class APIClient {
     try {
       const {images}=await entry.pending;
       if(token!==this.token||version!==this.sessionVersion||account!==localStorage.getItem('userId'))throw new DOMException('Session changed','AbortError');
+      entry.images=images;
       return images.find(asset=>asset.id.toLowerCase()===id.toLowerCase())??null;
     }catch(error){if(this.markdownImageIndex===entry)this.markdownImageIndex=null;throw error;}
   }
@@ -359,10 +399,24 @@ class APIClient {
     return this.upload('/scratchpad/images',data,file,undefined,this.scratchHeaders(account));
   }
 
+  async sendComposedMessage(text:string, images:readonly File[], uploadId:string, categoryId:string|null|undefined, options:UploadOptions): Promise<SyncaMessage> {
+    const form = new FormData();
+    form.set('textContent',text);
+    form.set('sourceDevice',this.sourceDevice);
+    if (categoryId) form.set('categoryId',categoryId);
+    for (const image of images) form.append('images',image);
+    const bytes = images.reduce((sum,image)=>sum+image.size,0);
+    const version = this.sessionVersion;
+    const message = await this.upload('/messages/composed',form,{size:bytes,id:uploadId},options);
+    if (version !== this.sessionVersion || options.signal.aborted) throw new DOMException('Session changed or upload cancelled','AbortError');
+    this.markdownImageIndex = null;
+    return message;
+  }
+
   async sendImageMessage(file: File, categoryId?: string | null, options?: UploadOptions): Promise<SyncaMessage> {
     const formData = new FormData();
     formData.append('image', file);
-    formData.append('sourceDevice', 'Web');
+    formData.append('sourceDevice', this.sourceDevice);
     if (categoryId) {
       formData.append('categoryId', categoryId);
     }
@@ -416,6 +470,14 @@ class APIClient {
     return entry.objectURL ??= URL.createObjectURL(entry.blob);
   }
 
+  invalidateImageSource(url:string) {
+    if(!this.token)return;this.ensureImageCacheSession(this.token);
+    let target:URL;try{target=new URL(url,window.location.href);}catch{return;}
+    if(target.origin!==window.location.origin||!target.pathname.startsWith('/api/media/'))return;
+    this.evictImage(target.href);
+    if(this.uploadedImage?.url===target.href){if(this.uploadedImage.objectURL)URL.revokeObjectURL(this.uploadedImage.objectURL);this.uploadedImage=null;}
+  }
+
   private ensureImageCacheSession(requestToken: string) {
     if (this.imageCacheToken === requestToken) return;
     this.clearImageSources();
@@ -427,7 +489,7 @@ class APIClient {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('fileName', file.name);
-    formData.append('sourceDevice', 'Web');
+    formData.append('sourceDevice', this.sourceDevice);
     if (categoryId) {
       formData.append('categoryId', categoryId);
     }
@@ -435,15 +497,15 @@ class APIClient {
     return this.upload('/messages/file', formData, file, options);
   }
 
-  private async upload(path: string, form: FormData, file: File, options?: UploadOptions, extraHeaders:Record<string,string>={}): Promise<SyncaMessage> {
+  private async upload(path: string, form: FormData, file: File | {size:number; id:string}, options?: UploadOptions, extraHeaders:Record<string,string>={}): Promise<SyncaMessage> {
     this.pendingUploads++;
     try {
     form.set('isCollected', String(options?.isCollected ?? false));
     const size = file.size;
-    const uploadID = this.uploadIDs.get(file) ?? crypto.randomUUID();
-    this.uploadIDs.set(file, uploadID);
+    const uploadID = 'id' in file ? file.id : this.uploadIDs.get(file) ?? crypto.randomUUID();
+    if (!('id' in file)) this.uploadIDs.set(file,uploadID);
     if (!options) return await this.fetch(path, { method: 'POST', body: form, headers: { ...extraHeaders, 'X-Upload-Size': String(size), 'X-Upload-ID': uploadID } });
-    const requestToken = this.token;
+    const requestToken = this.tokenForRequest(options.ownerToken);
     const response = await new Promise<Response>((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       this.activeUploads.add(xhr);
@@ -469,7 +531,29 @@ class APIClient {
   }
 
   async getProtectedFileBlob(url: string, options: AttachmentOptions = {}): Promise<Blob> {
-    const requestToken = this.token;
+    if(!options.cacheImage)return this.loadProtectedFileBlob(url,options);
+    if(options.signal?.aborted)throw new DOMException('Download cancelled','AbortError');
+    const key=JSON.stringify([this.token,this.sessionVersion,url,options.expiresAt]);
+    let entry=this.imageDownloads.get(key);
+    if(!entry){
+      const controller=new AbortController();
+      entry={controller,users:0,promise:this.loadProtectedFileBlob(url,{...options,signal:controller.signal})};
+      this.imageDownloads.set(key,entry);
+      const current=entry,cleanup=()=>{if(this.imageDownloads.get(key)===current)this.imageDownloads.delete(key);};
+      void entry.promise.then(cleanup,cleanup);
+    }
+    const current=entry;current.users++;
+    return new Promise<Blob>((resolve,reject)=>{
+      let done=false;
+      const release=()=>{if(done)return false;done=true;options.signal?.removeEventListener('abort',abort);if(--current.users===0){current.controller.abort();if(this.imageDownloads.get(key)===current)this.imageDownloads.delete(key);}return true;};
+      const abort=()=>{if(release())reject(new DOMException('Download cancelled','AbortError'));};
+      options.signal?.addEventListener('abort',abort,{once:true});
+      current.promise.then(blob=>{if(release())resolve(blob);},error=>{if(release())reject(error);});
+    });
+  }
+
+  private async loadProtectedFileBlob(url: string, options: AttachmentOptions = {}): Promise<Blob> {
+    const requestToken = this.token,requestVersion=this.sessionVersion;
     if (!requestToken) throw new DOMException('Session changed', 'AbortError');
     const target = new URL(url, window.location.href);
     if (target.origin !== window.location.origin || !target.pathname.startsWith('/api/media/')) {
@@ -501,10 +585,10 @@ class APIClient {
         headers: { Authorization: `Bearer ${requestToken}` }, signal: controller.signal,
         cache: 'no-store', redirect: 'error',
       });
-      if (requestToken !== this.token) throw new DOMException('Session changed', 'AbortError');
+      if (requestToken !== this.token || requestVersion !== this.sessionVersion) throw new DOMException('Session changed', 'AbortError');
       if (!response.ok) return await this.decodeResponse<never>(response, requestToken);
       const blob = await response.blob();
-      if (requestToken !== this.token || controller.signal.aborted) throw new DOMException('Download cancelled', 'AbortError');
+      if (requestToken !== this.token || requestVersion !== this.sessionVersion || controller.signal.aborted) throw new DOMException('Download cancelled', 'AbortError');
       if (expiresAt <= Date.now()) throw new StorageError('attachment_expired');
       if (options.cacheImage && blob.type.startsWith('image/') && blob.size <= IMAGE_CACHE_ITEM_LIMIT_BYTES) {
         for (const [key, entry] of this.imageCache) if (entry.expiresAt <= Date.now()) this.evictImage(key);
@@ -539,6 +623,15 @@ class APIClient {
     });
   }
 
+  async updateMessageComposition(id:string,textContent:string,imageOrder:string[],images:File[],expectedUpdatedAt:string,mutationId:string,ownerToken:string|null):Promise<SyncaMessage> {
+    const form=new FormData();
+    form.set('textContent',textContent);form.set('expectedUpdatedAt',expectedUpdatedAt);form.set('imageOrder',JSON.stringify(imageOrder));
+    images.forEach(image=>form.append('images',image));
+    const result=await this.fetch<SyncaMessage>(`/messages/${id}/composition`,{method:'POST',body:form,headers:{'X-Upload-ID':mutationId,'X-Upload-Size':String(images.reduce((sum,image)=>sum+image.size,0))}},false,ownerToken);
+    this.markdownImageIndex=null;
+    return result;
+  }
+
   collectMessage(id: string, expectedUpdatedAt: string): Promise<SyncaMessage> {
     return this.fetch(`/messages/${id}/collect`, { method: 'PATCH', body: JSON.stringify({ expectedUpdatedAt }) });
   }
@@ -567,8 +660,8 @@ class APIClient {
     });
   }
 
-  async deleteMessage(id: string): Promise<void> {
-    await this.fetch(`/messages/${id}`, { method: 'DELETE' });
+  async deleteMessage(id: string, expectedUpdatedAt?:string, ownerToken?:string|null): Promise<void> {
+    await this.fetch(`/messages/${id}`, { method: 'DELETE', ...(expectedUpdatedAt?{body:JSON.stringify({expectedUpdatedAt})}:{}) },false,ownerToken);
   }
 
   async deleteCompletedMessages(categoryId?: string | null): Promise<void> {

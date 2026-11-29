@@ -253,3 +253,21 @@ describe('protected attachment lifecycle', () => {
     await assertion;
   });
 });
+
+describe('composer session captured before a cross-tab sign-in',()=>{
+  it.each(['text','file','composition'])('does not open a request for a stale %s send',async(kind)=>{
+    const fetch=vi.fn(async()=>Response.json({id:'unexpected'}));
+    const xhr=vi.fn(function(){throw new Error('unexpected XHR')});
+    vi.stubGlobal('localStorage',{getItem:()=> 'new-session'});
+    vi.stubGlobal('fetch',fetch);vi.stubGlobal('XMLHttpRequest',xhr);
+    try {
+      const file=new File(['private'],'private.png',{type:'image/png'});
+      const options={ownerToken:'previous-session',signal:new AbortController().signal,onProgress:()=>{}};
+      const operation=kind==='text'?api.sendTextMessage('private',null,false,options.ownerToken)
+        :kind==='file'?api.sendFileMessage(file,null,options)
+        :api.sendComposedMessage('private',[file],crypto.randomUUID(),null,options);
+      await expect(operation).rejects.toMatchObject({name:'AbortError'});
+      expect(fetch).not.toHaveBeenCalled();expect(xhr).not.toHaveBeenCalled();
+    } finally {vi.unstubAllGlobals();}
+  });
+});

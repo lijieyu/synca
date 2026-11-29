@@ -1,5 +1,6 @@
+import {imageContextAttachment,openImagePreview} from '../utils/imagePreview';
 import { formatMessageTime } from '../utils/messageTime';
-import { Bookmark } from 'lucide-react';
+import { LockKeyhole } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api, MessageEditError, StorageError, type MessageCategory, type SyncaMessage } from '../api/client';
 import { Check, Copy, Download, FileArchive, FileSpreadsheet, FileText, FileType2, Presentation, Pencil, Trash2 } from 'lucide-react';
@@ -8,12 +9,13 @@ import { Modal } from './Modal';
 import { Toast } from './Toast';
 import { CategoryAssignmentMenu } from './CategoryAssignmentMenu';
 import { MessageMarkdown } from './MessageMarkdown';
-import { OwnedMarkdownImage } from './MarkdownImage';
+import { OwnedMarkdownImage, ProtectedMarkdownImage } from './MarkdownImage';
 import { toggleMarkdownTask } from '../markdown/parse';
 import { ExpandableMessageText } from './ExpandableMessageText';
-import { AuthImage } from './AuthImage';
 import type { RecordMenuItem, RecordMenuOptions } from './SettingsPanel';
-import { copyProtectedImage, copyText } from '../utils/clipboard';
+import { copyOwnedMarkdownImage, copyProtectedImage, copyText } from '../utils/clipboard';
+import {classifyRecordCopy} from '../utils/imageCopyPolicy';
+import { RecordContextMenu, type RecordContextMenuState } from './RecordContextMenu';
 
 interface Props {
   showsSeparator?: boolean;
@@ -21,6 +23,8 @@ interface Props {
   categories: MessageCategory[];
   onUpdate: () => void;
   onTextSaved: (message: SyncaMessage) => void;
+  onCollected: (message: SyncaMessage) => void;
+  onRemoveFocus: (row: HTMLDivElement) => void;
   onEdit: (message: SyncaMessage) => void;
 }
 
@@ -38,8 +42,11 @@ const CheckCircleOutline = ({ size = 20, color = 'currentColor' }: { size?: numb
   </svg>
 );
 
-export const MessageBubble: React.FC<Props> = React.memo(({ message, categories, onUpdate, onEdit, onTextSaved, showsSeparator = true }) => {
+export const MessageBubble: React.FC<Props> = React.memo(({ message, categories, onUpdate, onEdit, onTextSaved, onCollected, onRemoveFocus, showsSeparator = true }) => {
+  const rowRef = useRef<HTMLDivElement>(null);
   const [actionError, setActionError] = useState('');
+  const recordCopy=useMemo(()=>classifyRecordCopy(message.textContent??'',message.composedImageIds),[message.textContent,message.composedImageIds]);
+  const multiImageCopy=message.type==='text'&&recordCopy.kind==='multiple-images';
   const canEditText = message.type === 'text' && !message.isDeleted && !message.imagePath && !message.imageUrl && !message.filePath && !message.fileUrl;
   const [copied, setCopied] = useState(false);
   const [isCopying, setIsCopying] = useState(false);
@@ -52,8 +59,8 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
   const expired = attachmentExpired || message.attachmentExpired || Boolean(message.attachmentExpiresAt && Date.parse(message.attachmentExpiresAt) <= Date.now());
   const [isProcessing, setIsProcessing] = useState(false);
   const [fileAction, setFileAction] = useState<'open' | 'download' | null>(null);
-  const [isImageOpening, setIsImageOpening] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [browserMenu, setBrowserMenu] = useState<RecordContextMenuState | null>(null);
   const { t, i18n } = useTranslation();
   const reportError = (error: unknown) => {
     if (error instanceof DOMException && error.name === 'AbortError') return;
@@ -106,10 +113,22 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
   };
 
   const handleCollect = async () => {
-    if (isProcessing) return;
+    if (isProcessing || expired || message.collectedAt) return;
+    const row = rowRef.current;
+    if (row?.contains(document.activeElement)) row.focus({ preventScroll: true });
+    setActionError('');
     setIsProcessing(true);
-    try { onTextSaved(await api.collectMessage(message.id, message.updatedAt)); onUpdate(); }
-    catch (error) { reportError(error); }
+    try {
+      const updated = await api.collectMessage(message.id, message.updatedAt);
+      if (row) onRemoveFocus(row);
+      onCollected(updated);
+    }
+    catch (error) {
+      if (error instanceof MessageEditError) {
+        setActionError(t(error.code === 'message_edit_conflict' ? 'message_task.conflict' : 'message_task.unavailable'));
+        onUpdate();
+      } else reportError(error);
+    }
     finally { setIsProcessing(false); }
   };
   const handleClear = async () => {
@@ -126,25 +145,32 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
   };
 
   const handleCopy = async () => {
-    if (isCopying || isProcessing || (message.type === 'image' && expired)) return;
+    if (isCopying || isProcessing || multiImageCopy || (message.type === 'image' && expired)) return;
     setIsCopying(true); setCopied(false); setActionError('');
     try {
-      if (message.type === 'text') await copyText(message.textContent ?? '');
+      if (message.type === 'text') {
+        if(recordCopy.kind==='text')await copyText(recordCopy.text);
+        else if(recordCopy.kind==='image')await copyOwnedMarkdownImage(recordCopy.id);
+        else return;
+      }
       else if (message.type === 'image' && message.imageUrl) await copyProtectedImage(message.imageUrl, message.attachmentExpiresAt);
       else return;
       setCopied(true);
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') return;
       if (error instanceof StorageError && error.code === 'attachment_expired') reportError(error);
-      else setActionError(t(message.type === 'image' ? 'message_bubble.copy_image_failed' : 'message_bubble.copy_failed'));
+      else setActionError(t(message.type === 'image'||recordCopy.kind==='image' ? 'message_bubble.copy_image_failed' : 'message_bubble.copy_failed'));
     } finally { setIsCopying(false); }
   };
 
   const handleDelete = async () => {
+    const row = rowRef.current;
+    row?.focus({ preventScroll: true });
     setShowDeleteModal(false);
     setIsProcessing(true);
     try {
       await api.deleteMessage(message.id);
+      if (row) onRemoveFocus(row);
       onUpdate();
     } catch (e) {
       reportError(e);
@@ -188,31 +214,6 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
     }
   };
 
-  const handleImageOpen = async () => {
-    if (expired || !message.imageUrl || isProcessing || isImageOpening) return;
-    const previewWindow = window.open('', '_blank');
-    if (previewWindow) {
-      previewWindow.opener = null;
-    }
-    setIsImageOpening(true);
-    try {
-      const objectUrl = await api.openProtectedFile(message.imageUrl, message.attachmentExpiresAt);
-      openPreview(objectUrl, previewWindow);
-    } catch (e) {
-      previewWindow?.close();
-      reportError(e);
-    } finally {
-      setIsImageOpening(false);
-    }
-  };
-
-  const handleImageKeyDown = (event: React.KeyboardEvent) => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      void handleImageOpen();
-    }
-  };
-
   const handleCategoryChange = async (categoryId: string) => {
     if (isProcessing || categoryId === message.categoryId) return;
     setIsProcessing(true);
@@ -227,62 +228,88 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
   };
 
   const openRecordMenu = async (event: React.MouseEvent<HTMLDivElement> | React.KeyboardEvent<HTMLDivElement>) => {
-    const recordMenu = window.syncaDesktop?.recordMenu;
+    const nativeAttachmentAction = window.syncaDesktop?.attachmentAction;
     const target = event.target;
     const row = event.currentTarget;
-    if (!recordMenu || !(target instanceof Element) || !row.contains(target) ||
-      target.closest('input:not([type=checkbox]), textarea, [contenteditable=true]')) return;
+    if (!(target instanceof Element) || !row.contains(target) ||
+      target.closest('input:not([type=checkbox]), textarea, [contenteditable]:not([contenteditable=false])') ||
+      ('key' in event && (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229))) return;
     event.preventDefault();
     event.stopPropagation();
     const selection = window.getSelection();
     const hasSelection = Boolean(selection && !selection.isCollapsed && selection.rangeCount && selection.getRangeAt(0).intersectsNode(row));
-    const link = target.closest<HTMLAnchorElement>('a[href]')?.href;
+    const href = target.closest<HTMLAnchorElement>('a[href]')?.href;
+    const link = href && /^(?:https?:\/\/|mailto:|tel:)/i.test(href) ? href : undefined;
     const items: (RecordMenuItem | null)[] = [];
     if (hasSelection) items.push({id: 'copySelection', label: t('desktop_menu.copy_selection')});
     if (link) items.push({id: 'openLink', label: t('desktop_menu.open_link')}, {id: 'copyLink', label: t('desktop_menu.copy_link')});
     if (items.length) items.push(null);
+    const imageAttachment=imageContextAttachment(target);
     const url = message.type === 'image' ? message.imageUrl : message.fileUrl;
-    const attachment = !expired && url && message.type !== 'text' ? {
+    const attachment = imageAttachment??(!expired && url && message.type !== 'text' ? {
       url, name: message.fileName || url.split('/').pop() || 'attachment', kind: message.type, expiresAt: message.attachmentExpiresAt,
-    } : undefined;
+    } : undefined);
     const enabled = !isProcessing;
     if (canEditText) items.push({id: 'edit', label: t('message_edit.title'), enabled});
-    if (message.type === 'text' || attachment?.kind === 'image') items.push({id: 'copyRecord',
-      label: t(message.type === 'text' && hasSelection ? 'desktop_menu.copy_record' : 'common.copy'), enabled: enabled && !isCopying});
+    if(imageAttachment)items.push({id:'copyImage',label:t('image_preview.copy'),enabled:enabled&&!isCopying});
+    else if (message.type === 'text' || attachment?.kind === 'image') items.push({id: 'copyRecord',
+      label: t(multiImageCopy?'message_bubble.copy_images_individually':message.type === 'text' && hasSelection ? 'desktop_menu.copy_record' : 'common.copy'), enabled: enabled && !isCopying&&!multiImageCopy});
     if (attachment) {
-      if (attachment.kind === 'image' && window.syncaDesktop?.platform === 'macOS') items.push({id: 'preview', label: t('message_bubble.open_with_preview'), enabled});
-      items.push({id: 'save', label: t('common.save'), enabled},
-        {id: 'saveAs', label: t('message_bubble.save_as'), enabled},
-        {id: 'reveal', label: t(window.syncaDesktop?.platform === 'macOS' ? 'message_bubble.show_in_finder' : 'desktop_menu.show_folder'), enabled});
+      if (nativeAttachmentAction) {
+        if (attachment.kind === 'image' && window.syncaDesktop?.platform === 'macOS') items.push({id: 'preview', label: t('message_bubble.open_with_preview'), enabled});
+        items.push({id: 'save', label: t('common.save'), enabled},
+          {id: 'saveAs', label: t('message_bubble.save_as'), enabled},
+          {id: 'reveal', label: t(window.syncaDesktop?.platform === 'macOS' ? 'message_bubble.show_in_finder' : 'desktop_menu.show_folder'), enabled});
+      } else {
+        items.push({id: 'openAttachment', label: t('desktop_menu.open_attachment'), enabled},
+          {id: 'save', label: t('common.save'), enabled});
+      }
     }
     if (items.length && items.at(-1) !== null) items.push(null);
     if (!message.collectedAt) items.push({id: 'collect', label: t('collections.move'), enabled: enabled && !expired});
     if (!message.collectedAt) items.push({id: 'complete', label: t(message.isCleared ? 'storage.mark_incomplete' : 'storage.mark_complete'), enabled});
     if (categories.length) items.push({id: 'category', label: t('storage.message_category'), enabled, options: categories.map(category => ({
-      id: category.id, label: category.isDefault ? t('message_category.default_badge') : category.name, checked: category.id === message.categoryId,
+      id: category.id, label: category.isDefault ? t('message_category.default_badge') : category.name, checked: category.id === message.categoryId,color:category.color,colorHex:category.colorHex,
     }))});
     items.push(null, {id: 'delete', label: t('common.delete'), enabled});
     const bounds = target.getBoundingClientRect();
     const options: RecordMenuOptions = {items, attachment, link,
-      text: message.type === 'text' ? message.textContent ?? '' : undefined,
+      text: message.type === 'text'&&recordCopy.kind==='text' ? recordCopy.text : undefined,
       selection: hasSelection ? selection?.toString() : undefined,
       x: 'clientX' in event ? event.clientX : bounds.left + 8, y: 'clientY' in event ? event.clientY : bounds.top + 8};
+    const active = document.activeElement;
+    setBrowserMenu({ options, trigger: active instanceof HTMLElement && row.contains(active) ? active : row });
+  };
+
+  const runRecordAction = async (action: string, { attachment, link, selection }: RecordMenuOptions) => {
     try {
-      const action = await recordMenu(options);
-      if (!action || !row.isConnected) return;
       if (action === 'edit') onEdit(message);
       else if (action === 'copied') setCopied(true);
-      else if (action === 'collect') await handleCollect();
+      else if (action === 'copyRecord') await handleCopy();
+      else if(action==='copyImage'&&attachment?.kind==='image'){await copyProtectedImage(attachment.url,attachment.expiresAt);setCopied(true);}
+      else if (action === 'copySelection' || action === 'copyLink') {
+        const value = action === 'copySelection' ? selection : link;
+        if (!value) return;
+        try { await copyText(value); setCopied(true); }
+        catch { setActionError(t('message_bubble.copy_failed')); }
+      } else if (action === 'openLink' && link) {
+        window.open(link, '_blank', 'noopener,noreferrer');
+      } else if (action === 'openAttachment' && attachment) {
+        if (attachment.kind === 'file') await handleFileOpen();
+        else await openImagePreview(attachment.url,attachment.expiresAt);
+      } else if (action === 'collect') await handleCollect();
       else if (action === 'complete') await handleClear();
       else if (action === 'delete') setShowDeleteModal(true);
       else if (action === 'save' && attachment) {
         if (attachment.kind === 'file') await handleFileDownload();
         else await api.downloadProtectedFile(attachment.url, attachment.name, attachment.expiresAt);
+      } else if ((action === 'preview' || action === 'saveAs' || action === 'reveal') && attachment) {
+        await window.syncaDesktop?.attachmentAction?.(action, attachment);
       } else if (action.startsWith('category:')) {
         const id = action.slice('category:'.length);
         if (categories.some(category => category.id === id)) await handleCategoryChange(id);
       }
-    } catch (error) { if (row.isConnected) reportError(error); }
+    } catch (error) { reportError(error); }
   };
 
   const formatFileSize = (bytes: number | null) => {
@@ -294,31 +321,21 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
 
   return (
     <>
-      <div data-message-id={message.id} tabIndex={-1}
+      <div ref={rowRef} data-message-id={message.id} tabIndex={-1}
         onContextMenu={openRecordMenu}
         onKeyDown={event => { if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) void openRecordMenu(event); }}
         className={`message-bubble ${message.isCleared && !message.collectedAt ? 'cleared' : ''} ${showsSeparator ? '' : 'message-bubble-last'}`}>
         {message.type !== 'text' && expired && <p className="attachment-expiry">{t('storage.expired')}</p>}
         {message.type === 'text' && (
           <ExpandableMessageText text={message.textContent ?? ''}>
-            <MessageMarkdown text={message.textContent ?? ''} taskLabel={t('message_task.label')}
+            <MessageMarkdown text={message.textContent ?? ''} composedImageIds={message.composedImageIds} taskLabel={t('message_task.label')}
               renderOwnedImage={node => <OwnedMarkdownImage node={node}/>}
               taskPending={isProcessing} onTaskToggle={canEditText ? toggleTask : undefined} />
           </ExpandableMessageText>
         )}
         
         {!expired && message.type === 'image' && message.imageUrl && (
-          <AuthImage
-            url={message.imageUrl}
-            expiresAt={message.attachmentExpiresAt}
-            alt={t('storage.shared_image')}
-            className={`message-image ${isImageOpening ? 'opening' : ''}`}
-            onClick={() => void handleImageOpen()}
-            onKeyDown={handleImageKeyDown}
-            role="button"
-            tabIndex={0}
-            aria-label={t('image_preview.open', 'Open image')}
-          />
+          <ProtectedMarkdownImage asset={message} alt={t('storage.shared_image')}/>
         )}
 
         {!expired && message.type === 'file' && (
@@ -358,15 +375,15 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
               </button>
             )}
             {(message.type === 'text' || (message.type === 'image' && !expired && message.imageUrl)) && (
-              <button className={`action-btn message-copy${copied ? ' is-copied' : ''}`} onClick={() => void handleCopy()} disabled={isProcessing || isCopying}
-                title={t(copied ? 'message_bubble.copied' : 'common.copy')} aria-label={t(copied ? 'message_bubble.copied' : 'common.copy')} aria-busy={isCopying}>
+              <button className={`action-btn message-copy${copied ? ' is-copied' : ''}`} onClick={() => void handleCopy()} disabled={isProcessing || isCopying || multiImageCopy}
+                title={t(multiImageCopy?'message_bubble.copy_images_individually':copied ? 'message_bubble.copied' : 'common.copy')} aria-label={t(multiImageCopy?'message_bubble.copy_images_individually':copied ? 'message_bubble.copied' : 'common.copy')} aria-busy={isCopying}>
                 {isCopying ? <span className="action-spinner" aria-hidden="true" /> : copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
               </button>
             )}
             <button className="action-btn" onClick={() => setShowDeleteModal(true)} disabled={isProcessing} title={t('common.delete', 'Delete')}>
               <Trash2 size={16} />
             </button>
-            {!message.collectedAt && <button className="action-btn" onClick={handleCollect} disabled={isProcessing || expired} title={t('collections.move')} aria-label={t('collections.move')}><Bookmark size={16}/></button>}
+            {!message.collectedAt && <button className="action-btn" onClick={handleCollect} disabled={isProcessing || expired} title={t('collections.move')} aria-label={t('collections.move')}><LockKeyhole size={16} aria-hidden="true"/></button>}
             {!message.collectedAt && <button
               className={`action-btn ${message.isCleared ? 'cleared-icon' : ''}`} 
               aria-label={t(message.isCleared ? 'storage.mark_incomplete' : 'storage.mark_complete')}
@@ -385,6 +402,8 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
 
       <span className="copy-announcement" role="status">{copied ? t('message_bubble.copied') : ''}</span>
       <Toast variant="error" duration={6000} message={actionError} visible={Boolean(actionError)} onClose={() => setActionError('')} />
+      {browserMenu && <RecordContextMenu state={browserMenu} onClose={() => setBrowserMenu(null)}
+        onAction={(action, options) => { void runRecordAction(action, options); }} />}
       {showDeleteModal && (
         <Modal
           title={t('message_bubble.delete_confirm_title', 'Confirm Delete')}

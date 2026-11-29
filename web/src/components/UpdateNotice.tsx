@@ -1,27 +1,48 @@
 import {useEffect,useState} from 'react';
-import './UpdateNotice.css';
+import {ArrowUp} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
-import {api} from '../api/client';
+import './UpdateNotice.css';
+
 export interface UpdateState {phase:'idle'|'checking'|'current'|'available'|'downloading'|'ready'|'installing'|'error';version?:string;store?:boolean;migration?:boolean}
-export function UpdateNotice({manual=false}:{manual?:boolean}) {
- const {t}=useTranslation();const [state,setState]=useState<UpdateState>({phase:'idle'});const [hidden,setHidden]=useState(false);const [blocked,setBlocked]=useState(false);const [engaged,setEngaged]=useState(false);
+
+function useUpdateState() {
  const desktop=window.syncaDesktop;
- useEffect(()=>{if(!desktop?.updateState)return;
-  const refresh=()=>{void desktop.updateState!().then(next=>{setState(next);setHidden(!manual&&Number(localStorage.getItem(`synca-update-snooze:${next.version}`))>Date.now());}).catch(()=>{});};refresh();return desktop.subscribe('update',refresh);
- },[desktop,manual]);
- if(!desktop?.updateAction||(!manual&&(hidden||!['available','downloading','ready',...(engaged?['error','checking','installing']:[])].includes(state.phase))))return null;
- async function act(action:'check'|'download'|'install'){
-  if(action==='install'&&!api.canRestartForUpdate()){setBlocked(true);return;}
-  setBlocked(false);setHidden(false);setEngaged(true);
-  try{setState(await desktop!.updateAction!(action));}catch{setState({phase:'error'});}
- }
- return <div className="update-notice" role="status">
-  <span>{t(`updates.${state.phase}`,{version:state.version})}</span>
-  {state.phase==='available'&&<button onClick={()=>void act('download')}>{t(state.store?'updates.store':'updates.download')}</button>}
-  {state.phase==='available'&&state.migration&&!state.store&&<small>{t('updates.migration')}</small>}
-  {state.phase==='ready'&&<button onClick={()=>void act('install')}>{t('updates.restart')}</button>}
-  {(manual||engaged&&state.phase==='error')&&['idle','current','error'].includes(state.phase)&&<button onClick={()=>void act('check')}>{t('updates.check')}</button>}
-  {!manual&&state.phase==='available'&&<button onClick={()=>{localStorage.setItem(`synca-update-snooze:${state.version}`,String(Date.now()+86400000));setHidden(true);}}>{t('updates.later')}</button>}
-  {blocked&&<p role="alert">{t('updates.finish_edit')}</p>}
- </div>;
+ const [state,setState]=useState<UpdateState>({phase:'idle'});
+ useEffect(()=>{
+  if(!desktop?.updateState)return;
+  let disposed=false,request=0;
+  const refresh=()=>{
+   const sequence=++request;
+   void desktop.updateState!().then(next=>{if(!disposed&&sequence===request)setState(next);}).catch(()=>{});
+  };
+  const unsubscribe=desktop.subscribe('update',refresh);
+  refresh();
+  return ()=>{disposed=true;unsubscribe();};
+ },[desktop]);
+ return {desktop,state};
+}
+
+const storeURL=(platform:string)=>platform==='macOS'?'https://apps.apple.com/app/id6761647007':'https://apps.microsoft.com/detail/9PJ7VZ48QM81';
+const hasUpdate=(state:UpdateState)=>Boolean(state.version)&&['available','downloading','ready','installing','error'].includes(state.phase);
+
+function StoreUpgradeLink({platform,version}:{platform:string;version?:string}) {
+ const {t}=useTranslation();
+ const label=t('updates.open_store',{version});
+ return <a className="store-upgrade" href={storeURL(platform)} target="_blank" rel="noopener noreferrer" aria-label={label} title={label}><ArrowUp size={16} aria-hidden="true"/></a>;
+}
+
+// No homepage banners: only a small store entry for a known newer release.
+export function UpgradeLink() {
+ const {desktop,state}=useUpdateState();
+ if(!desktop?.updateState||!hasUpdate(state))return null;
+ return <StoreUpgradeLink platform={desktop.platform} version={state.version}/>;
+}
+
+export function UpdateNotice() {
+ const {t}=useTranslation();
+ const {desktop,state}=useUpdateState();
+ if(!desktop?.updateState)return null;
+ if(hasUpdate(state))return <div className="update-notice"><StoreUpgradeLink platform={desktop.platform} version={state.version}/></div>;
+ if(state.phase!=='current')return null;
+ return <span className="update-current" role="status">{t('updates.latest')}</span>;
 }

@@ -6,7 +6,7 @@ export async function desktopPolishChecks({fixture,check,assert,out}) {
       if(state==='free') {await f.ctx.route('**/me/access-status',r=>r.fulfill({json:{email:'demo@example.invalid',accessStatus:{plan:'free',isUnlimited:false,isTrial:false,todayUsed:3,todayLimit:20}}}));await p.reload();await p.locator('.daily-quota').waitFor();}
       if(['restricted','failed'].includes(state)) await f.ctx.route('**/api/ai/*',r=>r.fulfill({status:403,json:{error:state==='restricted'?'preview_operation_disabled':'unexpected_internal_error'}}));
       if(state==='connected') await f.ctx.route('**/api/ai/connections',r=>r.fulfill({json:{connections:[{id:'test',name:'Test AI',scopes:['read'],expires_at:'2099-01-01',revoked_at:null,last_used_at:null}]}}));
-      await p.locator('.settings-entry').click();await p.getByRole('button',{name:'连接 AI',exact:true}).click();
+      await p.locator('.account-entry').click();await p.getByRole('menuitem',{name:/^(设置|Settings|設定)$/}).click();await p.getByRole('button',{name:'连接 AI',exact:true}).click();
       if(state==='connected'){await p.locator('.ai-connection').waitFor();await p.locator('[data-guide-link]').click();await p.locator('.ai-guide-back').click();await p.locator('.ai-connection').waitFor();}
       else {
         await p.locator('.ai-tutorial').waitFor();await p.locator('.ai-initial-loading').waitFor({state:'detached'});
@@ -23,7 +23,7 @@ export async function desktopPolishChecks({fixture,check,assert,out}) {
   });
   await check('custom selectors: keyboard, focus, persistence and bounds',async()=>{
     const f=await fixture(640,500);const p=f.page;try{
-      await p.locator('.settings-entry').click();await p.getByRole('button',{name:'通用',exact:true}).click();const a=p.getByRole('combobox',{name:'外观'});
+      await p.locator('.account-entry').click();await p.getByRole('menuitem',{name:/^(设置|Settings|設定)$/}).click();await p.getByRole('button',{name:'通用',exact:true}).click();const a=p.getByRole('combobox',{name:'外观'});
       await a.press('ArrowDown');await p.keyboard.press('End');await p.keyboard.press('Enter');assert.equal(await p.evaluate(()=>localStorage.getItem('synca.appearance')),'dark');
       await a.click();await p.keyboard.press('Escape');assert.equal(await p.getByRole('listbox').count(),0);assert.equal(await p.locator('.desk-settings').count(),1);assert(await a.evaluate(el=>el===document.activeElement));
       await p.getByRole('combobox',{name:'语言'}).click();const b=await p.getByRole('listbox').boundingBox();assert(b.x>=0&&b.y>=0&&b.x+b.width<=640&&b.y+b.height<=500);
@@ -34,7 +34,7 @@ export async function desktopPolishChecks({fixture,check,assert,out}) {
   });
   await check('feedback footer aligns and remains fixed while form scrolls',async()=>{
     const f=await fixture(640,500);const p=f.page;try{
-      await p.locator('.settings-entry').click();await p.getByRole('button',{name:'提交反馈',exact:true}).click();if(out)await p.screenshot({path:out+'/correction-feedback-minimum.png'});const button=p.locator('.settings-actions button');const before=await button.boundingBox(),input=await p.locator('#feedback-form input[type=email]').boundingBox();assert(Math.abs(input.x+input.width-before.x-before.width)<1);
+      await p.locator('.account-entry').click();await p.getByRole('menuitem',{name:/^(设置|Settings|設定)$/}).click();await p.getByRole('button',{name:'提交反馈',exact:true}).click();if(out)await p.screenshot({path:out+'/correction-feedback-minimum.png'});const button=p.locator('.settings-actions button');const before=await button.boundingBox(),input=await p.locator('#feedback-form input[type=email]').boundingBox();assert(Math.abs(input.x+input.width-before.x-before.width)<1);
       await p.locator('#feedback-form').evaluate(el=>el.scrollTop=el.scrollHeight);assert.deepEqual(await button.boundingBox(),before);const panel=await p.locator('.desk-detail').boundingBox();assert(Math.abs((input.x-panel.x)-(panel.x+panel.width-input.x-input.width))<2,'feedback insets must be symmetric');assert(Math.abs(panel.y+panel.height-before.y-before.height-24)<2);if(out){await p.setViewportSize({width:1100,height:760});await p.locator('#feedback-form').evaluate(el=>el.scrollTop=0);await p.screenshot({path:out+'/correction-feedback.png'});}assert.deepEqual(f.errors,[]);
     }finally{await f.ctx.close();}
   });

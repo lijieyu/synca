@@ -81,7 +81,7 @@ try {
     assert(header.height >= 80)
   }
   await input.fill('未完成的草稿')
-  await page.locator('.settings-entry').click()
+  await page.locator('.account-entry').click();await page.getByRole('menuitem',{name:/^(设置|Settings|設定)$/}).click()
   const settings=page.locator('.desk-settings')
   await settings.waitFor()
   assert.equal(await page.locator('.desk-workspace').evaluate(element => element.inert), true)

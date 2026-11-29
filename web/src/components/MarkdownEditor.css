@@ -1,0 +1,38 @@
+.scratch-editor-surface{flex:1;min-height:0;color:var(--text-main)}
+.scratch-editor{min-height:calc(100dvh - 160px);padding:24px max(28px,calc((100% - var(--stream-max-width,760px))/2));font-size:14px;line-height:1.65;outline:none;white-space:pre-wrap;overflow-wrap:anywhere}
+.scratch-editor:focus-visible{outline:none}
+.scratch-editor[data-empty=true]::before{content:attr(data-placeholder);float:left;color:var(--text-secondary);pointer-events:none;height:0}
+.scratch-editor .task-item-content{display:inline-block;vertical-align:top;max-width:calc(100% - 20px)}
+.scratch-editor .task-item-content>p{margin:0}
+.scratch-editor .markdown-raw{white-space:pre-wrap;font:inherit}
+.scratch-editor table{max-width:100%;min-width:0!important;table-layout:fixed;width:100%}
+.scratch-editor table p{white-space:pre-wrap}
+.scratch-editor .tableWrapper{overflow:auto}
+.scratch-editor .selectedCell{background:var(--selection-bg)}
+.scratch-editor .ProseMirror-selectednode{outline:2px solid var(--accent-color);border-radius:8px}
+@media(max-width:600px){.scratch-editor{padding:16px;font-size:14px}.markdown-image-row{gap:6px}}
+
+
+body:has(.scratch-editor[data-image-dragging]) .prosemirror-dropcursor-block,body:has(.scratch-editor[data-image-dragging]) .prosemirror-dropcursor-inline{display:none!important}
+
+.scratch-editor .markdown-image-row{flex-wrap:nowrap}
+.scratch-editor [data-scratch-image]{cursor:default}
+
+.scratch-editor [data-scratch-image]{container-type:inline-size}
+.scratch-editor .image-toolbar :is(.image-drag-handle,.image-delete-button){display:grid;place-items:center;width:28px;height:28px;border:0;border-radius:4px;padding:0;background:transparent;color:inherit;cursor:pointer}
+.scratch-editor .image-toolbar .image-drag-handle{cursor:grab}
+.scratch-editor .image-toolbar button:hover{background:var(--selection-bg)}
+.scratch-editor .image-toolbar button:focus-visible{outline:2px solid var(--accent-color);outline-offset:-2px}
+.scratch-editor[data-image-dragging] .image-toolbar{opacity:0;transition:none;pointer-events:none}
+.scratch-image-drop-indicator{position:fixed;visibility:hidden;pointer-events:none;background:var(--accent-color);box-shadow:0 0 0 1px var(--bg-color);border-radius:3px;z-index:2100}
+@container(max-width:100px){.scratch-editor .image-toolbar{flex-direction:column}}
+
+.scratch-editor .markdown-owned-image[data-image-movable=true]{cursor:pointer}
+.scratch-editor .markdown-owned-image[data-image-movable=true]:active{cursor:grabbing}
+.scratch-editor[data-image-dragging] .markdown-owned-image{cursor:grabbing}
+
+/* Internal moves use pointer events so native drag cursors/carets cannot take over. */
+body[data-synca-image-dragging],body[data-synca-image-dragging] *{cursor:grabbing!important;user-select:none!important}
+.scratch-editor[data-image-dragging],.scratch-editor[data-image-dragging] *{caret-color:transparent!important}
+.scratch-editor[data-image-dragging] .ProseMirror-gapcursor{display:none!important}
+.scratch-image-drag-ghost{position:fixed;left:0;top:0;max-width:none;max-height:none;object-fit:contain;border-radius:8px;pointer-events:none;opacity:.55;z-index:2099;user-select:none}

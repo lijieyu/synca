@@ -1,0 +1,46 @@
+import selectionModule from './app/capture/selection.cjs';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import fs from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+import {chromium} from 'playwright-core';
+const out=process.env.SYNCA_CAPTURE_DIR||'/private/tmp/synca-capture-ux';await fs.mkdir(out,{recursive:true});
+const browser=await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});
+try {
+ for(const platform of ['macOS','Windows']) {
+  const page=await browser.newPage({viewport:{width:1100,height:720},deviceScaleFactor:2});page.setDefaultTimeout(4000);
+  await page.addInitScript(platform=>{
+   const canvas=document.createElement('canvas');canvas.width=2200;canvas.height=1440;const c=canvas.getContext('2d');c.scale(2,2);c.fillStyle='#e9edf5';c.fillRect(0,0,1100,720);c.fillStyle='#fff';c.beginPath();c.roundRect(80,130,800,430,18);c.fill();c.fillStyle='#252334';c.font='bold 30px sans-serif';c.fillText('Synca · 捕捉想法，留住重点',120,205);c.font='18px sans-serif';c.fillStyle='#747080';c.fillText('选择窗口，或拖动框选区域',120,247);c.fillStyle='#ede7fa';c.fillRect(120,300,710,150);c.fillStyle='#6d43bd';c.fillRect(120,300,6,150);c.font='22px sans-serif';c.fillText('本地测试画面 · 不含真实用户内容',150,380);
+   window.payload={png:canvas.toDataURL(),display:{x:0,y:0,width:1100,height:720},windows:[{x:80,y:130,width:800,height:430}],cursor:{x:300,y:300},language:'zh',platform};
+   window.capture={load:async()=>window.payload,onPrepare:fn=>window.prepareCapture=fn,onReset:fn=>window.resetCapture=fn,ready:()=>{},cancel:()=>window.cancelled=true,finish:async value=>{window.finished=value;return {cancelled:true};}};
+  },platform);
+  await page.goto(pathToFileURL(path.resolve('desktop/app/capture/index.html')).href);await page.locator('body[data-ready=true]').waitFor();
+  await page.mouse.click(300,250);
+  assert.equal(await page.locator('#toolbar > button').count(),5,'five icon buttons');
+  assert.equal((await page.locator('#toolbar').innerText()).trim(),'','no permanent toolbar text');
+  assert.match(await page.locator('#size').innerText(),/1600 × 860 px/);
+  await page.locator('#annotate').click();await page.locator('#annotation-options').waitFor();
+  await page.mouse.move(140,300);await page.mouse.down();await page.mouse.move(650,410);await page.mouse.up();await page.screenshot({path:path.join(out,platform+'-annotated.png')});
+  await page.locator('#annotate').click();await page.locator('#annotation-options').waitFor({state:'hidden'});
+  // Re-select outside the existing window and inspect magnifier during region drag.
+  await page.mouse.move(50,70);await page.mouse.down();await page.mouse.move(430,370,{steps:12});
+  await page.locator('#magnifier').waitFor();const lens=await page.locator('#magnifier').boundingBox();assert.equal(lens.width,lens.height,'magnifier including coordinates is square');const zoom=await page.locator('#zoom').boundingBox();const coordinates=await page.locator('#zoom-position').boundingBox();assert.equal(zoom.y+zoom.height,coordinates.y,'coordinates are below the full image viewport');assert.equal(zoom.height,98);assert.equal(await page.locator('#zoom').evaluate(el=>{const c=el.getContext('2d');const at=y=>[...c.getImageData(8,y,1,1).data].slice(0,3);return JSON.stringify(at(49))!==JSON.stringify(at(60));}),true,'crosshair uses the image-pane vertical center');assert.match(await page.locator('#zoom-position').innerText(),/\d+, \d+ px/);await page.screenshot({path:path.join(out,platform+'-magnifier.png')});
+  await page.mouse.move(730,520,{steps:4});await page.mouse.up();await page.locator('#magnifier').waitFor({state:'hidden'});
+  assert.equal(await page.locator('#size').innerText(),'1360 × 900 px');
+  await page.mouse.move(730,520);await page.mouse.down();await page.mouse.move(750,540);await page.locator('#magnifier').waitFor();await page.mouse.up();
+  const backing=await page.locator('#screen').evaluate(el=>[el.width,el.height]);assert.deepEqual(backing,[2200,1440]);
+  await page.keyboard.press(platform==='macOS'?'Meta+s':'Control+s');await page.waitForFunction(()=>window.finished?.action==='save');
+  const result=await page.evaluate(async()=>{const i=new Image();i.src=window.finished.png;await i.decode();return {width:i.width,height:i.height};});assert.deepEqual(result,{width:1400,height:940});
+  await page.evaluate(()=>window.resetCapture());assert.equal(await page.locator('#background').getAttribute('src'),null);assert.equal(await page.locator('#zoom').evaluate(el=>el.getContext('2d').getImageData(60,60,1,1).data[3]),0,'reset clears magnifier pixels');assert.equal(await page.locator('#toolbar').isVisible(),false);
+  await page.evaluate(()=>window.prepareCapture(window.payload));await page.locator('body[data-ready=true]').waitFor();assert.equal(await page.locator('#toolbar').isVisible(),false);
+  // Draw a mark, resize the selection so the mark is hidden, then move to the right edge.
+  await page.mouse.move(30,30);await page.mouse.down();await page.mouse.move(500,400);await page.mouse.up();
+  await page.locator('#annotate').click();await page.mouse.move(420,180);await page.mouse.down();await page.mouse.move(480,250);await page.mouse.up();await page.locator('#annotate').click();
+  await page.mouse.move(500,215);await page.mouse.down();await page.mouse.move(200,215);await page.mouse.up();
+  await page.mouse.move(100,200);await page.mouse.down();await page.mouse.move(950,200);await page.mouse.up();
+  await page.locator('#copy').click();const moved=await page.evaluate(()=>window.finished);selectionModule.validateSelection(moved,{width:1100,height:720});
+  const policy=await page.locator('meta[http-equiv=Content-Security-Policy]').getAttribute('content');assert.match(policy,/connect-src 'none'/);assert.match(policy,/base-uri 'none'/);assert.match(policy,/form-action 'none'/);
+  await page.keyboard.press('Escape');assert.equal(await page.evaluate(()=>window.cancelled),true);
+  console.log('PASS',platform,'toolbar, Retina, magnifier, resize, save shortcut, pixel dimensions, reset/reuse');await page.close();
+ }
+}finally{await browser.close();}

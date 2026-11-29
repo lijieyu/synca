@@ -32,3 +32,50 @@ test('Windows capture runs the packaged native helper and maps physical bounds t
  assert.equal(invoked.args.length,0);assert.equal(invoked.options.timeout,5000);assert.equal(invoked.options.windowsHide,true);
  assert.equal(bounds[0].x,100);assert.equal(bounds[0].width,400);
 });
+
+test('capture IPC rejects app bindings before touching the existing global registration', async t => {
+ const vm=require('node:vm'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+ const {EventEmitter}=require('node:events');
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'synca-capture-shortcut-test-'));
+ t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
+ const root=path.join(__dirname,'app/capture'), registrations=new Map(), handlers=new Map();
+ const configFile=path.join(directory,'capture-preferences.json');
+ const initial='Control+Shift+P';
+ fs.writeFileSync(configFile,JSON.stringify({shortcut:initial}));
+ const app=Object.assign(new EventEmitter(),{getPath:()=>directory,getLocale:()=> 'en'});
+ const ipcMain=Object.assign(new EventEmitter(),{handle:(channel,handler)=>handlers.set(channel,handler)});
+ const globalShortcut={
+  register:(value,callback)=>{registrations.set(value,callback);return true;},
+  unregister:value=>registrations.delete(value),
+ };
+ const box={module:{exports:{}},__dirname:root,URL,process,
+  require:id=>id==='electron'?{app,ipcMain,globalShortcut}:id.startsWith('./')?require(path.join(root,id)):require(id)};
+ vm.runInNewContext(fs.readFileSync(path.join(root,'main.cjs'),'utf8'),box);
+ const home='https://synca.example';
+ let screenStarts=0;
+ const page={mainFrame:{url:home+'/'},executeJavaScript:()=>{screenStarts++;return Promise.resolve(null);}};
+ const window=Object.assign(new EventEmitter(),{webContents:page,isDestroyed:()=>false});
+ const services={appShortcutConflict:value=>value==='Alt+Shift+R'};
+ const capture=box.module.exports.installCapture(window,{home},services);
+ const trusted={sender:page,senderFrame:page.mainFrame};
+ const change=handlers.get('desktop:capture-shortcut');
+ const conflict=await change(trusted,'Alt+Shift+R');
+ assert.equal(conflict.conflict,'app');
+ assert.equal(conflict.shortcut,initial);
+ assert.equal(fs.readFileSync(configFile,'utf8'),JSON.stringify({shortcut:initial}));
+ assert.deepEqual([...registrations.keys()],[initial]);
+ assert.equal(typeof registrations.get(initial),'function');
+ assert.equal(screenStarts,0);
+ const accepted=await change(trusted,'Alt+Shift+S');
+ assert.equal(accepted.shortcut,'Alt+Shift+S');
+ assert.equal(capture.registeredShortcut,'Alt+Shift+S');
+ assert.deepEqual([...registrations.keys()],['Alt+Shift+S']);
+});
+
+const {captureShortcut}=require('./app/capture/shortcut.cjs');
+test('macOS uses Option Q and migrates the former default without replacing custom shortcuts',()=>{
+ assert.equal(captureShortcut('darwin'),'Alt+Q');
+ assert.equal(captureShortcut('darwin','CommandOrControl+Shift+A'),'Alt+Q');
+ assert.equal(captureShortcut('darwin','Control+Shift+P'),'Control+Shift+P');
+ assert.equal(captureShortcut('win32'),'CommandOrControl+Shift+A');
+});

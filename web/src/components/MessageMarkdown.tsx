@@ -1,9 +1,12 @@
+import {RecordImageRow} from './RecordImageRow';
 import {createElement,Fragment,useMemo,type ReactNode} from 'react';
+import {splitComposedRecord} from '../markdown/composedRecord';
 import {parseMarkdown,type MarkdownNode} from '../markdown/parse';
 
 interface MarkdownControls {
  onTaskToggle?:(offset:number)=>void;
  taskPending?:boolean;
+ composedImageIds?:readonly string[];
  taskLabel?:string;
  /** The host must resolve this UUID against assets owned by the current account. */
  renderOwnedImage?:(node:MarkdownNode)=>ReactNode;
@@ -12,14 +15,24 @@ const ownedImage=/^synca-image:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[
 const visibleText=(node:MarkdownNode):string=>node.value??node.alt??node.children?.map(visibleText).join('')??'';
 
 /** Records and scratch previews share this renderer and the native parser contract. */
-export function MessageMarkdown({text,onTaskToggle,taskPending,taskLabel,renderOwnedImage}:{text:string}&MarkdownControls){
- const document=useMemo(()=>parseMarkdown(text),[text]);
+export function MessageMarkdown({text,onTaskToggle,taskPending,taskLabel,renderOwnedImage,composedImageIds}:{text:string}&MarkdownControls){
+ const parts=useMemo(()=>splitComposedRecord(text,composedImageIds),[text,composedImageIds]);
+ const document=useMemo(()=>{
+  if(!parts)return parseMarkdown(text);
+  const caption=parseMarkdown(parts.caption),images=parseMarkdown(parts.images);
+  return {...caption,plain:false,children:[...caption.children,...images.children]};
+ },[text,parts]);
  if(document.plain)return <span className="message-plain">{text}</span>;
  function renderChildren(node:MarkdownNode):ReactNode{return node.children?.map((child,index)=><Fragment key={index}>{render(child)}</Fragment>);}
  function render(node:MarkdownNode):ReactNode {
   switch(node.type){
    case 'text':case 'html':return node.value;
-   case 'paragraph':return <p>{renderChildren(node)}</p>;
+   case 'paragraph':{
+    if(!node.children?.some(child=>child.type==='image'&&ownedImage.test(child.url??'')))return <p>{renderChildren(node)}</p>;
+    const groups:{images:boolean;nodes:MarkdownNode[]}[]=[];
+    for(const child of node.children){const images=child.type==='image'&&ownedImage.test(child.url??'');const last=groups.at(-1);if(last?.images&&child.type==='text'&&!child.value?.trim())continue;if(last?.images===images)last.nodes.push(child);else groups.push({images,nodes:[child]});}
+    return <>{groups.map((group,index)=>group.images?<RecordImageRow key={index}>{group.nodes.map((child,i)=><span key={i}>{render(child)}</span>)}</RecordImageRow>:<p key={index}>{group.nodes.map((child,i)=><Fragment key={i}>{render(child)}</Fragment>)}</p>)}</>;
+   }
    case 'heading':return createElement(`h${node.depth??1}`,null,renderChildren(node));
    case 'strong':return <strong>{renderChildren(node)}</strong>;
    case 'emphasis':return <em>{renderChildren(node)}</em>;
@@ -47,5 +60,9 @@ export function MessageMarkdown({text,onTaskToggle,taskPending,taskLabel,renderO
    default:return renderChildren(node)??node.value;
   }
  }
- return <div className="message-markdown">{document.children.map((node,index)=><Fragment key={index}>{render(node)}</Fragment>)}</div>;
+ const captionCount=parts?parseMarkdown(parts.caption).children.length:0;
+ return <div className="message-markdown">{parts ? <>
+  {parts.caption.trim() && <div className="record-caption">{document.children.slice(0,captionCount).map((node,index)=><Fragment key={index}>{render(node)}</Fragment>)}</div>}
+  {document.children.slice(captionCount).map((node,index)=><Fragment key={index}>{render(node)}</Fragment>)}
+ </> : document.children.map((node,index)=><Fragment key={index}>{render(node)}</Fragment>)}</div>;
 }

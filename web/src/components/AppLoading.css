@@ -6,6 +6,7 @@
   background: var(--bg-color);
   color: var(--text-secondary);
 }
+.app-loading.app-loading-contained { flex:1; min-width:0; min-height:0; align-self:stretch; background:transparent; }
 .app-loading-overlay { position: fixed; inset: 0; z-index: 10; background: transparent; pointer-events: none; }
 .app-loading-indicator { display: flex; align-items: center; gap: 10px; font-size: 13px; line-height: 1.5; }
 .app-loading-spinner {

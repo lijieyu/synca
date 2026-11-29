@@ -1,7 +1,14 @@
 # Windows distribution maintenance — Synca
 Owner: Synca developer. Same version and dev branch as other 1.2.1 work. Never deploy from a failing verification run.
 
-## Two channels
+## Current 1.2.1 decision — 2026-11-29
+The approved upgrade UI now links directly to the platform Store. Windows uses `https://apps.microsoft.com/detail/9PJ7VZ48QM81`; Mac uses its existing App Store listing. There is no manual check or website installer action in the new UI. Windows runtime allows metadata checks only and rejects native download/install IPC, including the Store channel.
+
+Windows Store version metadata is separate from legacy installer metadata: optional `windowsStore: { version, storeURL }` in `/app-updates`. Publish this field only after the exact Store version is publicly available and verified. Absence is unknown, not “up to date”. Existing `windows` installer metadata remains compatible with older released clients. The optional backend schema is committed but is not deployed by a Web-only Preview release.
+
+After Store publication, signed installation and legacy user migration are verified, change the website Windows download entry to Store and retire the public ZIP distribution as now requested. Do not remove existing files or alter production links in this UI task. Future in-app updates can call Windows Store APIs through a native adapter; this is not the legacy Squirrel updater and must be separately tested for Store identity, consent, restart/data safety and failure handling.
+
+## Legacy / transition channels
 | Item | Website | Microsoft Store |
 |---|---|---|
 | Artifact | portable ZIP + Squirrel Setup.exe | MSIX (x64/ARM64) |

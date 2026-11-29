@@ -3,7 +3,7 @@ export async function keyboardShortcutChecks({ fixture, check, assert, out }) {
   for (const desktop of [false, true, 'Windows']) await check(`fixed shortcut help (${desktop === 'Windows' ? 'Windows' : desktop ? 'Mac' : 'Web'})`, async () => {
     const f = await fixture(1100, 760, desktop), p = f.page;
     try {
-      await p.locator('.settings-entry').click();
+      await p.locator('.account-entry').click();await p.getByRole('menuitem',{name:/^(设置|Settings|設定)$/}).click();
       await p.getByRole('button', { name: '通用', exact: true }).click();
       const section = p.locator('.settings-shortcuts');
       await section.waitFor();
@@ -74,7 +74,7 @@ export async function keyboardShortcutChecks({ fixture, check, assert, out }) {
       await p.keyboard.press(combo);
       assert.equal(await dialog.count(), 0);
       await p.locator('.category-all').click();
-      await p.locator('.settings-entry').click();
+      await p.locator('.account-entry').click();await p.getByRole('menuitem',{name:/^(设置|Settings|設定)$/}).click();
       await p.keyboard.press(combo);
       assert.equal(await p.locator('.modal-content').count(), 0);
       await p.keyboard.press('Escape');
