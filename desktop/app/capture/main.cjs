@@ -98,6 +98,25 @@ function installCapture(mainWindow,cfg,services={}){
   catch{return false;}
  }
  function saveShortcut(value){preferences.update({shortcut:value});}
+ function prepareShortcutReset(equivalent=(left,right)=>left===right){
+  // The coordinator is replacing app bindings too, so their current custom
+  // assignments must not block registering the capture default.
+  const previous=shortcut,previousError=shortcutError,newRegistration=!equivalent(shortcut,DEFAULT)||shortcutError;
+  if(newRegistration&&!register(DEFAULT))return{error:'capture'};
+  let staged;
+  try{staged=preferences.prepareUpdate({shortcut:DEFAULT});}
+  catch{if(newRegistration)globalShortcut.unregister(DEFAULT);return{error:'save'};}
+  return{
+   persist:()=>staged.commit(),
+   rollback(){try{staged.rollback();}finally{if(newRegistration)globalShortcut.unregister(DEFAULT);}},
+   finish(){
+    staged.finish();
+    if(newRegistration&&!previousError)globalShortcut.unregister(previous);
+    shortcut=DEFAULT;shortcutError=false;
+    return{shortcut,error:false};
+   },
+  };
+ }
 
  try{
   const value=preferences.read().shortcut;
@@ -147,6 +166,6 @@ function installCapture(mainWindow,cfg,services={}){
  });
  mainWindow.on('closed',()=>{dispose();globalShortcut.unregister(shortcut);ipcMain.removeListener('capture:cancel',onCancel);for(const channel of ['desktop:capture-settings','desktop:capture-shortcut','desktop:capture-start','capture:load','capture:ready','capture:finish'])ipcMain.removeHandler(channel);});
  app.once('will-quit',()=>{dispose();globalShortcut.unregister(shortcut);});
- return{start,get registeredShortcut(){return shortcutError ? undefined : shortcut;}};
+ return{start,prepareShortcutReset,get registeredShortcut(){return shortcutError ? undefined : shortcut;}};
 }
 module.exports={installCapture,windowBounds};

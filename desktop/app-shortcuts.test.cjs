@@ -12,6 +12,7 @@ fs.writeFileSync(path.join(stage, 'app-shortcuts-policy.cjs'), ts.transpileModul
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
 }).outputText)
 fs.copyFileSync(path.join(__dirname, 'app/app-shortcuts.cjs'), path.join(stage, 'app-shortcuts.cjs'))
+fs.copyFileSync(path.join(__dirname,'app/shortcut-preferences.cjs'),path.join(stage,'shortcut-preferences.cjs'))
 const { installAppShortcuts } = require(path.join(stage, 'app-shortcuts.cjs'))
 
 function harness(t, options = {}) {
@@ -32,14 +33,16 @@ function harness(t, options = {}) {
   let focused = true, ignoring = false, menu
   const handlers = new Map()
   const ipcMain = Object.assign(new EventEmitter(), { handle:(name,handler)=>handlers.set(name,handler), removeHandler:name=>handlers.delete(name) })
+  let capture
   const shortcuts = installAppShortcuts({ ipcMain, home, platform:options.platform ?? 'mac', file,
     getRegisteredCaptureShortcut: () => options.getRegisteredCaptureShortcut?.() ?? options.capture,
+    prepareCaptureReset: equivalent => capture?.prepareShortcutReset(equivalent),
     prepareMenu: config => () => { menu = config },
   })
-  options.installCapture?.(window, ipcMain, home)
+  capture=options.installCapture?.(window, ipcMain, home,shortcuts,directory)
   shortcuts.attach(window)
   const trusted = {sender:page,senderFrame:page.mainFrame}
-  return { shortcuts, file, page, sent, trusted, ipcMain, menu:()=>menu, ignoring:()=>ignoring,
+  return { shortcuts,capture, file, page, sent, trusted, ipcMain, menu:()=>menu, ignoring:()=>ignoring,
     invoke: (channel, ...args) => handlers.get('desktop:'+channel)(trusted,...args),
     invokeFrom: (channel, event, ...args) => handlers.get('desktop:'+channel)(event,...args),
     blur:()=>{focused=false;window.emit('blur')},
@@ -187,3 +190,93 @@ for (const platform of ['mac','windows']) test(`${platform}: all app actions can
   assert.deepEqual(restarted.invoke('shortcuts'),saved)
   assert.deepEqual(restarted.invoke('shortcut-change',null,null).config,initial)
 })
+
+function combinedHarness(t,options={}){
+ const registrations=new Map(),blocked=new Set();let captureFile;
+ const h=harness(t,{platform:options.platform??'mac',stored:options.stored,installCapture:(window,ipcMain,home,shortcuts,directory)=>{
+  captureFile=path.join(directory,'capture-preferences.json');
+  fs.writeFileSync(captureFile,JSON.stringify({shortcut:options.capture??'Control+Shift+P',saveDirectory:directory}));
+  const root=path.join(__dirname,'app/capture');
+  const app=Object.assign(new EventEmitter(),{getPath:()=>directory,getLocale:()=> 'en'});
+  const globalShortcut={register:(value,callback)=>{if(blocked.has(value)||registrations.has(value))return false;registrations.set(value,callback);return true;},unregister:value=>registrations.delete(value)};
+  const box={module:{exports:{}},__dirname:root,URL,process:{platform:options.platform==='windows'?'win32':'darwin'},require:id=>id==='electron'?{app,ipcMain,globalShortcut}:id.startsWith('./')?require(path.join(root,id)):require(id)};
+  require('node:vm').runInNewContext(fs.readFileSync(path.join(root,'main.cjs'),'utf8'),box);
+  return box.module.exports.installCapture(window,{home},{appShortcutConflict:shortcuts.captureConflict});
+ }});
+ return{...h,registrations,blocked,captureFile};
+}
+for(const platform of ['mac','windows'])test(`${platform}: one reset restores app and capture defaults and preserves other capture preferences`,t=>{
+ const h=combinedHarness(t,{platform});
+ h.invoke('shortcut-change','search','F8');const other=JSON.parse(fs.readFileSync(h.captureFile)).saveDirectory;
+ const result=h.invoke('shortcuts-reset');
+ assert.equal(result.config.search,platform==='mac'?'Meta+KeyF':'Control+KeyF');
+ assert.equal(result.capture.shortcut,platform==='mac'?'Alt+Q':'CommandOrControl+Shift+A');assert.equal(result.capture.error,false);
+ assert.equal(h.menu().search,result.config.search);assert.equal(h.capture.registeredShortcut,result.capture.shortcut);
+ assert.deepEqual([...h.registrations.keys()],[result.capture.shortcut]);
+ assert.deepEqual(JSON.parse(fs.readFileSync(h.file)),result.config);
+ assert.deepEqual(JSON.parse(fs.readFileSync(h.captureFile)),{shortcut:result.capture.shortcut,saveDirectory:other});
+ assert.throws(()=>h.invokeFrom('shortcuts-reset',{...h.trusted,senderFrame:{url:h.page.getURL()}}));
+});
+test('combined reset resolves both directions of cross-category conflict',t=>{
+ const stored={search:'F8',sync:'Alt+KeyQ',settings:'Meta+Comma','clear-completed':'Shift+Meta+Backspace'};
+ const h=combinedHarness(t,{stored,capture:'CommandOrControl+F'});
+ const result=h.invoke('shortcuts-reset');
+ assert.equal(result.config.search,'Meta+KeyF');assert.equal(result.config.sync,'Meta+KeyR');
+ assert.equal(result.capture.shortcut,'Alt+Q');assert.deepEqual([...h.registrations.keys()],['Alt+Q']);
+});
+test('blocked default capture leaves app/capture settings and registrations unchanged',t=>{
+ const h=combinedHarness(t);h.invoke('shortcut-change','search','F8');h.blocked.add('Alt+Q');
+ const appBefore=fs.readFileSync(h.file,'utf8'),captureBefore=fs.readFileSync(h.captureFile,'utf8');
+ assert.deepEqual(h.invoke('shortcuts-reset'),{error:'capture'});
+ assert.equal(h.invoke('shortcuts').search,'F8');assert.equal(h.menu().search,'F8');
+ assert.equal(fs.readFileSync(h.file,'utf8'),appBefore);assert.equal(fs.readFileSync(h.captureFile,'utf8'),captureBefore);
+ assert.deepEqual([...h.registrations.keys()],['Control+Shift+P']);
+});
+for(const failure of ['app-write','capture-write','app-rename','capture-rename'])test(`combined reset rolls back both settings on ${failure}`,t=>{
+ const h=combinedHarness(t);h.invoke('shortcut-change','search','F8');
+ const appBefore=fs.readFileSync(h.file,'utf8'),captureBefore=fs.readFileSync(h.captureFile,'utf8');
+ const method=failure.endsWith('-rename')?'renameSync':'writeFileSync',original=fs[method];
+ t.mock.method(fs,method,(...args)=>{
+  const failing=failure.endsWith('-rename')?args[1]===(failure==='app-rename'?h.file:h.captureFile):String(args[0]).startsWith((failure==='app-write'?h.file:h.captureFile)+'.');
+  if(failing)throw Object.assign(Error('Injected preference failure'),{code:'EACCES'});
+  return original(...args);
+ });
+ assert.deepEqual(h.invoke('shortcuts-reset'),{error:'save'});
+ assert.equal(h.invoke('shortcuts').search,'F8');assert.equal(h.menu().search,'F8');
+ assert.equal(fs.readFileSync(h.file,'utf8'),appBefore);assert.equal(fs.readFileSync(h.captureFile,'utf8'),captureBefore);
+ assert.deepEqual([...h.registrations.keys()],['Control+Shift+P']);
+ assert.equal(h.capture.registeredShortcut,'Control+Shift+P');
+ assert.deepEqual(fs.readdirSync(path.dirname(h.file)).sort(),['capture-preferences.json','shortcuts.json']);
+});
+
+test('combined reset reuses an already registered default and preserves a missing app file on failure',t=>{
+ const same=combinedHarness(t,{capture:'Alt+Q'});
+ assert.equal(same.invoke('shortcuts-reset').capture.shortcut,'Alt+Q');
+ assert.deepEqual([...same.registrations.keys()],['Alt+Q']);
+ const h=combinedHarness(t);assert.equal(fs.existsSync(h.file),false);
+ const original=fs.renameSync;
+ t.mock.method(fs,'renameSync',(...args)=>{if(args[1]===h.captureFile)throw Error('Injected failure');return original(...args)});
+ assert.deepEqual(h.invoke('shortcuts-reset'),{error:'save'});
+ assert.equal(fs.existsSync(h.file),false);
+ assert.equal(h.invoke('shortcuts').search,'Meta+KeyF');
+ assert.deepEqual([...h.registrations.keys()],['Control+Shift+P']);
+});
+
+test('Windows reset reuses the existing Control alias of its CommandOrControl default',t=>{
+ const h=combinedHarness(t,{platform:'windows',capture:'Control+Shift+A'});
+ h.blocked.add('CommandOrControl+Shift+A'); // The same physical key is already owned.
+ const result=h.invoke('shortcuts-reset');
+ assert.equal(result.capture?.shortcut,'CommandOrControl+Shift+A');
+ assert.equal(h.registrations.size,1);
+ assert.equal(h.capture.registeredShortcut,'CommandOrControl+Shift+A');
+});
+
+test('trusted preload resetShortcuts uses only the coordinated native reset IPC',async()=>{
+ let exposed;const invoked=[];
+ require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname,'app/preload.cjs'),'utf8'),{
+  require:()=>({contextBridge:{exposeInMainWorld:(_name,value)=>{exposed=value}},ipcRenderer:{invoke:async(...args)=>{invoked.push(args);return{error:'capture'}}}}),
+  process:{argv:[],platform:'darwin',isMainFrame:true},location:{origin:'https://synca.haerth.cn'},
+ });
+ assert.deepEqual(await exposed.resetShortcuts(),{error:'capture'});
+ assert.deepEqual(invoked,[['desktop:shortcuts-reset']]);
+});

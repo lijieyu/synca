@@ -141,6 +141,7 @@ else {
     shortcuts = installAppShortcuts({ ipcMain, home, platform, showSettings,
       file: path.join(app.getPath('userData'), 'app-shortcuts.json'),
       getRegisteredCaptureShortcut: () => capture?.registeredShortcut,
+      prepareCaptureReset: equivalent => capture?.prepareShortcutReset(equivalent),
       setClearEnabled: enabled => {
         const item = Menu.getApplicationMenu()?.getMenuItemById('clear-completed')
         if (item) item.enabled = enabled

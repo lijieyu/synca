@@ -31,6 +31,7 @@ if (process.isMainFrame && location.origin === origin) {
     count:n=>ipcRenderer.send('desktop:count',n),
     fixedAppShortcuts:true,
     shortcuts:()=>ipcRenderer.invoke('desktop:shortcuts'),
+    resetShortcuts:()=>ipcRenderer.invoke('desktop:shortcuts-reset'),
     shortcutChange:(action,chord)=>ipcRenderer.invoke('desktop:shortcut-change',action,chord),
     shortcutRecord:(recorder,active)=>ipcRenderer.invoke('desktop:shortcut-record',recorder,active),
     clearCompletedAvailable:available=>ipcRenderer.send('desktop:clear-available',available),

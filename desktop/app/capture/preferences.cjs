@@ -1,4 +1,5 @@
 const fs=require('node:fs'),path=require('node:path'),{randomUUID}=require('node:crypto');
+const {prepareJsonWrite}=require('../shortcut-preferences.cjs');
 function readObject(file){try{const value=JSON.parse(fs.readFileSync(file,'utf8'));return value&&typeof value==='object'&&!Array.isArray(value)?value:{};}catch{return{};}}
 function createCapturePreferences(userData,downloads){
  const file=path.join(userData,'capture-preferences.json');
@@ -16,6 +17,6 @@ function createCapturePreferences(userData,downloads){
   }
   return downloads;
  }
- return{read,update,directory};
+ return{read,update,directory,prepareUpdate:patch=>prepareJsonWrite(file,{...read(),...patch})};
 }
 module.exports={createCapturePreferences};

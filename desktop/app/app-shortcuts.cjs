@@ -1,9 +1,10 @@
 const fs = require('node:fs')
 const { randomUUID } = require('node:crypto')
+const {prepareJsonWrite}=require('./shortcut-preferences.cjs')
 const { captureShortcutChord, changeShortcut, defaultShortcuts, matchShortcut, readShortcuts, shortcutAccelerator } = require('./app-shortcuts-policy.cjs')
 
 function installAppShortcuts({ ipcMain, home, platform, file, prepareMenu, showSettings,
-  setClearEnabled = () => {}, getRegisteredCaptureShortcut = () => undefined }) {
+  setClearEnabled = () => {}, getRegisteredCaptureShortcut = () => undefined, prepareCaptureReset = () => undefined }) {
   let config = defaultShortcuts(platform)
   try {
     config = readShortcuts(JSON.parse(fs.readFileSync(file, 'utf8')), platform) ?? config
@@ -67,12 +68,42 @@ function installAppShortcuts({ ipcMain, home, platform, file, prepareMenu, showS
     }
   }
 
+  function reset(){
+    const next=defaultShortcuts(platform)
+    let appWrite,captureWrite,menuChanged=false
+    try{
+      const installMenu=prepareMenu(next,clearAvailable)
+      appWrite=prepareJsonWrite(file,next)
+      captureWrite=prepareCaptureReset((left,right)=>{
+        const chord=captureShortcutChord(left,platform)
+        return !!chord&&chord===captureShortcutChord(right,platform)
+      })
+      if(!captureWrite||'error' in captureWrite){appWrite.rollback();return{error:captureWrite?.error??'save'}}
+      menuChanged=true
+      installMenu()
+      appWrite.commit()
+      captureWrite.persist()
+    }catch{
+      // No asynchronous boundary: key handlers cannot observe a half-reset.
+      try{captureWrite?.rollback?.()}catch(error){console.error('Capture shortcut rollback failed',error.code)}
+      try{appWrite?.rollback()}catch(error){console.error('App shortcut rollback failed',error.code)}
+      if(menuChanged)refreshMenu()
+      return{error:'save'}
+    }
+    config=next
+    const capture=captureWrite.finish()
+    appWrite.finish()
+    setRecording(null)
+    return{config,capture}
+  }
+
   const handle = (channel, callback) => ipcMain.handle('desktop:'+channel,(event,...args) => {
     if (!trusted(event)) throw Error('Invalid desktop view')
     return callback(...args)
   })
   handle('shortcuts', () => config)
   handle('shortcut-change', save)
+  handle('shortcuts-reset',reset)
   handle('shortcut-record', (recorder, active) => {
     if (!['app', 'capture'].includes(recorder) || typeof active !== 'boolean')
       throw Error('Invalid recording state')
