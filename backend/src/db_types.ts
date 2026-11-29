@@ -22,6 +22,7 @@ export interface MessagesTable {
     composition_parent_id: Generated<string | null>;
     composition_expires_at: Generated<string | null>;
     scratchpad_asset: Generated<number>;
+    scratch_cleanup_after: Generated<string | null>;
     collected_at: Generated<string | null>;
     attachment_expires_at: string | null;
     attachment_purged: Generated<number>;

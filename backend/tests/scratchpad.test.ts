@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import {cleanupExpiredAttachments} from '../src/storage.js';
-import {beforeAll,beforeEach,it,expect,vi} from 'vitest';
+import {beforeAll,beforeEach,it,expect,vi,onTestFinished} from 'vitest';
 import request from 'supertest';
 import {randomUUID} from 'node:crypto';
 import app from '../src/app.js';
@@ -71,4 +71,47 @@ it('retries scratchpad image deletion after a transient disk failure',async()=>{
  expect(queued.attachment_expires_at).not.toBeNull();expect(queued.attachment_purged).toBe(2);
  await cleanupExpiredAttachments();
  expect((await db.selectFrom('messages').selectAll().where('id','=',id).executeTakeFirstOrThrow()).attachment_purged).toBe(1);
+});
+
+it('reads secondary recovery metadata and a selected copy without changing the primary document',async()=>{
+ const index=()=>auth(request(app).get('/scratchpad/conflicts/index'));
+ expect((await index()).body).toEqual({copies:[]});
+ await save('cloud',0);
+ const id=randomUUID();
+ await auth(request(app).post('/scratchpad/conflicts')).send({content:'unselected version',mutationId:id});
+ const before=(await auth(request(app).get('/scratchpad'))).body;
+ const list=await index();expect(list.body.copies).toEqual([{id,created_at:expect.any(String)}]);
+ const read=await auth(request(app).get('/scratchpad/conflicts/'+id));
+ expect(read.body.content).toBe('unselected version');
+ expect((await auth(request(app).get('/scratchpad/conflicts/'+randomUUID()))).status).toBe(404);
+ expect((await auth(request(app).get('/scratchpad'))).body).toEqual(before);
+});
+
+it('only explicitly scheduled unused note images are reclaimed, after seven days and a final reference check',async()=>{
+ await db.updateTable('users').set({lifetime_purchased_at:new Date().toISOString()}).where('id','=',userId).execute();
+ const upload=async()=>{const r=await auth(request(app).post('/scratchpad/images')).set('X-Upload-Size','4').attach('image',Buffer.from('test'),'synthetic.png');expect(r.status).toBe(201);const row=await db.selectFrom('messages').select('image_path').where('id','=',r.body.id).executeTakeFirstOrThrow();if(row.image_path)onTestFinished(()=>fs.rm('uploads/'+row.image_path,{force:true}));return r.body.id as string;};
+ const note=await upload(),copy=await upload(),record=await upload(),unused=await upload(),revived=await upload(),neverRequested=await upload(),cancelled=await upload();
+ const ref=(id:string)=>'![photo](synca-image:'+id+')';
+ const list=async()=>(await auth(request(app).get('/scratchpad/unused-images'))).body.images;
+ const schedule=(id:string,scheduled=true)=>auth(request(app).put('/scratchpad/unused-images/'+id)).send({scheduled});
+ await save(ref(note),0);
+ await auth(request(app).post('/scratchpad/conflicts')).send({content:ref(copy),mutationId:randomUUID()});
+ await auth(request(app).post('/messages')).send({type:'text',textContent:ref(record)});
+ expect((await list()).map((i:any)=>i.id).sort()).toEqual([unused,revived,neverRequested,cancelled].sort());
+ expect((await schedule(note)).status).toBe(409);
+ for(const id of [unused,revived,cancelled])expect((await schedule(id)).status).toBe(200);
+ expect((await schedule(cancelled,false)).status).toBe(200);
+ const due=(await list()).find((i:any)=>i.id===unused).cleanupAfter;
+ expect(Date.parse(due)-Date.now()).toBeGreaterThan(6.99*86400000);
+ const state=async(id:string)=>(await db.selectFrom('messages').select(['is_deleted','attachment_purged']).where('id','=',id).executeTakeFirstOrThrow());
+ await cleanupExpiredAttachments(new Date(Date.parse(due)-60000));
+ expect(await state(unused)).toEqual({is_deleted:0,attachment_purged:0});
+ await save(ref(revived),1);await save('',2);
+ expect((await list()).find((i:any)=>i.id===revived).cleanupAfter).toBeNull();
+ // Simulate an unindexed legacy reference appearing after scheduling.
+ const pinned=await upload();await schedule(pinned);
+ await db.insertInto('scratchpad_conflicts').values({id:randomUUID(),user_id:userId,content:ref(pinned),created_at:new Date().toISOString()}).execute();
+ await cleanupExpiredAttachments(new Date(Date.parse(due)+60000));
+ expect(await state(unused)).toEqual({is_deleted:1,attachment_purged:1});
+ for(const id of [note,copy,record,revived,pinned,cancelled,neverRequested])expect(await state(id)).toEqual({is_deleted:0,attachment_purged:0});
 });

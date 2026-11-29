@@ -222,7 +222,7 @@ export async function runMigrations() {
     const messageColumns = await sql<{ name: string }>`PRAGMA table_info(messages)`.execute(db);
     for (const [name, definition] of [
         ['scratchpad_asset', 'INTEGER NOT NULL DEFAULT 0'], ['collected_at', 'TEXT'], ['attachment_expires_at', 'TEXT'], ['attachment_purged', 'INTEGER NOT NULL DEFAULT 0'],
-        ['composition_image_ids', 'TEXT'], ['composition_parent_id', 'TEXT'], ['composition_expires_at', 'TEXT'],
+        ['scratch_cleanup_after', 'TEXT'], ['composition_image_ids', 'TEXT'], ['composition_parent_id', 'TEXT'], ['composition_expires_at', 'TEXT'],
     ]) {
         if (!messageColumns.rows.some(column => column.name === name)) {
             await sql.raw(`ALTER TABLE messages ADD COLUMN ${name} ${definition}`).execute(db);
@@ -342,6 +342,7 @@ export async function runMigrations() {
         id TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         content TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(user_id,id)
     )`.execute(db);
+    await sql`CREATE INDEX IF NOT EXISTS idx_pending_scratch_cleanup ON messages(scratch_cleanup_after) WHERE scratch_cleanup_after IS NOT NULL`.execute(db);
     await sql`CREATE INDEX IF NOT EXISTS idx_composition_parent ON messages(composition_parent_id) WHERE composition_parent_id IS NOT NULL`.execute(db);
     await sql`CREATE TABLE IF NOT EXISTS composition_references (
         user_id TEXT NOT NULL, kind TEXT NOT NULL, source_id TEXT NOT NULL,

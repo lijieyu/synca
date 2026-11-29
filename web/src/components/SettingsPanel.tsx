@@ -20,6 +20,7 @@ import {
   resolveLanguage,
 } from '../preferences';
 import type { AppearancePreference, LanguagePreference } from '../preferences';
+import {ScratchpadSettings} from './ScratchpadSettings';
 import './SettingsPanel.css';
 
 const allSections = ['account', 'general', 'desktop', 'about'] as const;
@@ -74,7 +75,7 @@ export function openSettings(section: Section | SettingsAction = 'account') {
 }
 export function SettingsFrame({ children }: { children: ReactNode }) {
   const { t, i18n } = useTranslation();
-  const { token, email, logout } = useAuth();
+  const { token, email, userId, logout } = useAuth();
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [accountPage, setAccountPage] = useState<AccountPage>('overview');
   function showAccountPage(page: AccountPage) {
@@ -330,6 +331,7 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
                       onChange={value => { localStorage.setItem('synca.language',value); setLanguage(value); void i18n.changeLanguage(resolveLanguage(value,navigator.languages)); }}/>
                   </div></div>
                   {(section === 'general' || mobileHome) && !action && <KeyboardShortcuts />}
+                  {token && userId && !action && <ScratchpadSettings key={userId+token} account={userId}/>}
                 </>
               )}
               {section === 'desktop' && desktop && prefs && (

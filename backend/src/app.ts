@@ -1,6 +1,6 @@
 import { receiveComposition } from './compositionUpload.js';
 import { appReleases } from './appReleases.js';
-import {readScratchpad, writeScratchpad, preserveScratchpadCopy, scratchpadImages, deleteScratchpadImage} from './scratchpad.js';
+import {readScratchpad, writeScratchpad, preserveScratchpadCopy, scratchpadImages, deleteScratchpadImage, unusedScratchImages, setScratchCleanup} from './scratchpad.js';
 import { notifySync, openSyncStream, syncState } from './syncEvents.js';
 import { isEmailAuthConfigured } from './emailAuth.js';
 import { trackActivity } from './activity.js';
@@ -486,6 +486,31 @@ app.put('/scratchpad', auth, async (req, res, next) => {
 app.get('/scratchpad/conflicts', auth, async(req,res,next)=>{
     try { res.json({conflicts:await db.selectFrom('scratchpad_conflicts').select(['id','content','created_at']).where('user_id','=',getUserId(req)).orderBy('created_at','desc').execute()}); }
     catch(error){next(error);}
+});
+app.get('/scratchpad/conflicts/index', async(req,res,next)=>{
+    try {
+        const copies=await db.selectFrom('scratchpad_conflicts').select(['id','created_at']).where('user_id','=',getUserId(req))
+            .orderBy('created_at','desc').orderBy('id').execute();
+        res.set('Cache-Control','no-store').json({copies});
+    }catch(error){next(error);}
+});
+app.get('/scratchpad/conflicts/:id', async(req,res,next)=>{
+    try {
+        const copy=await db.selectFrom('scratchpad_conflicts').select(['id','content','created_at'])
+            .where('user_id','=',getUserId(req)).where('id','=',req.params.id).executeTakeFirst();
+        res.set('Cache-Control','no-store').status(copy?200:404).json(copy??{error:'copy_not_found'});
+    }catch(error){next(error);}
+});
+app.get('/scratchpad/unused-images', async(req,res,next)=>{
+    try {res.set('Cache-Control','no-store').json({images:await unusedScratchImages(getUserId(req))});}catch(error){next(error);}
+});
+app.put('/scratchpad/unused-images/:id', async(req,res,next)=>{
+    const input=z.object({scheduled:z.boolean()}).strict().safeParse(req.body);
+    if(!input.success)return res.status(400).json({error:'invalid_payload'});
+    try {
+        const result=await setScratchCleanup(getUserId(req),req.params.id,input.data.scheduled);
+        res.status(result.status).json(result.body);
+    }catch(error){next(error);}
 });
 app.delete('/scratchpad/conflicts/:id', auth, async(req,res,next)=>{
     try { await db.deleteFrom('scratchpad_conflicts').where('user_id','=',getUserId(req)).where('id','=',req.params.id).execute();res.json({ok:true}); }

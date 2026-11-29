@@ -13,6 +13,9 @@ export async function syncCompositionReferences(trx: Transaction<Database>, owne
     // Add before removing. In particular a scratchpad conflict/recovery copy is
     // registered before releasing the previous main document.
     if (ids !== '[]') {
+        // A newly saved reference cancels even an explicitly requested cleanup, including a later undo.
+        await sql`UPDATE messages SET scratch_cleanup_after=NULL WHERE user_id=${owner}
+            AND scratch_cleanup_after IS NOT NULL AND id IN (SELECT value FROM json_each(${ids}))`.execute(trx);
         await sql`INSERT OR IGNORE INTO composition_references(user_id,kind,source_id,asset_id)
             SELECT ${owner},${kind},${source},id FROM messages
             WHERE user_id=${owner} AND composition_parent_id IS NOT NULL AND is_deleted=0 AND attachment_purged=0

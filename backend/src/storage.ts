@@ -1,3 +1,4 @@
+import {releaseScheduledScratchImages} from './scratchpad.js';
 import { notifySync } from './syncEvents.js';
 import { sql } from 'kysely';
 import { randomUUID } from 'node:crypto';
@@ -108,6 +109,7 @@ export async function cleanupExpiredAttachments(now = new Date()) {
     if (cleaning) return;
     cleaning = true;
     try {
+        await releaseScheduledScratchImages(now.toISOString());
         const rows = await db.selectFrom('messages').selectAll().where('attachment_purged', 'in', [0, 2])
             .where('attachment_expires_at', '<=', now.toISOString()).limit(200).execute();
         for (const row of rows) {

@@ -1,6 +1,8 @@
 import type { ScratchDocument } from '../utils/scratchpad';
 export class ScratchConflict extends Error { readonly current: ScratchDocument; constructor(current: ScratchDocument) { super('scratchpad_conflict'); this.current=current; } }
 export interface ScratchCopy { id:string; content:string; created_at:string }
+export type ScratchCopySummary = Omit<ScratchCopy,'content'>;
+export interface UnusedScratchImage {id:string;createdAt:string;size:number|null;cleanupAfter:string|null}
 export interface SyncState { messages: string; categories: string; access: string; latestMessage: string | null; count: number }
 import { saveDownload } from '../utils/downloads';
 export class SessionExpiredError extends Error {}
@@ -350,6 +352,18 @@ class APIClient {
     return this.fetch('/scratchpad/conflicts',{method:'POST',headers:this.scratchHeaders(account),body:JSON.stringify({content,mutationId:crypto.randomUUID()})});
   }
   getScratchCopies(account:string):Promise<{conflicts:ScratchCopy[]}> {return this.fetch('/scratchpad/conflicts',{headers:this.scratchHeaders(account)});}
+  getScratchCopyIndex(account:string):Promise<{copies:ScratchCopySummary[]}> {
+    return this.fetch('/scratchpad/conflicts/index',{headers:this.scratchHeaders(account),cache:'no-store'});
+  }
+  getScratchCopy(account:string,id:string):Promise<ScratchCopy> {
+    return this.fetch(`/scratchpad/conflicts/${encodeURIComponent(id)}`,{headers:this.scratchHeaders(account),cache:'no-store'});
+  }
+  getUnusedScratchImages(account:string):Promise<{images:UnusedScratchImage[]}> {
+    return this.fetch('/scratchpad/unused-images',{headers:this.scratchHeaders(account),cache:'no-store'});
+  }
+  setScratchImageCleanup(account:string,id:string,scheduled:boolean):Promise<{cleanupAfter:string|null}> {
+    return this.fetch(`/scratchpad/unused-images/${encodeURIComponent(id)}`,{method:'PUT',headers:this.scratchHeaders(account),body:JSON.stringify({scheduled})});
+  }
   deleteScratchCopy(account:string,id:string):Promise<unknown> {return this.fetch(`/scratchpad/conflicts/${id}`,{method:'DELETE',headers:this.scratchHeaders(account)});}
   private markdownImageIndex: {account:string;token:string;version:number;expiresAt:number;pending:Promise<{images:SyncaMessage[]}>} | null = null;
   /** A single session-scoped index serves all Markdown rows; arbitrary source URLs are never fetched. */

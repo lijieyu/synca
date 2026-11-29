@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import type {Transaction} from 'kysely';
+import type {Database} from './db_types.js';
 import { db } from './db.js';
 import { listMessages, purgeMessageMedia } from './store.js';
 import { nextMessageTimestamp } from './messageRevision.js';
@@ -56,22 +58,75 @@ export async function preserveScratchpadCopy(userId: string, input: {content: st
 export async function scratchpadImages(userId: string, baseUrl: string) {
     return listMessages({userId,baseUrl,scratchpadAssets:true});
 }
+/** Include encoded destinations, literal examples, collected records and historical recovery copies. */
+async function referencedImages(trx: Transaction<Database>, userId: string, candidates:string[]) {
+    const wanted=new Set(candidates.map(id=>id.toLowerCase()));
+    const documents = trx.selectFrom('scratchpads').select('content').where('user_id','=',userId)
+        .unionAll(trx.selectFrom('scratchpad_conflicts').select('content').where('user_id','=',userId))
+        .unionAll(trx.selectFrom('messages').select('text_content as content').where('user_id','=',userId)
+            .where('is_deleted','=',0).where('type','=','text').where('text_content','is not',null).$narrowType<{content:string}>()).stream();
+    const references=new Set<string>();
+    for await(const {content} of documents){
+        for(const id of imageIDs(content))if(wanted.has(id))references.add(id);
+        if(references.size===wanted.size)break;
+    }
+    return references;
+}
+
+const cleanupDelayMs=7*86400000;
+
+function noteUploads(trx:Transaction<Database>,userId:string) {
+    return trx.selectFrom('messages').where('user_id','=',userId).where('scratchpad_asset','=',1)
+        .where('type','=','image').where('composition_parent_id','is',null).where('is_deleted','=',0).where('attachment_purged','=',0);
+}
+
+export function unusedScratchImages(userId:string) {
+    return db.transaction().execute(async trx=>{
+        const uploads=await noteUploads(trx,userId).select(['id','created_at as createdAt','scratch_cleanup_after as cleanupAfter','file_size as size'])
+            .orderBy('created_at','desc').orderBy('id').execute();
+        if(!uploads.length)return [];
+        const refs=await referencedImages(trx,userId,uploads.map(row=>row.id));
+        return uploads.filter(image=>!refs.has(image.id.toLowerCase()));
+    });
+}
+
+export function setScratchCleanup(userId:string,id:string,scheduled:boolean) {
+    return db.transaction().execute(async trx=>{
+        const row=await noteUploads(trx,userId).select(['id','scratch_cleanup_after']).where('id','=',id).executeTakeFirst();
+        if(!row)return {status:404,body:{error:'image_not_found'}};
+        if(scheduled && (await referencedImages(trx,userId,[id])).has(id.toLowerCase()))return {status:409,body:{error:'scratchpad_image_in_use'}};
+        const cleanupAfter=scheduled ? row.scratch_cleanup_after??new Date(Date.now()+cleanupDelayMs).toISOString() : null;
+        await trx.updateTable('messages').set({scratch_cleanup_after:cleanupAfter}).where('user_id','=',userId).where('id','=',id).execute();
+        return {status:200,body:{cleanupAfter}};
+    });
+}
+
+/** Only explicitly queued rows can enter the existing retryable media purger. */
+export function releaseScheduledScratchImages(now:string) {
+    return db.transaction().execute(async trx=>{
+        const due=await trx.selectFrom('messages').select(['id','user_id']).where('scratch_cleanup_after','<=',now)
+            .where('scratchpad_asset','=',1).where('composition_parent_id','is',null).where('is_deleted','=',0)
+            .orderBy('scratch_cleanup_after').limit(20).execute();
+        for(const owner of new Set(due.map(row=>row.user_id))){
+            const images=due.filter(row=>row.user_id===owner);
+            const refs=await referencedImages(trx,owner,images.map(row=>row.id));
+            for(const {id} of images){
+                const release=!refs.has(id.toLowerCase());
+                await trx.updateTable('messages').set({scratch_cleanup_after:null,...(release?{
+                    is_deleted:1,attachment_expires_at:now,updated_at:nextMessageTimestamp(now),
+                }:{})}).where('id','=',id).where('user_id','=',owner).execute();
+            }
+        }
+    });
+}
+
 export async function deleteScratchpadImage(userId: string, id: string, uploadsDir: string, filesDir: string) {
     const result = await db.transaction().execute(async trx => {
         const row = await trx.selectFrom('messages').selectAll().where('user_id','=',userId).where('id','=',id)
             .where('scratchpad_asset','=',1).where('is_deleted','=',0).executeTakeFirst();
         if (!row) return {status: 404 as const};
-        const main = await trx.selectFrom('scratchpads').select('content').where('user_id','=',userId).execute();
-        const copies = await trx.selectFrom('scratchpad_conflicts').select('content').where('user_id','=',userId).execute();
-        if ([...main,...copies].some(doc => imageIDs(doc.content).includes(id))) return {status: 409 as const};
-        // Records share these assets with scratchpad previews. Check in the same
-        // transaction as the tombstone, including collected records and literal
-        // references in code; preserving bytes is safer than parsing for deletion.
-        const records = await trx.selectFrom('messages').select('text_content')
-            .where('user_id','=',userId).where('is_deleted','=',0).where('type','=','text')
-            .execute();
-        if (records.some(record => imageIDs(record.text_content ?? '').includes(row.id.toLowerCase()))) return {status: 409 as const};
-        await trx.updateTable('messages').set({is_deleted:1,attachment_expires_at:new Date().toISOString(),updated_at:nextMessageTimestamp(new Date().toISOString())})
+        if ((await referencedImages(trx,userId,[id])).has(row.id.toLowerCase())) return {status:409 as const};
+        await trx.updateTable('messages').set({is_deleted:1,scratch_cleanup_after:null,attachment_expires_at:new Date().toISOString(),updated_at:nextMessageTimestamp(new Date().toISOString())})
             .where('id','=',id).where('user_id','=',userId).execute();
         return {status:200 as const,row};
     });
