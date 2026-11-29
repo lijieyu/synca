@@ -1,0 +1,122 @@
+const assert = require('node:assert/strict')
+const test = require('node:test')
+const { EventEmitter } = require('node:events')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const ts = require('../web/node_modules/typescript')
+const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'synca-shortcut-policy-test-'))
+test.after(() => fs.rmSync(stage, { recursive: true, force: true }))
+const core = fs.readFileSync(path.join(__dirname, '../web/src/utils/appShortcuts.ts'), 'utf8')
+fs.writeFileSync(path.join(stage, 'app-shortcuts-policy.cjs'), ts.transpileModule(core, {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+}).outputText)
+fs.copyFileSync(path.join(__dirname, 'app/app-shortcuts.cjs'), path.join(stage, 'app-shortcuts.cjs'))
+const { installAppShortcuts } = require(path.join(stage, 'app-shortcuts.cjs'))
+
+function harness(t, options = {}) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'synca-shortcuts-test-'))
+  t.after(() => fs.rmSync(directory,{recursive:true,force:true}))
+  const file = options.missingParent ? path.join(directory,'missing','shortcuts.json') : path.join(directory,'shortcuts.json')
+  if (options.stored) fs.writeFileSync(file,JSON.stringify(options.stored))
+  const home = 'https://synca.example'
+  const page = Object.assign(new EventEmitter(), {
+    getURL: () => home+'/',
+    mainFrame:{url: home+'/'},
+    send: name => sent.push(name),
+    isDestroyed: () => false,
+    setIgnoreMenuShortcuts: ignore => { ignoring = ignore },
+  })
+  const window = Object.assign(new EventEmitter(), { webContents:page, isVisible:()=>true, isFocused:()=>focused })
+  const sent = []
+  let focused = true, ignoring = false, menu
+  const handlers = new Map()
+  const ipcMain = Object.assign(new EventEmitter(), { handle:(name,handler)=>handlers.set(name,handler), removeHandler:name=>handlers.delete(name) })
+  const shortcuts = installAppShortcuts({ ipcMain, home, platform:'mac', file,
+    prepareMenu: config => () => { menu = config },
+  })
+  shortcuts.attach(window)
+  const trusted = {sender:page,senderFrame:page.mainFrame}
+  return { shortcuts, file, page, sent, trusted, ipcMain, menu:()=>menu, ignoring:()=>ignoring,
+    invoke: (channel, ...args) => handlers.get('desktop:'+channel)(trusted,...args),
+    invokeFrom: (channel, event, ...args) => handlers.get('desktop:'+channel)(event,...args),
+    blur:()=>{focused=false;window.emit('blur')},
+    press: (code,key,flags={}) => {
+      let blocked=false
+      page.emit('before-input-event',{preventDefault:()=>{blocked=true}},{type:'keyDown',code,key,...flags})
+      return blocked
+    },
+  }
+}
+
+test('main rejects subframes, foreign origins, invalid changes and malformed recording requests', t => {
+  const h = harness(t)
+  assert.throws(()=>h.invokeFrom('shortcuts',{...h.trusted,senderFrame:{url:h.page.getURL()}}))
+  h.page.mainFrame.url = 'https://other.example/'
+  assert.throws(()=>h.invoke('shortcuts'))
+  h.page.mainFrame.url = h.page.getURL()
+  assert.deepEqual(h.invoke('shortcut-change','search','Meta+KeyW'),{error:'system'})
+  assert.deepEqual(h.invoke('shortcut-change','sync','Meta+KeyF'),{error:'duplicate'})
+  assert.deepEqual(h.invoke('shortcut-change','__proto__','F8'),{error:'unsupported'})
+  assert.throws(()=>h.invoke('shortcut-record','yes'))
+})
+
+test('accepted changes persist and menu and before-input share the current bindings', t => {
+  const h = harness(t)
+  assert.equal(h.menu().search,'Meta+KeyF')
+  assert.equal(h.press('KeyF','f',{meta:true}),true)
+  h.shortcuts.menuAction('search',{triggeredByAccelerator:true})
+  assert.deepEqual(h.sent,['desktop:search'])
+  assert.equal(h.invoke('shortcut-change','search','Alt+Shift+KeyS').config.search,'Alt+Shift+KeyS')
+  assert.equal(h.menu().search,'Alt+Shift+KeyS')
+  assert.equal(h.press('KeyF','f',{meta:true}),false)
+  assert.equal(h.press('KeyS','Í',{alt:true,shift:true}),true)
+  assert.deepEqual(h.sent,['desktop:search','desktop:search'])
+  const reopened = harness(t,{stored:JSON.parse(fs.readFileSync(h.file,'utf8'))})
+  assert.equal(reopened.invoke('shortcuts').search,'Alt+Shift+KeyS')
+  assert.equal(reopened.invoke('shortcut-change',null,null).config.search,'Meta+KeyF')
+})
+
+test('failed persistence preserves previous menu, binding and renderer config', t => {
+  const h = harness(t,{missingParent:true})
+  assert.deepEqual(h.invoke('shortcut-change','search','F8'),{error:'save'})
+  assert.equal(h.invoke('shortcuts').search,'Meta+KeyF')
+  assert.equal(h.menu().search,'Meta+KeyF')
+})
+
+test('recording suppresses menu and native key dispatch until ended, including focus loss', t => {
+  const h = harness(t)
+  h.invoke('shortcut-record',true)
+  assert.equal(h.shortcuts.recording,true)
+  assert.equal(h.ignoring(),true)
+  assert.equal(h.press('KeyR','r',{meta:true}),false)
+  h.shortcuts.menuAction('settings',{})
+  assert.deepEqual(h.sent,[])
+  h.invoke('shortcut-record',false)
+  assert.equal(h.ignoring(),false)
+  assert.equal(h.press('KeyR','r',{meta:true,isComposing:true}),true)
+  assert.equal(h.press('KeyR','r',{meta:true,isAutoRepeat:true}),true)
+  assert.equal(h.press('KeyR','r',{meta:true}),true)
+  assert.deepEqual(h.sent,['desktop:sync'])
+  h.invoke('shortcut-record',true)
+  h.blur()
+  assert.equal(h.shortcuts.recording,false)
+  assert.equal(h.ignoring(),false)
+  assert.equal(h.press('KeyR','r',{meta:true}),false)
+})
+
+test('clear availability gates dispatch and resets when the workspace document changes', t => {
+  const h = harness(t)
+  const clear = () => h.press('Backspace','Backspace',{meta:true,shift:true})
+  assert.equal(clear(),true)
+  assert.deepEqual(h.sent,[])
+  h.ipcMain.emit('desktop:clear-available',h.trusted,true)
+  assert.equal(clear(),true)
+  h.shortcuts.menuAction('clear-completed',{triggeredByAccelerator:true})
+  assert.deepEqual(h.sent,['desktop:clear-completed'])
+  h.invoke('shortcut-record',true)
+  h.page.emit('did-start-navigation',{url:'https://synca.example/ai',isMainFrame:true,isSameDocument:true})
+  assert.equal(h.shortcuts.recording,false)
+  assert.equal(clear(),true)
+  assert.deepEqual(h.sent,['desktop:clear-completed'])
+})

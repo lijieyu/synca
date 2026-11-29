@@ -58,7 +58,7 @@ function installCapture(mainWindow,cfg,services={}){
   }catch(error){cancel();await report(error);}finally{starting=false;}
  }
  function register(value){
-  let okay=false;try{okay=globalShortcut.register(value,()=>void start());}catch{}
+  let okay=false;try{okay=globalShortcut.register(value,()=>{if(!services.shortcutSuspended?.())void start();});}catch{}
   if(!okay)return false;if(value!==shortcut)globalShortcut.unregister(shortcut);shortcut=value;shortcutError=false;return true;
  }
  void fs.readFile(preferences,'utf8').then(text=>{const value=JSON.parse(text).shortcut;if(typeof value==='string'&&value.length<80)shortcut=value;}).catch(()=>{}).finally(()=>{if(!mainWindow.isDestroyed())shortcutError=!register(shortcut);});

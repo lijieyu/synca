@@ -1,6 +1,8 @@
 import { CaptureSettings } from './CaptureSettings';
 import { SettingsSelect } from './SettingsSelect';
 import { KeyboardShortcuts } from './KeyboardShortcuts';
+import { activeShortcutDialog, useShortcutCommands } from '../hooks/useAppShortcuts';
+import type { ShortcutCommand, ShortcutConfig, ShortcutResult } from '../utils/appShortcuts';
 import { SettingsSurface, type SettingsAction } from './SettingsSurface';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -57,7 +59,10 @@ declare global {
       preferences: () => Promise<Preferences>;
       change: (key: 'ask' | 'badge', value: boolean) => Promise<Preferences>;
       directory: () => Promise<Preferences>;
-      subscribe: (event: 'settings' | 'refresh' | 'sync' | 'clear-completed' | 'update', listener: () => void) => () => void;
+      shortcuts?: () => Promise<ShortcutConfig>;
+      shortcutChange?: (action: ShortcutCommand | null, chord: string | null) => Promise<ShortcutResult>;
+      shortcutRecord?: (active: boolean) => Promise<void>;
+      subscribe: (event: ShortcutCommand | 'refresh' | 'update', listener: () => void) => () => void;
       clearCompletedAvailable?: (available: boolean) => void;
       session: (token: string | null) => void;
       count: (count: number) => void;
@@ -168,12 +173,13 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
       setSection(sections.includes(target) ? target : 'account');
     };
     window.addEventListener('synca-settings', show);
-    const off = desktop?.subscribe('settings', () => openSettings());
-    return () => {
-      window.removeEventListener('synca-settings', show);
-      off?.();
-    };
+    return () => window.removeEventListener('synca-settings', show);
   }, [open, desktop, location, section, compact, mobileDetail, action, host]);
+  useShortcutCommands({ settings: () => {
+    if (activeShortcutDialog() || location.pathname !== '/') return false;
+    openSettings();
+    return true;
+  } });
   useLayoutEffect(() => {
     if (!open) return;
     back.current?.focus();
@@ -227,7 +233,10 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!open) return;
     const guard = (e: KeyboardEvent) => {
-      if (e.isComposing || e.keyCode === 229 || document.querySelector('.modal-overlay')) return;
+      if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || document.querySelector('.modal-overlay')) return;
+      // Let the focused recorder consume Escape and browser chords. Unmodified Tab still follows the dialog focus trap.
+      if (e.target instanceof Element && e.target.closest('[data-recording-shortcut]') &&
+          (e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey)) return;
       if (['Escape', 'Tab'].includes(e.key) && document.querySelector('.settings-select[data-select-open]')) return;
       if (e.key === 'Tab') {
         const controls = [...document.querySelectorAll<HTMLElement>('.desk-settings :is(button,select,input,textarea):not(:disabled), .desk-settings a[href], .desk-settings summary')].filter(el=>el.getClientRects().length && !el.closest('details:not([open]) > :not(summary)'));
@@ -320,7 +329,7 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
                       options={(['system','zh-Hans','zh-Hant','en'] as LanguagePreference[]).map((value,index) => ({value,label:[t('preferences.system'),'简体中文','繁體中文','English'][index]}))}
                       onChange={value => { localStorage.setItem('synca.language',value); setLanguage(value); void i18n.changeLanguage(resolveLanguage(value,navigator.languages)); }}/>
                   </div></div>
-                  {section === 'general' && <KeyboardShortcuts />}
+                  {(section === 'general' || mobileHome) && !action && <KeyboardShortcuts />}
                 </>
               )}
               {section === 'desktop' && desktop && prefs && (

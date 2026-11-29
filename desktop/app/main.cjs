@@ -8,6 +8,7 @@ const {installPlatform}=require('./platform.cjs')
 const {installCapture}=require('./capture/main.cjs')
 const {installUpdater,squirrelEvent}=require('./updater.cjs')
 const {requestInstance}=require('./instance.cjs')
+const {installAppShortcuts,shortcutAccelerator}=require('./app-shortcuts.cjs')
 
 const marker = path.join(__dirname, 'preview-build.json')
 const hasMarker = fs.existsSync(marker)
@@ -43,7 +44,7 @@ const apple = 'https://appleid.apple.com'
 let quitting = false
 app.on('before-quit',()=>{quitting=true})
 const preferences = { sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false }
-let mainWindow, opening, capture
+let mainWindow, opening, capture, shortcuts
 async function openWorkspace(){
   if(mainWindow)return restore()
   if(!opening)opening=(async()=>{
@@ -82,17 +83,7 @@ function createWindow() {
   }
   mainWindow = window
   const page = window.webContents
-  // Intercept before both Chromium and the native menu. registerAccelerator:false
-  // only applies on Windows/Linux and cannot guard the Mac accelerator.
-  page.on('before-input-event', (event, input) => {
-    const matches = process.platform === 'darwin'
-      ? input.key === 'Backspace' && input.meta && !input.control
-      : process.platform === 'win32' && input.key === 'Delete' && input.control && !input.meta
-    if (!matches || !input.shift || input.alt) return
-    event.preventDefault()
-    if (input.type === 'keyDown' && !input.isAutoRepeat && !input.isComposing && window.isVisible() && window.isFocused())
-      page.send('desktop:clear-completed')
-  })
+  shortcuts.attach(window)
   page.on('will-navigate', (event, url) => {
     if (![home+'/',home+'/ai'].includes(url)) event.preventDefault()
   })
@@ -125,7 +116,7 @@ function createWindow() {
   window.on('close', event => { if(!quitting){event.preventDefault();window.hide()} })
   installPlatform(window,session.defaultSession,restore,showSettings,cfg)
   installUpdater(window,cfg,identity.version,()=>{quitting=true})
-  capture=installCapture(window,cfg)
+  capture=installCapture(window,cfg,{ shortcutSuspended: () => shortcuts.recording })
   window.on('closed', () => { mainWindow = undefined })
   void window.loadURL(home).catch(() => {})
 }
@@ -142,22 +133,36 @@ else {
     app.setAppUserModelId(process.platform==='win32' && !cfg.store && require('./update-policy.cjs').isSquirrelInstalled(process.execPath,process.env.LOCALAPPDATA) ? 'com.squirrel.Synca.Synca Electron' : cfg.bundleId)
     session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
     session.defaultSession.setPermissionCheckHandler(() => false)
-    const clearCompletedItem = {id:'clear-completed',label:app.getLocale().startsWith('zh')?'清除已完成…':'Clear Completed…',
-          accelerator:process.platform==='darwin'?'Command+Shift+Backspace':'Control+Shift+Delete',enabled:false,
-          // Keyboard activation is handled above; explicit menu selection shares the renderer guard.
-          click:(_item,_window,event)=>{if(!event?.triggeredByAccelerator&&mainWindow?.isVisible()&&mainWindow.isFocused())mainWindow.webContents.send('desktop:clear-completed')}}
-    Menu.setApplicationMenu(Menu.buildFromTemplate([
-      {label:process.platform==='darwin'?cfg.name:'File',submenu:[
-        ...(process.platform==='darwin'?[{role:'about'},{type:'separator'}]:[]),
-        {label:app.getLocale().startsWith('zh')?'截图':'Capture Screen',click:()=>void capture?.start()},
-        {label:app.getLocale().startsWith('zh')?'设置…':'Settings…',accelerator:'CommandOrControl+,',click:showSettings},
-        ...(process.platform==='darwin'?[{type:'separator'},{role:'hide'},{role:'hideOthers'},{role:'unhide'}]:[]),
-        ...(process.platform!=='darwin'?[clearCompletedItem,{type:'separator'},{role:'close'}]:[]),
-        {type:'separator'},{role:'quit'}]},
-      ...(process.platform==='darwin'?[{label:'File',submenu:[{role:'close'},{type:'separator'},
-        clearCompletedItem]}]:[]),
-      {role:'editMenu'}, {label:'View', submenu:[{label:app.getLocale().startsWith('zh')?'同步':'Sync',accelerator:'CommandOrControl+R',click:()=>mainWindow?.webContents.send('desktop:sync')},{role:'resetZoom'},{role:'zoomIn'},{role:'zoomOut'},{role:'togglefullscreen'}]}, {role:'windowMenu'}
-    ]))
+    const platform = process.platform === 'darwin' ? 'mac' : 'windows'
+    const zh = app.getLocale().startsWith('zh')
+    shortcuts = installAppShortcuts({ ipcMain, home, platform, showSettings,
+      file: path.join(app.getPath('userData'), 'app-shortcuts.json'),
+      setClearEnabled: enabled => {
+        const item = Menu.getApplicationMenu()?.getMenuItemById('clear-completed')
+        if (item) item.enabled = enabled
+      },
+      prepareMenu: (config, clearAvailable) => {
+        const command = (id, label, enabled = true) => ({
+          id, label, enabled, accelerator: shortcutAccelerator(config[id], platform), registerAccelerator: false,
+          click: (_item, _window, event) => shortcuts.menuAction(id, event),
+        })
+        const clear = command('clear-completed', zh ? '清除已完成…' : 'Clear Completed…', clearAvailable)
+        const menu = Menu.buildFromTemplate([
+          { label:platform === 'mac' ? cfg.name : 'File', submenu:[
+            ...(platform === 'mac' ? [{role:'about'},{type:'separator'}] : []),
+            {label:zh ? '截图' : 'Capture Screen',click:()=>void capture?.start()},
+            command('settings', zh ? '设置…' : 'Settings…'),
+            ...(platform === 'mac' ? [{type:'separator'},{role:'hide'},{role:'hideOthers'},{role:'unhide'}] : [clear,{type:'separator'},{role:'close'}]),
+            {type:'separator'},{role:'quit'}]},
+          ...(platform === 'mac' ? [{label:'File',submenu:[{role:'close'},{type:'separator'},clear]}] : []),
+          {role:'editMenu'},
+          {label:'View',submenu:[command('search', zh ? '搜索…' : 'Search…'),command('sync', zh ? '同步' : 'Sync'),
+            {role:'resetZoom'},{role:'zoomIn'},{role:'zoomOut'},{role:'togglefullscreen'}]},
+          {role:'windowMenu'},
+        ])
+        return () => Menu.setApplicationMenu(menu)
+      },
+    })
     void openWorkspace()
     app.on('activate', () => { void openWorkspace() })
   })

@@ -4,5 +4,6 @@ app/renderer/
 
 .mas-prepared/
 
-# Generated from the shared Web/main-process notification transport.
+# Generated from shared Web/main-process sources.
 app/change-notifications.cjs
+app/app-shortcuts-policy.cjs

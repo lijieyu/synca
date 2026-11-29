@@ -7,7 +7,7 @@
 +import { saveMessageSnapshot } from '../desktop/snapshot';
  import { mergeMessageChanges, messageChangesSince, nextMessageCheckpoint } from '../utils/messageSync';
  import { SyncFeedback } from './SyncFeedback';
- import { desktopClearShortcut } from '../utils/desktopShortcuts';
+ import { activeShortcutDialog, useShortcutCommands, useShortcutPreferences } from '../hooks/useAppShortcuts';
 @@ -164,6 +165,10 @@
    const fetchRevision = useRef(0);
    const messageCheckpoint = useRef<string | null>(null);

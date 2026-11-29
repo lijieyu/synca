@@ -4,7 +4,9 @@ import { createChangeNotifications } from '../utils/changeNotifications';
 import type { SyncState } from '../api/client';
 import { mergeMessageChanges, messageChangesSince, nextMessageCheckpoint } from '../utils/messageSync';
 import { SyncFeedback } from './SyncFeedback';
-import { desktopClearShortcut } from '../utils/desktopShortcuts';
+import { activeShortcutDialog, useShortcutCommands, useShortcutPreferences } from '../hooks/useAppShortcuts';
+import { shortcutAria, shortcutLabels } from '../utils/appShortcuts';
+import type { ShortcutCommand } from '../utils/appShortcuts';
 import { MobileCategoryDrawer } from './MobileCategoryDrawer';
 import { SettingsSurface } from './SettingsSurface';
 import { recordsInArea, taskCounts } from '../utils/collections';
@@ -320,21 +322,6 @@ export const MessageListView: React.FC = () => {
     else setSyncSequence(value => value + 1);
   };
 
-  const refreshRef = useRef(handleRefresh);
-  useLayoutEffect(() => { refreshRef.current = handleRefresh; });
-  useEffect(() => {
-    const refresh = () => { void refreshRef.current(); };
-    const shortcut = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'r' && !event.altKey && !event.shiftKey) {
-        event.preventDefault();
-        if (!event.isComposing && event.keyCode !== 229) refresh();
-      }
-    };
-    window.addEventListener('keydown', shortcut);
-    const unsubscribe = window.syncaDesktop?.subscribe('sync', refresh);
-    return () => { window.removeEventListener('keydown', shortcut); unsubscribe?.(); };
-  }, []);
-
   const buildCategoryManagerRows = () =>
     categories
       .map((category) => ({
@@ -619,18 +606,6 @@ export const MessageListView: React.FC = () => {
   }, [applySavedText, t]);
   const editMessage = useCallback((message: SyncaMessage) => setEditingMessage({ ...message }), []);
 
-  useEffect(() => {
-    const shortcut = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f' && !event.altKey) {
-        const searchInput = document.querySelector<HTMLInputElement>('.message-search-field input');
-        if (searchInput) { event.preventDefault(); searchInput.focus(); return; }
-        if (document.querySelector('[role="dialog"]')) return;
-        event.preventDefault(); setShowSearch(true);
-      }
-    };
-    window.addEventListener('keydown', shortcut);
-    return () => window.removeEventListener('keydown', shortcut);
-  }, []);
   useLayoutEffect(() => {
     if (!searchTarget || !listRef.current) return;
     const release = () => {
@@ -676,40 +651,39 @@ export const MessageListView: React.FC = () => {
     updateMessageList();
   };
 
-  const clearComposing = useRef(false);
   const requestClearCompleted = useCallback(() => {
-    if (showScratchpad || showCollections || !completed.length || clearing || clearComposing.current || document.querySelector('[role="dialog"]')) return;
+    if (showScratchpad || showCollections || !completed.length || clearing || activeShortcutDialog()) return false;
     setClearError(false);
     setShowClearModal(true);
+    return true;
   }, [completed.length, clearing, showScratchpad, showCollections]);
 
-  useEffect(() => {
-    const desktop = window.syncaDesktop;
-    const clear = desktopClearShortcut(desktop?.platform);
-    if (!desktop || !clear) return;
-    const shortcut = (event: KeyboardEvent) => {
-      if (event.key !== clear.key || !event.shiftKey || event.altKey ||
-          (clear.mac ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey)) return;
-      if (event.isComposing || event.keyCode === 229 || clearComposing.current) return;
-      // Consume repeated presses even while the confirmation is open: never edit the draft.
-      event.preventDefault();
-      if (!event.repeat) requestClearCompleted();
-    };
-    const compositionStart = () => { clearComposing.current = true; };
-    const compositionEnd = () => { clearComposing.current = false; };
-    const unsubscribe = desktop.subscribe('clear-completed', requestClearCompleted);
-    window.addEventListener('keydown', shortcut);
-    window.addEventListener('compositionstart', compositionStart);
-    window.addEventListener('compositionend', compositionEnd);
-    window.addEventListener('blur', compositionEnd);
-    return () => {
-      unsubscribe();
-      window.removeEventListener('keydown', shortcut);
-      window.removeEventListener('compositionstart', compositionStart);
-      window.removeEventListener('compositionend', compositionEnd);
-      window.removeEventListener('blur', compositionEnd);
-    };
-  }, [requestClearCompleted]);
+  const { config: shortcuts } = useShortcutPreferences();
+  const shortcutAttributes = (action: ShortcutCommand, label: string) => {
+    const chord = shortcuts?.[action];
+    const mac = window.syncaDesktop ? window.syncaDesktop.platform === 'macOS' : /Mac/.test(navigator.platform);
+    return chord ? { 'aria-keyshortcuts': shortcutAria(chord), title: label + ' · ' + shortcutLabels(chord, mac).join(' ') } : { title: label };
+  };
+  useShortcutCommands({
+    search: () => {
+      const dialog = activeShortcutDialog();
+      if (dialog) {
+        const field = dialog.querySelector<HTMLInputElement>('.message-search-field input');
+        if (!field) return false;
+        field.focus();
+      } else {
+        setSearchPointerOpened(false);
+        setShowSearch(true);
+      }
+      return true;
+    },
+    sync: () => {
+      if (activeShortcutDialog()) return false;
+      void handleRefresh();
+      return true;
+    },
+    'clear-completed': requestClearCompleted,
+  });
 
   useEffect(() => {
     window.syncaDesktop?.clearCompletedAvailable?.(!showScratchpad && !showCollections && completed.length > 0 && !clearing);
@@ -770,6 +744,7 @@ export const MessageListView: React.FC = () => {
       <FunctionMenu onAI={() => setShowAI(true)} email={email} planLabel={t(!accessStatus ? 'message_list.loading' : accessStatus.isUnlimited ? 'access.purchased_lifetime' : 'access.free_title')}
         usage={plan === 'free' && accessStatus ? { used: accessStatus.todayUsed, limit: accessStatus.todayLimit ?? 20 } : null}
         onAccount={() => openSettings('account')} onSettings={() => {setDrawerOpen(false);openSettings()}} onCategories={openCategoryManager}
+        settingsShortcut={shortcutAria(shortcuts?.settings ?? null)}
         onFeedback={() => openSettings('feedback')} onAbout={() => openSettings('about')} onLogout={() => setShowLogoutModal(true)} />
       </SidebarFrame>
   );
@@ -807,9 +782,9 @@ export const MessageListView: React.FC = () => {
           </div>
           <div className="header-actions">
             <span id="scratch-header-tools" className="scratch-header-tools" style={{display:showScratchpad?'flex':'none'}}/>
-            <button className="header-btn search-trigger" data-pointer-opened={searchPointerOpened} onPointerDown={() => setSearchPointerOpened(true)} onKeyDown={() => setSearchPointerOpened(false)} onClick={() => setShowSearch(true)} aria-label={t('search.title')} title={t('search.title')} aria-keyshortcuts="Meta+f Control+f"><Search size={18} strokeWidth={1.7} /></button>
-            <button className="header-btn" onClick={() => void handleRefresh()} aria-label={t('navigation.sync')} title={t('navigation.sync')} aria-keyshortcuts="Meta+r Control+r"><RotateCw size={18} strokeWidth={1.7} /></button>
-            {!showScratchpad && !showCollections && <button className="header-btn" disabled={!completed.length || clearing} onClick={requestClearCompleted} aria-label={t('message_list.clear_completed')} aria-keyshortcuts={desktopClearShortcut(window.syncaDesktop?.platform)?.aria} title={t('message_list.clear_completed') + (desktopClearShortcut(window.syncaDesktop?.platform) ? ` · ${desktopClearShortcut(window.syncaDesktop?.platform)!.keys.join(' ')}` : '')}><BroomIcon size={18} /></button>}
+            <button className="header-btn search-trigger" data-pointer-opened={searchPointerOpened} onPointerDown={() => setSearchPointerOpened(true)} onKeyDown={() => setSearchPointerOpened(false)} onClick={() => setShowSearch(true)} aria-label={t('search.title')} {...shortcutAttributes('search', t('search.title'))}><Search size={18} strokeWidth={1.7} /></button>
+            <button className="header-btn" onClick={() => void handleRefresh()} aria-label={t('navigation.sync')} {...shortcutAttributes('sync', t('navigation.sync'))}><RotateCw size={18} strokeWidth={1.7} /></button>
+            {!showScratchpad && !showCollections && <button className="header-btn" disabled={!completed.length || clearing} onClick={requestClearCompleted} aria-label={t('message_list.clear_completed')} {...shortcutAttributes('clear-completed', t('message_list.clear_completed'))}><BroomIcon size={18} /></button>}
           </div>
         </header>
         {scratchpadMounted&&<div className="scratch-panel" style={{display:showScratchpad?'flex':'none',flex:1,minHeight:0}}>{userId?<React.Suspense fallback={<AppLoading/>}><Scratchpad key={userId} account={userId} active={showScratchpad} searchText={scratchSearch?.text} searchNonce={scratchSearch?.nonce}/></React.Suspense>:<AppLoading/>}</div>}

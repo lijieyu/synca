@@ -55,13 +55,6 @@ function installPlatform(window, ses, restore, settings, cfg) {
     if(!hasServerCount&&window.isVisible())badge(n)
     changes?.hint()
   })
-  const clearAvailability=(event,available)=>{
-    if(!trusted(event)||typeof available!=='boolean')return
-    const item=Menu.getApplicationMenu()?.getMenuItemById('clear-completed')
-    if(item)item.enabled=available
-  }
-  ipcMain.on('desktop:clear-available',clearAvailability)
-  window.on('closed',()=>ipcMain.removeListener('desktop:clear-available',clearAvailability))
   function refreshView(){if(window.isVisible()&&!window.isDestroyed())window.webContents.send('desktop:refresh')}
   async function refresh(epoch){
     if(!token||window.isDestroyed()||epoch!==generation)return true
