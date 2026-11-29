@@ -55,7 +55,7 @@ test('capture IPC rejects app bindings before touching the existing global regis
  let screenStarts=0;
  const page={mainFrame:{url:home+'/'},executeJavaScript:()=>{screenStarts++;return Promise.resolve(null);}};
  const window=Object.assign(new EventEmitter(),{webContents:page,isDestroyed:()=>false});
- const services={consumeShortcut:()=>true,appShortcutConflict:value=>value==='Alt+Shift+R'};
+ const services={appShortcutConflict:value=>value==='Alt+Shift+R'};
  const capture=box.module.exports.installCapture(window,{home},services);
  const trusted={sender:page,senderFrame:page.mainFrame};
  const change=handlers.get('desktop:capture-shortcut');
@@ -64,7 +64,7 @@ test('capture IPC rejects app bindings before touching the existing global regis
  assert.equal(conflict.shortcut,initial);
  assert.equal(fs.readFileSync(configFile,'utf8'),JSON.stringify({shortcut:initial}));
  assert.deepEqual([...registrations.keys()],[initial]);
- registrations.get(initial)();
+ assert.equal(typeof registrations.get(initial),'function');
  assert.equal(screenStarts,0);
  const accepted=await change(trusted,'Alt+Shift+S');
  assert.equal(accepted.shortcut,'Alt+Shift+S');

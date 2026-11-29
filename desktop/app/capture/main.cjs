@@ -58,7 +58,7 @@ function installCapture(mainWindow,cfg,services={}){
   }catch(error){cancel();await report(error);}finally{starting=false;}
  }
  function register(value){
-  try{return globalShortcut.register(value,()=>{if(!services.consumeShortcut?.())void start();});}
+  try{return globalShortcut.register(value,()=>void start());}
   catch{return false;}
  }
  function saveShortcut(value){

@@ -2,7 +2,7 @@ import { CaptureSettings } from './CaptureSettings';
 import { SettingsSelect } from './SettingsSelect';
 import { KeyboardShortcuts } from './KeyboardShortcuts';
 import { activeShortcutDialog, useShortcutCommands } from '../hooks/useAppShortcuts';
-import type { ShortcutCommand, ShortcutConfig, ShortcutRecorder, ShortcutResult } from '../utils/appShortcuts';
+import type { ShortcutCommand } from '../utils/appShortcuts';
 import { SettingsSurface, type SettingsAction } from './SettingsSurface';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -51,19 +51,17 @@ declare global {
       version: string;
       build?: string;
       captureSettings?: () => Promise<{shortcut:string;error:boolean}>;
-      captureShortcut?: (shortcut:string) => Promise<{shortcut:string;error:boolean;conflict?:'app'}>;
+      captureShortcut?: (shortcut:string) => Promise<{shortcut:string;error:boolean}>;
       captureStart?: () => Promise<unknown>;
       updateState?: () => Promise<import('./UpdateNotice').UpdateState>;
       updateAction?: (action: 'check' | 'download' | 'install') => Promise<import('./UpdateNotice').UpdateState>;
-      recordMenu?: (options: RecordMenuOptions) => Promise<string | null>;
+      attachmentAction?: (action: 'preview' | 'saveAs' | 'reveal', attachment: NonNullable<RecordMenuOptions['attachment']>) => Promise<void>;
       copyRecord?: (options: Pick<RecordMenuOptions, 'text' | 'attachment'>) => Promise<void>;
       preferences: () => Promise<Preferences>;
       change: (key: 'ask' | 'badge', value: boolean) => Promise<Preferences>;
       directory: () => Promise<Preferences>;
-      shortcuts?: () => Promise<ShortcutConfig>;
-      shortcutChange?: (action: ShortcutCommand | null, chord: string | null) => Promise<ShortcutResult>;
-      shortcutRecord?: (recorder: ShortcutRecorder, active: boolean) => Promise<void>;
-      subscribe: (event: ShortcutCommand | 'refresh' | 'update' | 'shortcut-capture-conflict', listener: () => void) => () => void;
+      fixedAppShortcuts?: boolean;
+      subscribe: (event: ShortcutCommand | 'refresh' | 'update', listener: () => void) => () => void;
       clearCompletedAvailable?: (available: boolean) => void;
       session: (token: string | null) => void;
       count: (count: number) => void;
@@ -235,9 +233,6 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
     if (!open) return;
     const guard = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || document.querySelector('.modal-overlay')) return;
-      // Let the focused recorder consume Escape and browser chords. Unmodified Tab still follows the dialog focus trap.
-      if (e.target instanceof Element && e.target.closest('[data-recording-shortcut]') &&
-          (e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey)) return;
       if (['Escape', 'Tab'].includes(e.key) && document.querySelector('.settings-select[data-select-open]')) return;
       if (e.key === 'Tab') {
         const controls = [...document.querySelectorAll<HTMLElement>('.desk-settings :is(button,select,input,textarea):not(:disabled), .desk-settings a[href], .desk-settings summary')].filter(el=>el.getClientRects().length && !el.closest('details:not([open]) > :not(summary)'));

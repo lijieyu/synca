@@ -1,72 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
-import { defaultShortcuts, matchShortcut, normalizeShortcutInput, readShortcuts, shortcutCommands } from '../utils/appShortcuts';
-import type { ShortcutCommand, ShortcutConfig, ShortcutPlatform, ShortcutResult } from '../utils/appShortcuts';
-import { readWebShortcuts, saveWebShortcut, WEB_SHORTCUTS_KEY } from '../utils/webShortcutPreferences';
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import { defaultShortcuts, matchShortcut, normalizeShortcutInput, shortcutCommands } from '../utils/appShortcuts';
+import type { ShortcutCommand } from '../utils/appShortcuts';
 
 const desktop = window.syncaDesktop;
-const platform: ShortcutPlatform = desktop ? desktop.platform === 'macOS' ? 'mac' : 'windows' : 'web';
-const mac = desktop ? platform === 'mac' : /Mac/.test(navigator.platform);
-const bridge = desktop?.shortcuts && desktop.shortcutChange && desktop.shortcutRecord ? {
-  load: desktop.shortcuts, change: desktop.shortcutChange, record: desktop.shortcutRecord,
-} : null;
+const mac = desktop ? desktop.platform === 'macOS' : /Mac/.test(navigator.platform);
+const config = defaultShortcuts(mac ? 'mac' : 'windows');
 
-type State = { config: ShortcutConfig | null; availability: 'ready' | 'loading' | 'legacy' | 'error' };
-const listeners = new Set<() => void>();
-function readWebConfig() {
-  try { return readWebShortcuts(window.localStorage); }
-  catch { return defaultShortcuts('web'); }
-}
-let state: State = {
-  config: bridge ? null : desktop ? defaultShortcuts(platform) : readWebConfig(),
-  availability: bridge ? 'loading' : desktop ? 'legacy' : 'ready',
-};
-let loading = false;
-function publish(next: State) {
-  state = next;
-  listeners.forEach(listener => listener());
-}
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => { listeners.delete(listener); };
-}
-const getSnapshot = () => state;
-
-if (!desktop) window.addEventListener('storage', event => {
-  if (event.storageArea === window.localStorage && (event.key === WEB_SHORTCUTS_KEY || event.key === null))
-    publish({ config: readWebConfig(), availability: 'ready' });
-});
-
-async function updateShortcut(action: ShortcutCommand | null, chord: string | null): Promise<ShortcutResult> {
-  try {
-    if (desktop && !bridge) return { error: 'save' };
-    const result = await (bridge ? bridge.change(action, chord) : saveWebShortcut(window.localStorage, action, chord, navigator.locks));
-    if ('config' in result) {
-      const config = bridge ? readShortcuts(result.config, platform) : readWebConfig();
-      if (!config) return { error: 'save' };
-      publish({ config, availability: 'ready' });
-    }
-    return result;
-  } catch {
-    return { error: 'save' };
-  }
-}
-
-export function useShortcutPreferences() {
-  const snapshot = useSyncExternalStore(subscribe, getSnapshot);
-  useEffect(() => {
-    if (!bridge || loading) return;
-    loading = true;
-    void bridge.load().then(value => {
-      const config = readShortcuts(value, platform);
-      publish({ config, availability: config ? 'ready' : 'error' });
-    }).catch(() => publish({ config: null, availability: 'error' }));
-  }, []);
-  return { ...snapshot, updateShortcut, recordNative: bridge?.record };
-}
-
-export function shortcutInput(event: KeyboardEvent) {
-  return normalizeShortcutInput(event, mac);
-}
+/** Fixed application commands; obsolete saved custom bindings are never read. */
+export function useShortcutPreferences() { return { config }; }
 
 export function activeShortcutDialog() {
   return [...document.querySelectorAll<HTMLElement>('[role="dialog"], dialog[open]')]
@@ -76,7 +17,6 @@ export function activeShortcutDialog() {
 export function useShortcutCommands(commands: Partial<Record<ShortcutCommand, () => boolean>>) {
   const actions = useRef(commands);
   useLayoutEffect(() => { actions.current = commands; });
-
   useEffect(() => {
     let composing = false;
     const start = () => { composing = true; };
@@ -85,16 +25,21 @@ export function useShortcutCommands(commands: Partial<Record<ShortcutCommand, ()
     window.addEventListener('compositionend', stop);
     window.addEventListener('blur', stop);
     const invoke = (command: ShortcutCommand) => !composing &&
-      !document.querySelector('[data-recording-shortcut]') && actions.current[command]?.();
+      !document.activeElement?.closest('[data-capture-shortcut]') && actions.current[command]?.();
     const keydown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || composing || !state.config) return;
-      const command = matchShortcut(state.config, shortcutInput(event));
-      // Older packages already send sync, settings and clear through their native menu or key hook.
-      if (command && (!desktop || !bridge && command === 'search') && invoke(command)) event.preventDefault();
+      if (event.defaultPrevented || composing) return;
+      const command = matchShortcut(config, normalizeShortcutInput(event, mac));
+      // New desktop packages own keys before Chromium. Legacy packages own all but search.
+      if (command && actions.current[command] && (!desktop || !desktop.fixedAppShortcuts && command === 'search')) {
+        // Own the chord even when a modal/scope guard declines it: Cmd/Ctrl+R must
+        // never fall through to browser reload and discard the user's draft.
+        event.preventDefault();
+        invoke(command);
+      }
     };
-    if (!bridge) window.addEventListener('keydown', keydown);
+    window.addEventListener('keydown', keydown);
     const unsubs = desktop && shortcutCommands
-      .filter(command => (bridge || command !== 'search') && actions.current[command])
+      .filter(command => (desktop.fixedAppShortcuts || command !== 'search') && actions.current[command])
       .map(command => desktop.subscribe(command, () => {
         if (document.hasFocus() && document.visibilityState === 'visible') invoke(command);
       }));

@@ -238,7 +238,7 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
   };
 
   const openRecordMenu = async (event: React.MouseEvent<HTMLDivElement> | React.KeyboardEvent<HTMLDivElement>) => {
-    const recordMenu = window.syncaDesktop?.recordMenu;
+    const nativeAttachmentAction = window.syncaDesktop?.attachmentAction;
     const target = event.target;
     const row = event.currentTarget;
     if (!(target instanceof Element) || !row.contains(target) ||
@@ -263,7 +263,7 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
     if (message.type === 'text' || attachment?.kind === 'image') items.push({id: 'copyRecord',
       label: t(message.type === 'text' && hasSelection ? 'desktop_menu.copy_record' : 'common.copy'), enabled: enabled && !isCopying});
     if (attachment) {
-      if (recordMenu) {
+      if (nativeAttachmentAction) {
         if (attachment.kind === 'image' && window.syncaDesktop?.platform === 'macOS') items.push({id: 'preview', label: t('message_bubble.open_with_preview'), enabled});
         items.push({id: 'save', label: t('common.save'), enabled},
           {id: 'saveAs', label: t('message_bubble.save_as'), enabled},
@@ -285,15 +285,8 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
       text: message.type === 'text' ? message.textContent ?? '' : undefined,
       selection: hasSelection ? selection?.toString() : undefined,
       x: 'clientX' in event ? event.clientX : bounds.left + 8, y: 'clientY' in event ? event.clientY : bounds.top + 8};
-    if (!recordMenu) {
-      const active = document.activeElement;
-      setBrowserMenu({ options, trigger: active instanceof HTMLElement && row.contains(active) ? active : row });
-      return;
-    }
-    try {
-      const action = await recordMenu(options);
-      if (action && row.isConnected) await runRecordAction(action, options);
-    } catch (error) { if (row.isConnected) reportError(error); }
+    const active = document.activeElement;
+    setBrowserMenu({ options, trigger: active instanceof HTMLElement && row.contains(active) ? active : row });
   };
 
   const runRecordAction = async (action: string, { attachment, link, selection }: RecordMenuOptions) => {
@@ -317,6 +310,8 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
       else if (action === 'save' && attachment) {
         if (attachment.kind === 'file') await handleFileDownload();
         else await api.downloadProtectedFile(attachment.url, attachment.name, attachment.expiresAt);
+      } else if ((action === 'preview' || action === 'saveAs' || action === 'reveal') && attachment) {
+        await window.syncaDesktop?.attachmentAction?.(action, attachment);
       } else if (action.startsWith('category:')) {
         const id = action.slice('category:'.length);
         if (categories.some(category => category.id === id)) await handleCategoryChange(id);

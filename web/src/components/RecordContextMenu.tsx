@@ -1,16 +1,13 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Check, ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { RecordMenuOptions } from './SettingsPanel';
-import { nextRecordMenuItem } from '../utils/recordContextMenu';
+import { nextRecordMenuItem, recordSubmenuPosition } from '../utils/recordContextMenu';
 import './FunctionMenu.css';
 import './RecordContextMenu.css';
 
-export interface RecordContextMenuState {
-  options: RecordMenuOptions;
-  trigger: HTMLElement;
-}
+export interface RecordContextMenuState { options: RecordMenuOptions; trigger: HTMLElement }
 
 export function RecordContextMenu({ state, onClose, onAction }: {
   state: RecordContextMenuState;
@@ -19,54 +16,82 @@ export function RecordContextMenu({ state, onClose, onAction }: {
 }) {
   const { t } = useTranslation();
   const { options, trigger } = state;
+  const submenuId = useId();
+  const layer = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
+  const sub = useRef<HTMLDivElement>(null);
+  const categoryButton = useRef<HTMLButtonElement>(null);
+  const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const focusSubmenu = useRef(false);
   const [submenu, setSubmenu] = useState(false);
-  const focusOnReturn = useRef<string>(undefined);
-  const category = options.items.find(item => item?.id === 'category');
-  const items = submenu ? [
-    { id: 'back', label: t('settings_page.back') },
-    null,
-    ...(category?.options ?? []).map(option => ({ ...option, id: `category:${option.id}` })),
-  ] : options.items;
   const [position, setPosition] = useState({ left: options.x, top: options.y });
-  const focusItem = (id: string | undefined) => {
-    const item = [...(menu.current?.querySelectorAll<HTMLButtonElement>('[data-action]') ?? [])]
+  const [subPosition, setSubPosition] = useState({ left: options.x, top: options.y });
+  const category = options.items.find(item => item?.id === 'category');
+  const subItems = (category?.options ?? []).map(option => ({ ...option, id: `category:${option.id}` }));
+  const cancelClose = () => { clearTimeout(closeTimer.current); };
+  const focusItem = (container: HTMLElement | null, id: string | undefined) => {
+    const item = [...(container?.querySelectorAll<HTMLButtonElement>('[data-action]') ?? [])]
       .find(element => element.dataset.action === id);
-    if (item) item.focus();
-    else menu.current?.focus({ preventScroll: true });
+    (item ?? container)?.focus({ preventScroll: true });
   };
   const close = (restoreFocus: boolean) => {
     if (restoreFocus && trigger.isConnected) trigger.focus({ preventScroll: true });
     onClose();
   };
+  const openSubmenu = (focus: boolean) => {
+    cancelClose();
+    focusSubmenu.current = focus;
+    setSubmenu(true);
+    if (submenu && focus) focusItem(sub.current, subItems.find(item => item.checked)?.id ?? subItems[0]?.id);
+  };
+  const closeSubmenu = () => { cancelClose(); setSubmenu(false); categoryButton.current?.focus({ preventScroll: true }); };
+
+  useLayoutEffect(() => {
+    focusItem(menu.current, nextRecordMenuItem(options.items, undefined, 'Home'));
+  }, [options]);
 
   useLayoutEffect(() => {
     if (!menu.current) return;
     const bounds = menu.current.getBoundingClientRect();
     const margin = 8;
-    setPosition({
+    const next = {
       left: Math.max(margin, Math.min(options.x, window.innerWidth - bounds.width - margin)),
       top: Math.max(margin, Math.min(options.y, window.innerHeight - bounds.height - margin)),
-    });
-    const selected = submenu && category?.options?.find(option => option.checked);
-    focusItem(focusOnReturn.current ?? (selected ? `category:${selected.id}`
-      : nextRecordMenuItem(submenu ? category?.options?.map(option => ({ id: `category:${option.id}` })) ?? [] : options.items, undefined, 'Home')));
-    focusOnReturn.current = undefined;
-  }, [options, category, submenu]);
+    };
+    if (submenu && next.left < bounds.width + margin &&
+        next.left + bounds.width * 2 > window.innerWidth - margin) {
+      next.left = options.x < window.innerWidth / 2 ? margin : window.innerWidth - bounds.width - margin;
+    }
+    setPosition(next);
+    if (submenu && categoryButton.current && sub.current) {
+      const anchor = categoryButton.current.getBoundingClientRect();
+      const size = sub.current.getBoundingClientRect();
+      setSubPosition(recordSubmenuPosition({ left: next.left, right: next.left + bounds.width,
+        top: anchor.top + next.top - bounds.top }, size, { width: window.innerWidth, height: window.innerHeight }));
+      if (focusSubmenu.current) {
+        const selected = category?.options?.find(option => option.checked);
+        focusItem(sub.current, selected ? `category:${selected.id}` : subItems[0]?.id);
+        focusSubmenu.current = false;
+      }
+    }
+  // subItems is derived from options; rerun only when layout inputs change.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [options, submenu]);
 
   useLayoutEffect(() => {
     const dismiss = (event: PointerEvent) => {
-      if (!menu.current?.contains(event.target as Node)) onClose();
+      if (!layer.current?.contains(event.target as Node)) onClose();
     };
     const dismissForLayout = (event: Event) => {
-      if (!menu.current || (event.target instanceof Node && menu.current.contains(event.target))) return;
-      if (menu.current.contains(document.activeElement) && trigger.isConnected) trigger.focus({ preventScroll: true });
+      if (event.target instanceof Node && layer.current?.contains(event.target)) return;
+      if (layer.current?.contains(document.activeElement) && trigger.isConnected) trigger.focus({ preventScroll: true });
       onClose();
     };
     document.addEventListener('pointerdown', dismiss);
     document.addEventListener('scroll', dismissForLayout, true);
     window.addEventListener('resize', dismissForLayout);
     return () => {
+      cancelClose();
       document.removeEventListener('pointerdown', dismiss);
       document.removeEventListener('scroll', dismissForLayout, true);
       window.removeEventListener('resize', dismissForLayout);
@@ -74,53 +99,56 @@ export function RecordContextMenu({ state, onClose, onAction }: {
   }, [onClose, trigger]);
 
   const activate = (action: string) => {
-    if (action === 'back') {
-      focusOnReturn.current = 'category';
-      setSubmenu(false);
-    } else if (action === 'category') {
-      setSubmenu(true);
-    } else {
-      close(true);
-      onAction(action, options);
-    }
+    if (action === 'category') openSubmenu(true);
+    else { close(true); onAction(action, options); }
   };
-
-  return createPortal(
-    <div ref={menu} className="function-menu-panel record-context-menu" style={position}
-      role="menu" aria-label={submenu ? category?.label : t('desktop_menu.record_actions')} tabIndex={-1}
-      onContextMenu={event => event.preventDefault()} onKeyDown={event => {
-        if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
-        const current = (document.activeElement as HTMLElement | null)?.dataset.action;
-        if (event.key === 'Escape' || (event.key === 'ArrowLeft' && submenu)) {
-          event.preventDefault();
-          event.stopPropagation();
-          if (submenu) activate('back');
-          else close(true);
-        } else if (event.key === 'Tab') {
-          close(true);
-        } else if (event.key === 'ArrowRight' && current === 'category') {
-          event.preventDefault();
-          activate('category');
-        } else if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
-          event.preventDefault();
-          focusItem(nextRecordMenuItem(items, current, event.key));
-        }
-      }}>
-      {items.map((item, index) => {
-        if (!item) return <div key={`separator-${index}`} role="separator" />;
-        const checked = 'checked' in item ? Boolean(item.checked) : undefined;
-        return <button type="button" key={item.id} data-action={item.id} tabIndex={-1}
-          role={checked === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={checked}
+  return createPortal(<div ref={layer} className="record-context-menu-layer"
+    onContextMenu={event => event.preventDefault()} onKeyDown={event => {
+      if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+      const inSubmenu = sub.current?.contains(document.activeElement);
+      const current = (document.activeElement as HTMLElement | null)?.dataset.action;
+      if (event.key === 'Escape' || event.key === 'ArrowLeft' && inSubmenu) {
+        event.preventDefault(); event.stopPropagation();
+        if (submenu) closeSubmenu(); else close(true);
+      } else if (event.key === 'Tab') close(true);
+      else if (event.key === 'ArrowRight' && current === 'category') {
+        event.preventDefault(); openSubmenu(true);
+      } else if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
+        event.preventDefault();
+        focusItem(inSubmenu ? sub.current : menu.current,
+          nextRecordMenuItem(inSubmenu ? subItems : options.items, current, event.key));
+      }
+    }}>
+    <div ref={menu} className="function-menu-panel record-context-menu" data-cascade-open={submenu || undefined}
+      style={position} role="menu" aria-label={t('desktop_menu.record_actions')} tabIndex={-1}>
+      {options.items.map((item, index) => !item ? <div key={`separator-${index}`} role="separator" /> :
+        <button type="button" key={item.id} data-action={item.id} tabIndex={-1} role="menuitem"
+          ref={item.id === 'category' ? categoryButton : undefined}
           aria-haspopup={item.id === 'category' ? 'menu' : undefined}
-          disabled={'enabled' in item && item.enabled === false}
-          data-destructive={item.id === 'delete' || undefined}
-          onClick={() => activate(item.id)}>
-          {item.id === 'back' && <ChevronLeft size={15} aria-hidden="true" />}
-          <span>{item.label}</span>
-          {item.id === 'category' && <ChevronRight size={15} aria-hidden="true" />}
-          {checked && <Check size={15} aria-hidden="true" />}
-        </button>;
-      })}
-    </div>, document.body,
-  );
+          aria-expanded={item.id === 'category' ? submenu : undefined}
+          aria-controls={item.id === 'category' && submenu ? submenuId : undefined}
+          disabled={item.enabled === false} data-destructive={item.id === 'delete' || undefined}
+          onPointerEnter={event => {
+            if (event.pointerType === 'touch' || item.enabled === false) return;
+            cancelClose();
+            if (item.id === 'category') openSubmenu(false);
+            else {
+              const target = event.currentTarget;
+              closeTimer.current = setTimeout(() => {
+                if (sub.current?.contains(document.activeElement)) target.focus({ preventScroll: true });
+                setSubmenu(false);
+              }, 350);
+            }
+          }} onClick={() => activate(item.id)}>
+          <span>{item.label}</span>{item.id === 'category' && <ChevronRight size={15} aria-hidden="true" />}
+        </button>)}
+    </div>
+    {submenu && <div ref={sub} id={submenuId} className="function-menu-panel record-context-menu record-context-submenu"
+      style={subPosition} role="menu" aria-label={category?.label} tabIndex={-1} onPointerEnter={cancelClose}>
+      {subItems.map(item => <button key={item.id} type="button" role="menuitemradio" aria-checked={item.checked}
+        data-action={item.id} tabIndex={-1} onClick={() => activate(item.id)} title={item.label}>
+        <span>{item.label}</span>{item.checked && <Check size={15} aria-hidden="true" />}
+      </button>)}
+    </div>}
+  </div>, document.body);
 }

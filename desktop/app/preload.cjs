@@ -23,19 +23,17 @@ if (process.isMainFrame && location.origin === origin) {
     captureSettings:()=>ipcRenderer.invoke('desktop:capture-settings'),
     captureShortcut:value=>ipcRenderer.invoke('desktop:capture-shortcut',value),
     captureStart:()=>ipcRenderer.invoke('desktop:capture-start'),
-    recordMenu:options=>ipcRenderer.invoke('desktop:record-menu',options),
+    attachmentAction:(action,attachment)=>ipcRenderer.invoke('desktop:attachment-action',action,attachment),
     copyRecord:options=>ipcRenderer.invoke('desktop:copy-record',options),
     preferences:()=>ipcRenderer.invoke('desktop:preferences'),
     change:(key,value)=>ipcRenderer.invoke('desktop:change',key,value),
     directory:()=>ipcRenderer.invoke('desktop:directory'),
     count:n=>ipcRenderer.send('desktop:count',n),
-    shortcuts:()=>ipcRenderer.invoke('desktop:shortcuts'),
-    shortcutChange:(action,chord)=>ipcRenderer.invoke('desktop:shortcut-change',action,chord),
-    shortcutRecord:(recorder,active)=>ipcRenderer.invoke('desktop:shortcut-record',recorder,active),
+    fixedAppShortcuts:true,
     clearCompletedAvailable:available=>ipcRenderer.send('desktop:clear-available',available),
     session:token=>ipcRenderer.send('desktop:session',token),
     subscribe:(name,fn)=>{
-      if (!['settings','search','refresh','sync','clear-completed','update','shortcut-capture-conflict'].includes(name)) throw Error('Unknown desktop event')
+      if (!['settings','search','refresh','sync','clear-completed','update'].includes(name)) throw Error('Unknown desktop event')
       const listener=()=>fn()
       ipcRenderer.on('desktop:'+name,listener)
       return ()=>ipcRenderer.removeListener('desktop:'+name,listener)

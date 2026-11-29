@@ -34,3 +34,12 @@
 @media (forced-colors: active) {
   .record-context-menu button:enabled:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
 }
+
+/* Two adjacent hit areas give the pointer an uninterrupted path into categories. */
+.record-context-menu[data-cascade-open], .record-context-submenu {
+  width: min(224px, calc((100vw - 24px) / 2));
+}
+.record-context-submenu { z-index: 101; }
+.record-context-menu button[aria-expanded=true] {
+  background: color-mix(in srgb, var(--text-main) 9%, transparent);
+}
