@@ -638,7 +638,14 @@
     "search_previous": "Previous match",
     "search_next": "Next match",
     "search_close": "Close matches",
-    "search_matches": "{{count}} matches"
+    "search_matches": "{{count}} matches",
+    "image_delete": "Remove image (undo available)",
+    "image_drag": "Drag image; Alt + arrow keys to move or split rows",
+    "manual_saved": "Saved and synced",
+    "manual_latest": "Already up to date",
+    "manual_failed": "Saved on this device. Not synced yet.",
+    "sync_delayed": "Sync pending",
+    "session_expired": "Your session expired. Keep a safe copy of your writing before signing in again."
   },
   "updates": {
     "idle": "Check for a new version",
@@ -675,10 +682,26 @@
     "download": "Download image",
     "previous": "Previous image",
     "next": "Next image",
-    "open": "Open image"
+    "open": "Open image",
+    "copy": "Copy image"
   },
   "storage.remove_draft_image": "Remove {{name}}",
   "storage.image_selection_limit": "Choose up to 12 images per record",
   "storage.unsupported_image": "This image format isn’t supported",
-  "storage.image_batch_too_large": "Images in one record must total 200 MB or less"
+  "storage.image_batch_too_large": "Images in one record must total 200 MB or less",
+  "message_bubble": {
+    "copy_images_individually": "Copy multiple images individually"
+  },
+  "message_edit": {
+    "images": "Record images",
+    "add_images": "Add images",
+    "remove_image": "Remove image {{index}}",
+    "move_left": "Move image earlier",
+    "move_right": "Move image later",
+    "image_limit": "Add up to {{count}} images per record",
+    "image_invalid": "Choose a supported image, up to 50 MB each",
+    "image_missing": "Some images have expired or are unavailable. Remove them before saving.",
+    "delete_empty_title": "Delete this record?",
+    "delete_empty_body": "All text and images have been removed. Deletion cannot be undone."
+  }
 }
