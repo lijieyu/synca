@@ -12,16 +12,32 @@ try {
   await page.addInitScript(platform=>{
    const canvas=document.createElement('canvas');canvas.width=2200;canvas.height=1440;const c=canvas.getContext('2d');c.scale(2,2);c.fillStyle='#e9edf5';c.fillRect(0,0,1100,720);c.fillStyle='#fff';c.beginPath();c.roundRect(80,130,800,430,18);c.fill();c.fillStyle='#252334';c.font='bold 30px sans-serif';c.fillText('Synca · 捕捉想法，留住重点',120,205);c.font='18px sans-serif';c.fillStyle='#747080';c.fillText('选择窗口，或拖动框选区域',120,247);c.fillStyle='#ede7fa';c.fillRect(120,300,710,150);c.fillStyle='#6d43bd';c.fillRect(120,300,6,150);c.font='22px sans-serif';c.fillText('本地测试画面 · 不含真实用户内容',150,380);
    window.payload={png:canvas.toDataURL(),display:{x:0,y:0,width:1100,height:720},windows:[{x:80,y:130,width:800,height:430}],cursor:{x:300,y:300},language:'zh',platform};
-   window.capture={load:async()=>window.payload,onPrepare:fn=>window.prepareCapture=fn,onReset:fn=>window.resetCapture=fn,ready:()=>{},cancel:()=>window.cancelled=true,finish:async value=>{window.finished=value;return {cancelled:true};}};
+   window.capture={load:async()=>window.payload,onPrepare:fn=>window.prepareCapture=fn,onReset:fn=>window.resetCapture=fn,ready:()=>{},cancel:()=>window.cancelled=true,finish:async value=>{window.finishCount=(window.finishCount||0)+1;window.finished=value;return {cancelled:true};}};
   },platform);
   await page.goto(pathToFileURL(path.resolve('desktop/app/capture/index.html')).href);await page.locator('body[data-ready=true]').waitFor();
-  await page.mouse.click(300,250);
+  // A click with hand tremor must not flash a tiny region before window selection.
+  await page.mouse.move(300,250);await page.mouse.down();await page.mouse.move(302,251);
+  await page.evaluate(()=>new Promise(requestAnimationFrame));
+  assert.equal(await page.locator('#size').innerText(),'1600 × 860 px','pending click keeps the hovered window');
+  await page.mouse.up();
+  const original=await page.evaluate(()=>({...selection}));
+  await page.mouse.move(300,250);await page.mouse.down();await page.mouse.move(302,251);
+  assert.deepEqual(await page.evaluate(()=>selection),original,'tiny movement does not move selected window');await page.mouse.up();
+  await page.mouse.move(300,250);await page.mouse.down();await page.mouse.move(350,280);
+  await page.locator('#screen').dispatchEvent('pointercancel');await page.mouse.up();
+  assert.deepEqual(await page.evaluate(()=>selection),original,'cancel restores selection');
+  await page.mouse.dblclick(300,250);await page.waitForFunction(()=>window.finished?.action==='copy');assert.equal(await page.evaluate(()=>window.finishCount),1,'one double click creates exactly one copy');
+
   assert.equal(await page.locator('#toolbar > button').count(),5,'five icon buttons');
   assert.equal((await page.locator('#toolbar').innerText()).trim(),'','no permanent toolbar text');
   assert.match(await page.locator('#size').innerText(),/1600 × 860 px/);
   await page.locator('#annotate').click();await page.locator('#annotation-options').waitFor();
   await page.mouse.move(140,300);await page.mouse.down();await page.mouse.move(650,410);await page.mouse.up();await page.screenshot({path:path.join(out,platform+'-annotated.png')});
   await page.locator('#annotate').click();await page.locator('#annotation-options').waitFor({state:'hidden'});
+  const annotated=await page.evaluate(()=>({selection,marks,mode}));
+  await page.mouse.move(30,30);await page.mouse.down();await page.mouse.move(70,70);await page.locator('#screen').dispatchEvent('pointercancel');await page.mouse.up();
+  assert.deepEqual(await page.evaluate(()=>({selection,marks,mode})),annotated,'cancelled re-selection preserves annotations');
+
   // Re-select outside the existing window and inspect magnifier during region drag.
   await page.mouse.move(50,70);await page.mouse.down();await page.mouse.move(430,370,{steps:12});
   await page.locator('#magnifier').waitFor();const lens=await page.locator('#magnifier').boundingBox();assert.equal(lens.width,lens.height,'magnifier including coordinates is square');const zoom=await page.locator('#zoom').boundingBox();const coordinates=await page.locator('#zoom-position').boundingBox();assert.equal(zoom.y+zoom.height,coordinates.y,'coordinates are below the full image viewport');assert.equal(zoom.height,98);assert.equal(await page.locator('#zoom').evaluate(el=>{const c=el.getContext('2d');const at=y=>[...c.getImageData(8,y,1,1).data].slice(0,3);return JSON.stringify(at(49))!==JSON.stringify(at(60));}),true,'crosshair uses the image-pane vertical center');assert.match(await page.locator('#zoom-position').innerText(),/\d+, \d+ px/);await page.screenshot({path:path.join(out,platform+'-magnifier.png')});
@@ -39,6 +55,17 @@ try {
   await page.mouse.move(500,215);await page.mouse.down();await page.mouse.move(200,215);await page.mouse.up();
   await page.mouse.move(100,200);await page.mouse.down();await page.mouse.move(950,200);await page.mouse.up();
   await page.locator('#copy').click();const moved=await page.evaluate(()=>window.finished);selectionModule.validateSelection(moved,{width:1100,height:720});
+  await page.evaluate(()=>window.prepareCapture(window.payload));await page.locator('body[data-ready=true]').waitFor();
+  await page.mouse.move(0,0);await page.mouse.down();await page.mouse.move(1100,720);await page.mouse.up();
+  await page.locator('#toolbar').waitFor();const bar=await page.locator('#toolbar').boundingBox();
+  assert.ok(bar.y>600&&bar.x>800&&bar.y+bar.height<=712,'fullscreen toolbar sits inside bottom right');
+  await page.locator('#annotate').click();await page.locator('#annotation-options').waitFor();const annotatedBar=await page.locator('#toolbar').boundingBox();const options=await page.locator('#annotation-options').boundingBox();
+  assert.deepEqual(annotatedBar,bar,'opening tools does not move primary toolbar');assert.ok(options.y+options.height<bar.y,'annotation tools appear above');
+  await page.screenshot({path:path.join(out,platform+'-fullscreen.png')});
+  await page.evaluate(()=>window.prepareCapture(window.payload));await page.locator('body[data-ready=true]').waitFor();
+  await page.mouse.move(400,550);await page.mouse.down();await page.mouse.move(450,700);await page.mouse.up();await page.locator('#toolbar').waitFor();
+  const narrowBar=await page.locator('#toolbar').boundingBox();assert.ok(narrowBar.y+narrowBar.height<550,'narrow selection uses the outside above area');
+  await page.locator('#annotate').click();await page.locator('#annotation-options').waitFor();const narrowOptions=await page.locator('#annotation-options').boundingBox();assert.ok(narrowOptions.y+narrowOptions.height<narrowBar.y,'outside-above tools expand upwards');
   const policy=await page.locator('meta[http-equiv=Content-Security-Policy]').getAttribute('content');assert.match(policy,/connect-src 'none'/);assert.match(policy,/base-uri 'none'/);assert.match(policy,/form-action 'none'/);
   await page.keyboard.press('Escape');assert.equal(await page.evaluate(()=>window.cancelled),true);
   console.log('PASS',platform,'toolbar, Retina, magnifier, resize, save shortcut, pixel dimensions, reset/reuse');await page.close();
