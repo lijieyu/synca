@@ -1,13 +1,12 @@
-.about-version { display:flex; align-items:center; flex-wrap:wrap; gap:4px 14px; margin-top:4px; }
+.about-version { display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; margin-top:4px; }
 .about-identity .about-version > p { margin:0; }
 .about-identity > div { min-width:0; }
 .about-identity > img { flex:none; }
-.update-notice { display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; color:var(--text-secondary); font-size:13px; line-height:1.5; }
-.update-notice > button { appearance:none; min-height:32px; border:0; border-radius:6px; padding:4px 8px; background:var(--selection-bg); color:var(--text-main); font:inherit; font-weight:500; cursor:pointer; }
-.desk-settings .update-notice > button { color:var(--text-main); }
-.update-notice > button:hover { background:color-mix(in srgb,var(--text-main) 12%,transparent); }
-.update-notice > button:disabled { opacity:.6; cursor:wait; }
-.update-notice > button:focus-visible,.sidebar-upgrade:focus-visible { outline:2px solid var(--accent-color); outline-offset:3px; }
-.update-notice small,.update-notice .update-blocked { flex-basis:100%; margin:0; color:var(--text-secondary); }
-.sidebar-brand .sidebar-upgrade { display:inline-flex; align-items:center; justify-content:center; flex:none; width:28px; height:28px; border-radius:50%; color:var(--text-main); background:var(--selection-bg); text-decoration:none; -webkit-app-region:no-drag; }
-.sidebar-brand .sidebar-upgrade:hover { background:color-mix(in srgb,var(--text-main) 15%,transparent); }
+.update-notice { display:inline-flex; align-items:center; }
+.update-current { padding:2px 6px; border-radius:5px; font-size:11px; line-height:16px; color:var(--text-secondary); background:var(--selection-bg); white-space:nowrap; }
+.store-upgrade { --upgrade-ink:#6536c9; --upgrade-surface:#eee7fb; display:inline-flex; align-items:center; justify-content:center; flex:none; width:24px; height:24px; border-radius:50%; color:var(--upgrade-ink); background:var(--upgrade-surface); text-decoration:none; -webkit-app-region:no-drag; }
+:root[data-appearance=dark] .store-upgrade { --upgrade-ink:#c4a4ff; --upgrade-surface:#35264d; }
+@media(prefers-color-scheme:dark) { :root:not([data-appearance=light]) .store-upgrade { --upgrade-ink:#c4a4ff; --upgrade-surface:#35264d; } }
+.store-upgrade:hover { box-shadow:0 0 0 2px color-mix(in srgb,var(--upgrade-ink) 18%,transparent); }
+.store-upgrade:focus-visible { outline:2px solid var(--upgrade-ink); outline-offset:3px; }
+@media(forced-colors:active) { .store-upgrade { color:LinkText; background:Canvas; border:1px solid LinkText; } }

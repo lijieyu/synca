@@ -648,6 +648,8 @@
     "session_expired": "Your session expired. Keep a safe copy of your writing before signing in again."
   },
   "updates": {
+    "latest": "Up to date",
+    "open_store": "Update to {{version}} in the Store",
     "open_download": "Version {{version}} available — open download page",
     "idle": "Check for a new version",
     "checking": "Checking for updates…",

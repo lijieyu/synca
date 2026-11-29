@@ -648,6 +648,8 @@
     "session_expired": "登录已失效。请先妥善保留当前内容，再重新登录。"
   },
   "updates": {
+    "latest": "最新版",
+    "open_store": "升级到 {{version}}，前往商店",
     "open_download": "发现新版本 {{version}}，前往下载",
     "idle": "检查是否有新版本",
     "checking": "正在检查更新…",

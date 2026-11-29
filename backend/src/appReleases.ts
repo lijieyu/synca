@@ -4,7 +4,7 @@ const version=z.string().regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/);
 const store=z.object({version,storeURL:z.literal('https://apps.apple.com/app/id6761647007')}).strict();
 const packageInfo=z.object({name:z.string(),sha256:z.string().regex(/^[a-f0-9]{64}$/),sha1:z.string().regex(/^[a-f0-9]{40}$/),bytes:z.number().int().positive().max(600*1024*1024)}).strict();
 const windows=z.object({version,feed:z.string().url(),url:z.string().url(),sha256:z.string().regex(/^[a-f0-9]{64}$/),bytes:z.number().int().positive().max(600*1024*1024),package:packageInfo.optional()}).strict();
-const schema=z.object({schema:z.literal(1),ios:store,macos:store,windows:z.object({x64:windows.optional(),arm64:windows.optional()}).strict()}).strict();
+const schema=z.object({schema:z.literal(1),ios:store,macos:store,windowsStore:z.object({version,storeURL:z.literal('https://apps.microsoft.com/detail/9PJ7VZ48QM81')}).strict().optional(),windows:z.object({x64:windows.optional(),arm64:windows.optional()}).strict()}).strict();
 const published={schema:1,ios:{version:'1.2.0',storeURL:'https://apps.apple.com/app/id6761647007'},macos:{version:'1.2.0',storeURL:'https://apps.apple.com/app/id6761647007'},windows:{}};
 export async function appReleases(){
  const catalog=schema.parse(process.env.APP_RELEASES_PATH?JSON.parse(await fs.readFile(process.env.APP_RELEASES_PATH,'utf8')):published);

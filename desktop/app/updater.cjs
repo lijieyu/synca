@@ -12,14 +12,23 @@ class UpdateController {
   if(this.disposed)return this.state;
   if(['checking','downloading','ready','installing'].includes(this.state.phase))return this.state;
   this.set({phase:'checking'});
-  try{const catalog=await this.options.catalog();const raw=this.options.platform==='darwin'?catalog.macos:catalog.windows?.[this.options.arch];
-   if(!raw||!isNewer(raw.version,this.options.version)){this.release=null;return this.set({phase:'current',version:undefined});}
+  try{const catalog=await this.options.catalog();
+   if(this.options.storeOnly){
+    const release=catalog.windowsStore;
+    if(!release)return this.set({phase:'idle',version:undefined});
+    if(typeof release.version!=='string'||! /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(release.version)||release.storeURL!=='https://apps.microsoft.com/detail/9PJ7VZ48QM81')throw Error('Invalid Store release');
+    return this.set(isNewer(release.version,this.options.version)?{phase:'available',version:release.version,store:true}:{phase:'current',version:undefined,store:true});
+   }
+   const raw=this.options.platform==='darwin'?catalog.macos:catalog.windows?.[this.options.arch];
+   if(!raw){this.release=null;return this.set({phase:'idle',version:undefined});}
+   validateRelease(raw,this.options.platform,this.options.arch);
+   if(!isNewer(raw.version,this.options.version)){this.release=null;return this.set({phase:'current',version:undefined});}
    this.release=validateRelease(raw,this.options.platform,this.options.arch);
    return this.set({phase:'available',version:raw.version,store:this.options.platform==='darwin',migration:!this.options.installed});
   }catch{return this.set({phase:'error'});}
  }
  async download(){
-  if(this.disposed||this.state.phase!=='available'||!this.release)return this.state;
+  if(this.options.storeOnly||this.disposed||this.state.phase!=='available'||!this.release)return this.state;
   if(this.options.platform==='darwin'){await this.options.openStore(STORE);return this.state;}
   this.set({phase:'downloading'});
   try{
@@ -34,7 +43,7 @@ class UpdateController {
   return this.state;
  }
  async install(){
-  if(this.disposed||this.state.phase!=='ready')return this.state;
+  if(this.options.storeOnly||this.disposed||this.state.phase!=='ready')return this.state;
   this.set({phase:'installing'});
   try{
    if(this.options.installed){this.options.prepareRestart();this.options.autoUpdater.quitAndInstall();}
@@ -59,11 +68,12 @@ async function downloadInstaller(release,fetcher,directory,filename='Setup.exe',
  }catch(error){if(handle)await handle.close();await fs.rm(dir,{recursive:true,force:true});throw error;}
 }
 function installUpdater(window,cfg,version,prepareRestart){
- const {app,autoUpdater,ipcMain,net,shell}=require('electron'),fs=require('node:fs'),fsp=require('node:fs/promises');
+ const {app,ipcMain,net,shell}=require('electron'),fs=require('node:fs'),fsp=require('node:fs/promises');
  const {spawn}=require('node:child_process'),{createHash}=require('node:crypto');
- if(cfg.isolated||cfg.store||process.windowsStore)return;
+ if(cfg.isolated)return;
+ const storeOnly=process.platform==='win32';
  const installed=process.platform==='win32'&&isSquirrelInstalled(process.execPath,process.env.LOCALAPPDATA);
- const controller=new UpdateController({platform:process.platform,arch:process.arch,version,installed,autoUpdater:process.platform==='win32'?autoUpdater:null,
+ const controller=new UpdateController({platform:process.platform,arch:process.arch,version,installed,storeOnly,autoUpdater:null,
   changed:()=>{if(!window.isDestroyed())window.webContents.send('desktop:update');},
   catalog:async()=>{const response=await net.fetch('https://synca.haerth.cn/app-updates',{redirect:'error',signal:AbortSignal.timeout(15000)});if(!response.ok)throw Error('Check failed');const text=await response.text();if(text.length>32768)throw Error('Invalid catalog');return JSON.parse(text);},
   prepareFeed:(release,signal)=>require('./verified-feed.cjs').verifiedFeed(release,(url,options)=>net.fetch(url,options),app.getPath('temp'),signal),
@@ -85,7 +95,7 @@ function installUpdater(window,cfg,version,prepareRestart){
  const trusted=event=>event.sender===window.webContents&&event.senderFrame===event.sender.mainFrame&&new URL(event.senderFrame.url).origin===cfg.home;
  ipcMain.handle('desktop:update-state',event=>{if(!trusted(event))throw Error('Untrusted update request');return controller.state;});
  ipcMain.handle('desktop:update-action',(event,action)=>{
-  if(!trusted(event)||!['check','download','install'].includes(action))throw Error('Invalid update request');return controller[action]();
+  if(!trusted(event)||!(storeOnly?['check']:['check','download','install']).includes(action))throw Error('Invalid update request');return controller[action]();
  });
  const timer=setTimeout(()=>void controller.check(),process.argv.includes('--squirrel-firstrun')?30000:15000);
  const interval=setInterval(()=>void controller.check(),6*60*60*1000);

@@ -34,3 +34,22 @@ test('portable retry and completed installation release their staged installers'
  let cleaned=0;const updater=new UpdateController({platform:'win32',arch:'x64',version:'1.2.1',installed:false,catalog:async()=>({windows:{x64:release}}),download:async()=>({dispose:async()=>cleaned++}),runInstaller:async()=>{throw Error('failure')},prepareRestart(){},quit(){}});
  await updater.check();await updater.download();await updater.install();assert.equal(cleaned,1);await updater.check();await updater.download();await updater.dispose();assert.equal(cleaned,2);
 });
+test('store-only Windows checks Store releases without enabling website downloads',async()=>{
+ let catalog={windows:{x64:release}};let downloads=0;
+ const updater=new UpdateController({platform:'win32',arch:'x64',version:'1.2.1',storeOnly:true,catalog:async()=>catalog,download:async()=>downloads++});
+ assert.equal((await updater.check()).phase,'idle','unpublished Store catalog is not proof of latest');
+ catalog={windowsStore:{version:'1.2.2',storeURL:'https://apps.microsoft.com/detail/9PJ7VZ48QM81'}};
+ assert.equal((await updater.check()).phase,'available');
+ await updater.download();await updater.install();assert.equal(downloads,0);assert.equal(updater.state.phase,'available');
+ catalog={windowsStore:{version:'1.2.2',storeURL:'https://example.invalid'}};
+ assert.equal((await updater.check()).phase,'error');
+ catalog={windowsStore:{version:'1.2.1',storeURL:'https://apps.microsoft.com/detail/9PJ7VZ48QM81'}};
+ assert.equal((await updater.check()).phase,'current');assert.equal(updater.state.version,undefined);
+ await updater.dispose();
+});
+test('Mac latest status requires valid published metadata, even for old versions',async()=>{
+ let catalog={};const updater=new UpdateController({platform:'darwin',version:'1.2.1',catalog:async()=>catalog});
+ assert.equal((await updater.check()).phase,'idle');
+ for(const macos of [{version:'bad',storeURL:'https://apps.apple.com/app/id6761647007'},{version:'1.2.0',storeURL:'https://example.invalid'}]){catalog={macos};assert.equal((await updater.check()).phase,'error');}
+ catalog={macos:{version:'1.2.1',storeURL:'https://apps.apple.com/app/id6761647007'}};assert.equal((await updater.check()).phase,'current');await updater.dispose();
+});

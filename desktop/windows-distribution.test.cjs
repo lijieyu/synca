@@ -32,13 +32,22 @@ test('verified loopback feed exposes only verified package and closes cleanly',a
  }finally{await feed?.close();await fs.rm(root,{recursive:true,force:true})}
 });
 
-test('Store startup registers no self-update timers, IPC or Squirrel shortcut process',()=>{
- const vm=require('node:vm'),syncFS=require('node:fs');
+test('Store startup permits metadata checks but never native installation or Squirrel',async()=>{
+ const vm=require('node:vm'),syncFS=require('node:fs'),{EventEmitter}=require('node:events');
  for(const native of [true,false]){
-  const box={module:{exports:{}},process:{platform:'win32',windowsStore:native,argv:['--squirrel-install']},require:id=>id==='electron'?{}:id.startsWith('./')?require(path.join(__dirname,'app',id)):id==='node:child_process'?{spawn(){throw Error('Store spawned installer')}}:require(id)};
+  const handlers=new Map(),app=new EventEmitter(),window=new EventEmitter();
+  window.webContents={mainFrame:{url:'https://synca.haerth.cn/'},send(){}};window.isDestroyed=()=>false;
+  const electron={app,autoUpdater:{on(){throw Error('Store bound native updater')}},ipcMain:{handle:(key,fn)=>handlers.set(key,fn),removeHandler:key=>handlers.delete(key)},net:{fetch:async()=>new Response(JSON.stringify({windowsStore:{version:'1.2.2',storeURL:'https://apps.microsoft.com/detail/9PJ7VZ48QM81'}}))}};
+  const box={module:{exports:{}},process:{platform:'win32',arch:'x64',execPath:'/fixture',env:{},windowsStore:native,argv:['--squirrel-install']},URL,AbortSignal,AbortController,console,setTimeout:()=>1,setInterval:()=>2,clearTimeout(){},clearInterval(){},require:id=>id==='electron'?electron:id.startsWith('./')?require(path.join(__dirname,'app',id)):id==='node:child_process'?{spawn(){throw Error('Store spawned installer')}}:require(id)};
   vm.runInNewContext(syncFS.readFileSync(path.join(__dirname,'app/updater.cjs'),'utf8'),box);
-  assert.equal(box.module.exports.installUpdater(null,{store:!native},'1.2.1',()=>{}),undefined);
+  box.module.exports.installUpdater(window,{store:!native,home:'https://synca.haerth.cn'},'1.2.1',()=>{throw Error('Store restarted')});
+  const event={sender:window.webContents,senderFrame:window.webContents.mainFrame};
+  assert.equal(handlers.get('desktop:update-state')(event).phase,'idle');
+  assert.equal((await handlers.get('desktop:update-action')(event,'check')).phase,'available');
+  for(const action of ['download','install'])assert.throws(()=>handlers.get('desktop:update-action')(event,action),/Invalid update/);
+  assert.throws(()=>handlers.get('desktop:update-state')({sender:null}),/Untrusted/);
   assert.equal(box.module.exports.squirrelEvent({quit(){throw Error('Store quit')}},{store:!native}),false);
+  window.emit('closed');await new Promise(resolve=>setImmediate(resolve));assert.equal(handlers.size,0);
  }
 });
 test('native updater requires Synca canonical install path and NuGet identity',()=>{
