@@ -89,6 +89,7 @@
 "access.current_free_summary" = "今日 %d/%d";
 "access.free_daily_rule" = "每天新增 20 条记录";
 "access.free_title" = "免费版";
+"access.upgrade_short" = "升级";
 "access.trial_rule" = "试用期内不限量记录 · 剩余 %d 天";
 "access.free_rule" = "每天最多新增 %d 条消息";
 "access.free_usage" = "今日使用：%d/%d";
@@ -284,6 +285,12 @@
 "message_edit.discard_title" = "放弃修改？";
 "message_edit.discard" = "放弃修改";
 "message_edit.keep" = "继续编辑";
+"message_edit.delete_empty" = "删除这条空记录？";
+"message_edit.remove_image" = "移除图片";
+"message_edit.move_left" = "向前移动";
+"message_edit.move_right" = "向后移动";
+"message_edit.image_invalid" = "最多选择 12 张支持的图片，每张不超过 50 MB。";
+"message_edit.image_actions" = "图片操作";
 "photo_save.permission_denied" = "请在系统设置中允许 Synca 添加照片，以保存这张图片。";
 "photo_save.failed" = "无法将这张图片保存到相册，请重试。";
 
@@ -413,6 +420,8 @@
 "search.empty" = "没有找到相关记录";
 "search.completed" = "已完成";
 "search.open_hint" = "前往原记录";
+"search.note_hint" = "查看便笺中的匹配项";
+"search.note_matches" = "便笺中有 %d 个匹配项";
 "search.located" = "已定位到原记录";
 
 "search.count" = "找到 %ld 条记录";
@@ -492,15 +501,16 @@
 "email_auth.signup_agreement" = "未注册的邮箱验证后将自动创建账号。继续即表示你同意%@和%@。";
 
 // Long-term collections
-"collections.title" = "收藏";
-"collections.category" = "分类";
+"collections.title" = "资料库";
+"collections.category" = "资料库分类";
 "collections.all" = "全部分类";
-"collections.move" = "移入收藏";
-"collections.saved" = "已移入收藏";
-"collections.empty" = "长期保存资料，在这里新增或从待办移入。";
+"collections.move" = "移入资料库";
+"collections.saved" = "已移入资料库";
+"collections.empty" = "资料库暂无记录";
+"collections.empty_detail" = "保存常用资料，随时查找。";
 
 // Shared scratchpad
-"scratch.title" = "草稿本";
+"scratch.title" = "便笺";
 "scratch.edit" = "编辑";
 "scratch.preview" = "预览";
 "scratch.image" = "插入图片";
@@ -517,15 +527,24 @@
 "scratch.local_error" = "本机保存失败，请复制内容备份后重试。";
 "scratch.offline" = "暂未同步，内容已留在本机，将自动重试。";
 "scratch.upload_error" = "图片上传失败，请检查网络、容量和图片大小后重试。";
-"scratch.finish_current" = "请先完成当前草稿的同步或冲突处理。";
+"scratch.finish_current" = "请先完成当前便笺的同步或冲突处理。";
 "scratch.no_copies" = "没有冲突副本";
-"scratch.restore" = "恢复到草稿";
+"scratch.restore" = "恢复到便笺";
 "scratch.delete_copy" = "删除这份冲突副本？此操作不能撤销。";
 "scratch.insert" = "插入";
-"scratch.delete_image" = "删除这张未使用图片？其他设备离线草稿可能仍需它，请先确认。";
-"scratch.image_in_use" = "图片仍被记录、草稿或冲突副本引用，或删除暂时失败。";
-"scratch.editor" = "Markdown 草稿";
+"scratch.delete_image" = "删除这张未使用图片？其他设备的离线便笺可能仍需它，请先确认。";
+"scratch.image_in_use" = "图片仍被记录、便笺或冲突副本引用，或删除暂时失败。";
+"scratch.editor" = "Markdown 便笺";
 "scratch.placeholder" = "记下想法，整理思路。\n支持 Markdown，可粘贴或插入图片。";
+"scratch.too_long" = "便笺最多保存 250,000 个字符。内容已保留在本机，请缩短后自动同步。";
+"scratch.editor_error" = "暂时无法保存这次编辑，请保留当前页面并重试。";
+"scratch.previous" = "上一处";
+"scratch.next" = "下一处";
+"scratch.drag" = "移动图片";
+"scratch.move_left" = "左移";
+"scratch.move_right" = "右移";
+"scratch.undo" = "撤销";
+"scratch.redo" = "重做";
 
 // Update reminders
 "updates.idle" = "检查是否有新版本";

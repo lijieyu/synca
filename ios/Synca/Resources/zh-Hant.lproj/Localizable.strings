@@ -89,6 +89,7 @@
 "access.current_free_summary" = "今日 %d/%d";
 "access.free_daily_rule" = "每天新增 20 條記錄";
 "access.free_title" = "免費版";
+"access.upgrade_short" = "升級";
 "access.trial_rule" = "試用期內不限量記錄 · 剩餘 %d 天";
 "access.free_rule" = "每天最多新增 %d 條消息";
 "access.free_usage" = "今日使用：%d/%d";
@@ -284,6 +285,12 @@
 "message_edit.discard_title" = "放棄修改？";
 "message_edit.discard" = "放棄修改";
 "message_edit.keep" = "繼續編輯";
+"message_edit.delete_empty" = "刪除這筆空白記錄？";
+"message_edit.remove_image" = "移除圖片";
+"message_edit.move_left" = "向前移動";
+"message_edit.move_right" = "向後移動";
+"message_edit.image_invalid" = "最多選擇 12 張支援的圖片，每張不超過 50 MB。";
+"message_edit.image_actions" = "圖片操作";
 "photo_save.permission_denied" = "請在系統設定中允許 Synca 新增照片，以儲存這張圖片。";
 "photo_save.failed" = "無法將這張圖片儲存到相簿，請重試。";
 
@@ -413,6 +420,8 @@
 "search.empty" = "沒有找到相關記錄";
 "search.completed" = "已完成";
 "search.open_hint" = "前往原記錄";
+"search.note_hint" = "查看便箋中的相符項目";
+"search.note_matches" = "便箋中有 %d 個相符項目";
 "search.located" = "已定位到原記錄";
 
 "search.count" = "找到 %ld 筆記錄";
@@ -492,15 +501,16 @@
 "email_auth.signup_agreement" = "未註冊的電子郵件驗證後將自動建立帳號。繼續即表示你同意%@和%@。";
 
 // Long-term collections
-"collections.title" = "收藏";
-"collections.category" = "分類";
+"collections.title" = "資料庫";
+"collections.category" = "資料庫分類";
 "collections.all" = "全部分類";
-"collections.move" = "移入收藏";
-"collections.saved" = "已移入收藏";
-"collections.empty" = "長期保存資料，在這裡新增或從待辦移入。";
+"collections.move" = "移入資料庫";
+"collections.saved" = "已移入資料庫";
+"collections.empty" = "資料庫暫無記錄";
+"collections.empty_detail" = "儲存常用資料，隨時查找。";
 
 // Shared scratchpad
-"scratch.title" = "草稿本";
+"scratch.title" = "便箋";
 "scratch.edit" = "編輯";
 "scratch.preview" = "預覽";
 "scratch.image" = "插入圖片";
@@ -517,15 +527,24 @@
 "scratch.local_error" = "本機儲存失敗，請複製內容備份後重試。";
 "scratch.offline" = "暫未同步，內容已留在本機，將自動重試。";
 "scratch.upload_error" = "圖片上傳失敗，請檢查網路、容量和圖片大小後重試。";
-"scratch.finish_current" = "請先完成目前草稿的同步或衝突處理。";
+"scratch.finish_current" = "請先完成目前便箋的同步或衝突處理。";
 "scratch.no_copies" = "沒有衝突副本";
-"scratch.restore" = "恢復到草稿";
+"scratch.restore" = "恢復到便箋";
 "scratch.delete_copy" = "刪除這份衝突副本？此操作不能撤銷。";
 "scratch.insert" = "插入";
-"scratch.delete_image" = "刪除這張未使用圖片？其他裝置離線草稿可能仍需它，請先確認。";
-"scratch.image_in_use" = "圖片仍被記錄、草稿或衝突副本引用，或刪除暫時失敗。";
-"scratch.editor" = "Markdown 草稿";
+"scratch.delete_image" = "刪除這張未使用圖片？其他裝置的離線便箋可能仍需它，請先確認。";
+"scratch.image_in_use" = "圖片仍被記錄、便箋或衝突副本引用，或刪除暫時失敗。";
+"scratch.editor" = "Markdown 便箋";
 "scratch.placeholder" = "記下想法，整理思路。\n支援 Markdown，可貼上或插入圖片。";
+"scratch.too_long" = "便箋最多儲存 250,000 個字元。內容已保留在本機，請縮短後自動同步。";
+"scratch.editor_error" = "暫時無法儲存這次編輯，請保留目前頁面並重試。";
+"scratch.previous" = "上一處";
+"scratch.next" = "下一處";
+"scratch.drag" = "移動圖片";
+"scratch.move_left" = "左移";
+"scratch.move_right" = "右移";
+"scratch.undo" = "復原";
+"scratch.redo" = "重做";
 
 // Update reminders
 "updates.idle" = "檢查是否有新版本";
