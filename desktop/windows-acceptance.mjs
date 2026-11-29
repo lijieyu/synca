@@ -2,7 +2,7 @@
 // synthetic loopback fixture. Release ZIP/Setup/MSIX bytes are never modified.
 import fs from 'node:fs/promises';import path from 'node:path';import os from 'node:os';
 import assert from 'node:assert/strict';import {createHash} from 'node:crypto';import {spawn,execFileSync} from 'node:child_process';
-import {verifySquirrel} from './windows-squirrel-acceptance.mjs';
+import {verifyWindowsInstall} from './windows-install-acceptance.mjs';
 import {extractAll,createPackage} from '@electron/asar';import {_electron} from 'playwright-core';
 if(process.platform!=='win32'||!['x64','arm64'].includes(process.arch))throw Error('Run on Windows x64 or ARM64');
 const arch=process.arch;
@@ -22,7 +22,7 @@ async function instrument(source,name,inPlace=false){
  const entry=`const {app,session,net}=require('electron');const fs=require('node:fs/promises'),path=require('node:path');
 // Observe the real legacy defaults; no userData/sessionData/appData overrides.
 if(app.getVersion()==='1.2.0'){const syncFS=require('node:fs');const profile=app.getPath('userData');if(syncFS.existsSync(profile)&&syncFS.readdirSync(profile).length)throw Error('Legacy profile must be empty on this disposable runner');}
-const proxy=async(request,options={})=>{const url=new URL(typeof request==='string'?request:request.url);if(url.origin!=='https://synca.haerth.cn')return new Response(null,{status:403});if(url.pathname==='/app-updates')return Response.json({schema:1,windows:process.env.SYNCA_CI_RELEASE?{[process.arch]:JSON.parse(await fs.readFile(process.env.SYNCA_CI_RELEASE,'utf8'))}:{}});if(url.pathname.endsWith('-Setup.exe')&&process.env.SYNCA_CI_SETUP)return new Response(await fs.readFile(process.env.SYNCA_CI_SETUP));if(url.pathname.endsWith('/Synca-1.2.2-full.nupkg')&&process.env.SYNCA_CI_PACKAGE)return new Response(await fs.readFile(process.env.SYNCA_CI_PACKAGE));const response=await fetch('http://127.0.0.1:54671'+url.pathname+url.search,{method:options.method??request.method??'GET',headers:options.headers??request.headers,body:options.body,redirect:'error'});return response;};
+const proxy=async(request,options={})=>{const url=new URL(typeof request==='string'?request:request.url);if(url.origin!=='https://synca.haerth.cn')return new Response(null,{status:403});if(url.pathname==='/app-updates')return Response.json({schema:1,windowsStore:{version:'1.2.2',storeURL:'https://apps.microsoft.com/detail/9PJ7VZ48QM81'},windows:process.env.SYNCA_CI_RELEASE?{[process.arch]:JSON.parse(await fs.readFile(process.env.SYNCA_CI_RELEASE,'utf8'))}:{}});if(url.pathname.endsWith('-Setup.exe')&&process.env.SYNCA_CI_SETUP)return new Response(await fs.readFile(process.env.SYNCA_CI_SETUP));if(url.pathname.endsWith('/Synca-1.2.2-full.nupkg')&&process.env.SYNCA_CI_PACKAGE)return new Response(await fs.readFile(process.env.SYNCA_CI_PACKAGE));const response=await fetch('http://127.0.0.1:54671'+url.pathname+url.search,{method:options.method??request.method??'GET',headers:options.headers??request.headers,body:options.body,redirect:'error'});return response;};
 net.fetch=proxy;
 const {autoUpdater}=require('electron');autoUpdater.on('error',error=>console.warn('CI_UPDATE_ERROR',error.stack));for(const name of ['checking-for-update','update-available','update-not-available','update-downloaded'])autoUpdater.on(name,()=>console.warn('CI_UPDATE_EVENT',name));
 require('./local-ui.cjs').installLocalUI=(ses,cfg)=>{
@@ -35,6 +35,7 @@ require('./local-ui.cjs').installLocalUI=(ses,cfg)=>{
 };
 app.on('browser-window-created',(_event,window)=>window.webContents.on('did-finish-load',async()=>{if(app.getVersion()==='1.2.2'){const values=await window.webContents.executeJavaScript('({authToken:localStorage.getItem("authToken"),draft:localStorage.getItem("synca.ci.unsent")})');await fs.writeFile(path.join(process.env.SYNCA_CI_APPDATA,'launch-1.2.2.json'),JSON.stringify({...values,version:app.getVersion(),profile:app.getPath('userData')}));}}));
 if(require('node:fs').existsSync(path.join(__dirname,'updater.cjs'))){const updaterModule=require('./updater.cjs'),originalInstallUpdater=updaterModule.installUpdater;updaterModule.installUpdater=(...args)=>{const controller=originalInstallUpdater(...args);if(controller){const install=controller.install.bind(controller),dispose=controller.dispose.bind(controller);controller.install=()=>{console.warn('CI_INSTALL_CONTROLLER',JSON.stringify({disposed:controller.disposed,state:controller.state}));return install();};controller.dispose=()=>{console.warn('CI_DISPOSE_CONTROLLER',new Error().stack);return dispose();};}return controller;};}
+globalThis.syncaCIOpened=[];require('electron').shell.openExternal=async url=>{globalThis.syncaCIOpened.push(url);};
 globalThis.syncaCIWindowBounds=async()=>{try{return await require('./capture/main.cjs').windowBounds();}catch(e){console.warn('CI_BOUNDS_ERROR',JSON.stringify({code:e.code,killed:e.killed,signal:e.signal,stdout:e.stdout,stderr:e.stderr}));throw e;}};
 require('./${metadata.main}');`;
  await fs.writeFile(path.join(unpacked,'ci-entry.cjs'),entry);metadata.main='ci-entry.cjs';await fs.writeFile(path.join(unpacked,'package.json'),JSON.stringify(metadata));await fs.rm(archive);await createPackage(unpacked,archive);
@@ -72,14 +73,15 @@ try{
  await page.locator('[data-message-id]').first().waitFor();evidence.checks.push({name:'1.2.0 → 1.2.1 profile: auth token, cookie, localStorage, IndexedDB, preferences, file',passed:true});
  await running.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(1440,900));
  await page.screenshot({path:path.join(out,'windows-tasks-zh-CN.png')});
- await page.getByRole('button',{name:'收藏',exact:true}).click();await page.locator('.collection-filter').waitFor();await page.screenshot({path:path.join(out,'windows-collections-zh-CN.png')});
- await page.getByRole('button',{name:'草稿本',exact:true}).click();const editor=page.locator('.scratchpad textarea');await editor.waitFor();await page.waitForFunction(()=>document.querySelector('.scratchpad textarea')?.value.includes('随时接着写'));
- await editor.fill((await editor.inputValue())+'\n\nWindows：自动保存与同步回归。');await page.getByRole('button',{name:'预览',exact:true}).click();await page.getByText('已同步',{exact:true}).waitFor();await page.screenshot({path:path.join(out,'windows-scratchpad-zh-CN.png')});
- await page.evaluate(()=>localStorage.setItem('synca.appearance','dark'));await page.reload();await page.getByRole('button',{name:'收藏',exact:true}).click();await page.locator('.collection-filter').waitFor();await page.screenshot({path:path.join(out,'windows-collections-dark-zh-CN.png')});
+ await page.getByRole('button',{name:'资料库',exact:true}).click();await page.locator('.collection-filter').waitFor();await page.screenshot({path:path.join(out,'windows-library-zh-CN.png')});
+ await page.getByRole('button',{name:'便笺',exact:true}).click();const editor=page.locator('.scratch-editor[contenteditable=true]');await editor.waitFor();await page.waitForFunction(()=>document.querySelector('.scratch-editor')?.textContent.includes('随时接着写'));
+ const saved=page.waitForResponse(r=>new URL(r.url()).pathname==='/scratchpad'&&r.request().method()==='PUT'&&r.ok());await editor.fill((await editor.innerText())+'\n\nWindows：自动保存与同步回归。');await page.keyboard.press('Control+s');await saved;await page.locator('.scratch-save-status time').waitFor();
+ await page.reload();await page.locator('.scratch-editor').getByText('Windows：自动保存与同步回归。',{exact:false}).waitFor();await page.screenshot({path:path.join(out,'windows-note-zh-CN.png')});
+ await page.evaluate(()=>localStorage.setItem('synca.appearance','dark'));await page.reload();await page.getByRole('button',{name:'资料库',exact:true}).click();await page.locator('.collection-filter').waitFor();await page.screenshot({path:path.join(out,'windows-library-dark-zh-CN.png')});
  await page.evaluate(()=>{localStorage.setItem('synca.language','en');localStorage.setItem('synca.appearance','light')});await page.reload();
- await page.getByRole('button',{name:'Collections',exact:true}).click();await page.locator('.collection-filter').waitFor();await page.screenshot({path:path.join(out,'windows-collections-en-US.png')});
- await page.getByRole('button',{name:'Scratchpad',exact:true}).click();await page.locator('.scratchpad textarea').waitFor();await page.getByRole('button',{name:'Preview',exact:true}).click();await page.screenshot({path:path.join(out,'windows-scratchpad-en-US.png')});
- evidence.checks.push({name:'Windows collections, Markdown autosave/preview, light/dark, Chinese/English UI',passed:true});
+ await page.getByRole('button',{name:'Library',exact:true}).click();await page.locator('.collection-filter').waitFor();await page.screenshot({path:path.join(out,'windows-library-en-US.png')});
+ await page.getByRole('button',{name:'Scratchpad',exact:true}).click();await page.locator('.scratch-editor[contenteditable=true]').waitFor();await page.screenshot({path:path.join(out,'windows-note-en-US.png')});
+ evidence.checks.push({name:'Windows library, WYSIWYG note save/reload, light/dark, Chinese/English UI',passed:true});
  let captureOverlay;
  try {
  evidence.captureEnvironment=await running.evaluate(async({screen,desktopCapturer})=>{const started=Date.now(),windows=await globalThis.syncaCIWindowBounds();return {windowEnumerationMs:Date.now()-started,displays:screen.getAllDisplays(),windows,sources:(await desktopCapturer.getSources({types:['screen'],thumbnailSize:{width:320,height:180}})).map(s=>({id:s.id,displayId:s.display_id,size:s.thumbnail.getSize(),empty:s.thumbnail.isEmpty()}))};});
@@ -94,10 +96,10 @@ try{
  evidence.checks.push({name:'Windows native capture region/rectangle/clipboard/cancel',passed:true,clipboardSize:copied.size});
  }catch(error){if(captureOverlay&&!captureOverlay.isClosed()){await captureOverlay.screenshot({path:path.join(out,'windows-capture-failure.png')}).catch(()=>{});evidence.captureErrorHint=await captureOverlay.locator('#hint').textContent().catch(()=>null);}evidence.failures.push({name:'native capture',error:error.stack});}
  await close();
- try{await verifySquirrel({stage,appData,out,instrument,launch,close,evidence,currentExe});}catch(error){evidence.failures.push({name:'native Squirrel',error:error.stack});await close().catch(()=>{});}
+ try{await verifyWindowsInstall({stage,appData,out,instrument,launch,close,evidence,currentExe,opened:()=>running.evaluate(()=>globalThis.syncaCIOpened)});}catch(error){evidence.failures.push({name:'native installer and Store updates',error:error.stack});await close().catch(()=>{});}
  const storeExe=await instrument(path.resolve(`dist/store-app/Synca Electron-win32-${arch}`),'store-runtime');page=await launch(storeExe);
  assert.equal(await running.evaluate(({app})=>app.getPath('userData')),path.join(path.dirname(oldProfile.profile),'Synca Store'));
- assert.equal(await page.evaluate(()=>typeof window.syncaDesktop.updateAction),'undefined');assert.equal(await page.evaluate(()=>localStorage.getItem('authToken')),null);evidence.checks.push({name:'Store marker runtime: isolated profile and no updater bridge',passed:true});await close();
+ assert.equal((await page.evaluate(()=>window.syncaDesktop.updateAction('check'))).phase,'available');for(const action of ['download','install'])await assert.rejects(page.evaluate(action=>window.syncaDesktop.updateAction(action),action),/Invalid update request/);assert.equal(await page.evaluate(()=>localStorage.getItem('authToken')),null);evidence.checks.push({name:'Store marker runtime: isolated profile, Store metadata and no in-app installer',passed:true});await close();
  assert.equal(evidence.failures.length,0,JSON.stringify(evidence.failures));
  evidence.result='passed';
 } catch(error){evidence.result='failed';evidence.error=error.stack;throw error;}
