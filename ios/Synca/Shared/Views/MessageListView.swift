@@ -1084,7 +1084,10 @@ struct MessageListView: View {
                 .frame(maxHeight:.infinity)
                 .background(Color(uiColor:.secondarySystemBackground).ignoresSafeArea())
                 .offset(x: offset)
-                .simultaneousGesture(DragGesture(minimumDistance: 12)
+                .accessibilityAction(.escape) { toggleDrawer(false) }
+                .accessibilityElement(children: .contain)
+            }
+            .simultaneousGesture(DragGesture(minimumDistance: 12)
                     .updating($drawerGestureActive) { _, active, _ in active = true }
                     .onChanged { value in
                         if categorySwipeIsHorizontal == nil {
@@ -1098,9 +1101,6 @@ struct MessageListView: View {
                         guard categorySwipeIsHorizontal == true else { return }
                         toggleDrawer(value.predictedEndTranslation.width > -width * 0.4)
                     })
-                .accessibilityAction(.escape) { toggleDrawer(false) }
-                .accessibilityElement(children: .contain)
-            }
             .allowsHitTesting(drawerOpen)
             .accessibilityHidden(!drawerOpen)
             .onAppear { drawerWidth = width }

@@ -33,4 +33,26 @@ final class DrawerGestureTests: XCTestCase {
         XCTAssertFalse(app.buttons["drawer-settings"].isHittable, "A mostly vertical edge drag must remain a scroll")
         XCTAssertGreaterThan(abs(anchor.frame.midY - cancelledY), 20, "Ordinary vertical scrolling must remain responsive")
     }
+    func testScrimDismissesBySwipeAndTapWithoutMovingFeed() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-appLanguage", "zh-Hans", "-appAppearance", "light"]
+        app.launch()
+        XCTAssertTrue(app.buttons["phone-categories"].waitForExistence(timeout: 12))
+        drag(app, from: CGVector(dx: 0.5, dy: 0.4), to: CGVector(dx: 0.5, dy: 0.67))
+        let anchor = try marker(app); let y = anchor.frame.midY
+        app.buttons["phone-categories"].tap()
+        XCTAssertTrue(app.buttons["drawer-settings"].waitForExistence(timeout: 4))
+        drag(app, from: CGVector(dx: 0.96, dy: 0.55), to: CGVector(dx: 0.20, dy: 0.54))
+        XCTAssertFalse(app.buttons["drawer-settings"].isHittable, "Left swipe beginning in scrim must dismiss")
+        XCTAssertEqual(anchor.frame.midY, y, accuracy: 2)
+        app.buttons["phone-categories"].tap()
+        drag(app, from: CGVector(dx: 0.96, dy: 0.55), to: CGVector(dx: 0.90, dy: 0.55), hold: 1)
+        XCTAssertTrue(app.buttons["drawer-settings"].isHittable, "Short drag must settle open")
+        drag(app, from: CGVector(dx: 0.96, dy: 0.40), to: CGVector(dx: 0.94, dy: 0.65))
+        XCTAssertTrue(app.buttons["drawer-settings"].isHittable, "Vertical scrim drag must not dismiss")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.55)).tap()
+        XCTAssertFalse(app.buttons["drawer-settings"].isHittable, "Scrim tap remains supported")
+        XCTAssertEqual(anchor.frame.midY, y, accuracy: 2)
+    }
+
 }
