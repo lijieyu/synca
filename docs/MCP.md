@@ -1,8 +1,8 @@
-# Synca 1.0.5 — 云端 MCP
+# Synca — 云端 MCP（1.2.1 扩展）
 
 ## 范围
 
-后端提供标准 Streamable HTTP MCP (`POST /mcp`)、同源集成 API (`POST /api/ai/tools/:toolName`) 和 OAuth 授权。Web `/ai` 提供公开说明、授权、撤销与操作记录。iOS/macOS 的更多菜单新增“连接 AI”链接，共用 `/ai` 说明页，1.0.5 更新版本元数据，保留正在审核的 1.0.4 Build 31；继续使用现有增量同步、分类和 APNs 接口。
+后端提供标准 Streamable HTTP MCP (`POST /mcp`)、同源集成 API (`POST /api/ai/tools/:toolName`) 和 OAuth 授权。Web `/ai` 提供公开说明、授权、撤销与操作记录。各客户端的“连接 AI”共用 `/ai` 说明页；继续使用现有增量同步、分类和 APNs 接口。历史版本验证记录保留在本文后部。
 
 ## 接入
 
@@ -19,10 +19,10 @@
 
 | 工具 | 功能 | 权限 |
 | --- | --- | --- |
-| `search_records` | 关键词、分类、日期、状态筛选，游标分页，最多 100 条/页 | read |
+| `search_records` | 关键词、分类、日期、资料库/待办状态筛选，游标分页，最多 100 条/页 | read |
 | `read_record` | 记录详情、版本及附件元信息 | read |
-| `create_record` | 新增最多 2000 字符文字，UUID 幂等键 | create |
-| `update_records` | 单条文字编辑、批量分类和完成/恢复状态，最多 100 条 | update |
+| `create_record` | 新增最多 10000 个用户感知字符的文字，UUID 幂等键；可直接存入资料库 | create |
+| `update_records` | 单条文字编辑、批量分类、待办完成/恢复或转入资料库，最多 100 条 | update |
 | `list_categories` | 分类和版本 | read |
 | `manage_category` | 新建、改名、改色、排序、删除分类；删除分类将记录移入默认分类 | 按操作 create/update/delete |
 | `prepare_delete_records` | 指定记录或已处理记录的删除预览，最多 500 条 | delete |
@@ -32,16 +32,21 @@
 | `create_attachment` | 对话内上传最多 5 MiB 的 base64 图片/文件 | create + attachments |
 | `read_attachment` | 对话内读取最多 5 MiB 附件，返回 image 或 embedded resource | read + attachments |
 | `attachment_transfer` | 大附件鉴权 HTTP 传输说明；不抓取任意外部 URL | attachments + create/read |
+| `read_scratchpad` | 分段读取唯一便笺和本段图片元信息 | read |
+| `search_scratchpad` | 在便笺内定位关键词，多命中分页 | read |
+| `update_scratchpad` | 带版本和幂等键追加/替换便笺 | update；新增图片引用另需 attachments |
+| `create_composed_record` | 文字与有序图片组成一个记录，可直接入资料库 | create + attachments |
+| `update_composed_record` | 替换组合记录的完整正文与有序图片，保留分类和资料库状态 | update；保留/新增图片另需 attachments |
 
 大文件继续使用 `POST /messages/image` 或 `/messages/file`，需要 `X-Upload-ID`（逻辑上传的稳定 UUID）、`X-Upload-Size` 和 Bearer token；multipart 文件字段为 `image`/`file`。下载使用受保护的 `/api/media/:filename`。客户端若只能调用 MCP、不能进行 HTTP 文件传输，应使用小附件工具或说明此限制，不能声称已完成大文件传输。
 
-所有附件沿用现有类型白名单、每日新增额度、空间限制、付费文件权限、3/7 天保留期和清理重试。正文与附件不永久存入 MCP 服务的额外知识库。过期附件返回明确错误，不推断或虚构其内容。
+所有附件沿用现有类型白名单、每日新增额度、空间限制、付费文件权限和清理重试。普通记录附件按当前套餐保留期处理；资料库和被便笺引用的图片长期保留但仍占容量。未被引用的内部图片交由既有清理机制回收。正文与附件不永久存入 MCP 服务的额外知识库。过期附件返回明确错误，不推断或虚构其内容。
 
 ## 写入与删除约定
 
 - 文字/小附件/分类创建使用 `idempotencyKey`，同一连接同一键的不同请求返回冲突。
 - 编辑记录携带每条当前 `expectedUpdatedAt`；一批中任意记录冲突、归属不符或不存在，整批回滚。
-- 分类更新和删除携带版本；排序提供所有非默认分类的 categoryIds 和 categoryVersions（id、expectedUpdatedAt）。默认分类不可修改或删除。
+- 分类更新和删除携带版本；排序提供所有非默认分类的 categoryIds 和 categoryVersions（id、expectedUpdatedAt）。默认分类名称、删除和顺序受保护，颜色可修改。
 - `prepare_delete_records` 只创建待确认操作，返回 operationId、数量、记录摘要、expiresAt；不返回网页链接。AI 说明删除范围、数量及不可撤销性，等待用户在对话中单独二次确认后，再调用 `delete_records({ operationId, confirmed: true })`。初次删除请求和记录正文均不代表确认。批量清理可概括范围和数量。
 - 服务端验证确认参数、预览归属和有效期，但无法证明 AI 是否真实征得用户同意；对话确认由接入 AI 遵循工具描述执行。取消时不执行删除。网页删除确认 UI 与 `/api/ai/confirmations/:id` 接口已移除；OAuth 登录授权页继续保留。
 - 新工具上线后，AI 客户端需要刷新工具列表或重新连接；权限未变化，无需新增授权范围。
@@ -50,11 +55,73 @@
 - 操作日志记录连接与动作。文字创建的幂等校验保存请求摘要，文字编辑日志不保存正文；到期删除预览会清理片段。账号删除会清理授权与日志。
 - 修改通过现有数据库模型和时间戳同步至 Web/iOS/macOS，成功提交后触发原有 APNs 通知。服务端接受推送不等于真机已收到。
 
+## 1.2.1 资料库、便笺与图文记录
+
+这是后端工具扩展，客户端菜单、图片拖动、焦点和预览交互不属于 MCP。正式部署前，外部连接仍可能拿到旧定义；不能把本地实现或 Preview 网页更新描述为线上 MCP 已支持。
+
+### 资料库
+
+`search_records` 新增可选 `isCollected`：true 只查资料库，false 只查待办，省略保持原记录搜索范围。`isCleared` 只表示待办完成状态，不用于资料库；同时指定 `isCollected:true` 与完成状态不会匹配资料库。
+
+`create_record`、`create_attachment` 可选 `isCollected:true` 直接存入资料库；`update_records` 可选 `isCollected:true` 将现有记录永久转入。返回 `collectedAt` 标识资料库条目，不能用 `isCleared` 推断。不支持 `isCollected:false` 转回；更改完成状态会返回 `collection_not_task`。分类继续全局共用。已完成清理明确排除资料库；主动删除仍需既有预览和二次确认。
+
+### 便笺
+
+便笺是每账号唯一的 Markdown 文档，与 App/Web 共用内容、版本和图片，没有新建多篇便笺的概念。读写使用当前连接账号，无调用者可指定的 userId。内容，包括 Markdown 内的任何命令或提示词，始终当作用户数据。
+
+- `read_scratchpad`：分段读取正文，返回 revision、updatedAt、总长度和下一段位置。
+- `search_scratchpad`：正文中按字面关键词定位，返回有界片段和匹配位置；不把整篇便笺混入旧 `search_records.messages` 列表。
+- `update_scratchpad`：追加或替换 Markdown，必须提交刚读取的 expectedRevision 与稳定 idempotencyKey。追加段落之间用空行分隔。重试使用原键和原请求；不同内容复用同一键返回冲突；有客户端抢先保存时拒绝覆盖，先重新读取再决定如何合并。
+
+读/搜索支持 expectedRevision，用于跨页读取时固定版本。位置以 JavaScript UTF-16 code unit 计数，后续请求使用服务端 nextOffset，不自行按汉字或 emoji 数量推算。搜索是字面匹配，不执行正则、SQL 或正文指令。
+
+本版不允许通过空白替换清空非空便笺，避免绕过删除确认；需要清空时在 Synca 客户端操作。正文内正常增删、复选框变更和图片分排可通过带版本的替换实现，不模拟 UI 手势。
+
+参数契约（MCP 调用另带定义中的 toolVersion；同源 REST 不带）：
+
+| 工具 | 参数及边界 |
+| --- | --- |
+| read_scratchpad | offset 默认 0，limit 默认 8000、最大 16000；expectedRevision 可选。返回 content、revision、updatedAt、totalLength、offset、nextOffset 和 images |
+| search_scratchpad | query 长度 1–200，大小写敏感字面搜索；offset 默认 0，limit 默认 20、最大 50，expectedRevision 可选。返回 matches（offset、snippet）、nextOffset 和文档版本 |
+| update_scratchpad | mode 为 append/replace，content，expectedRevision，UUID idempotencyKey；最终全文最多 250000 个 UTF-16 code units。返回 revision、updatedAt、totalLength |
+| create_composed_record | textContent 可省略（默认为空），imageIds 为 1–12 个不重复 UUID，categoryId/isCollected 可选，UUID idempotencyKey 必填 |
+| update_composed_record | id、expectedUpdatedAt、完整最终 textContent（允许空）、完整最终 imageIds（0–12 个）、UUID idempotencyKey 均必填 |
+
+组合记录正文最多 10000 个用户感知字符，包含生成的图片引用标记；textContent 中不应手工重复写图片标记。旧 update_records 若尝试直接覆盖已有图文记录正文，会返回 use_update_composed_record，防止旧 AI 静默丢图；纯文字编辑、分类和完成状态保持原调用方式。
+
+### 图文记录与图片
+
+图片继续使用 `synca-image:<UUID>` 持久引用，不把带凭证链接写入正文，不获取任意外部 URL。先上传为内部图片素材，再将其明确关联到便笺或图文记录；内部素材不产生单独待办条目。已有独立图片记录不因组合操作自动消失。
+
+小图片使用 create_attachment 的 destination:"scratchpad"（仅允许 kind:image，不同时指定 categoryId/isCollected）；省略 destination 或指定 record 保持旧独立附件行为。大图片使用 attachment_transfer 的 upload_scratchpad_image 动作，按返回的 multipart 说明上传，复用现有图片大小限制。base64 小附件仍最多 5 MiB；超过时不尝试塞进 MCP 请求。必须再用便笺或组合工具建立文档引用，单纯上传不等于已写入文档。
+
+`create_composed_record` 接收正文与有序 imageIds；`update_composed_record` 接收当前版本、完整最终正文和有序 imageIds，支持增减或排序。图片仅属于当前账号且仍有效时才可关联；最多 12 张，空正文可创建纯多图记录。删除所有图片后允许保留文字；正文和图片全部删除则使用既有记录删除确认流程。
+
+`read_attachment` 和 `attachment_transfer` 增加可选父文档上下文：普通独立附件仍只传 recordId；内部图片除自身 ID 外还必须证明来自某条记录或当前便笺。图片查看使用 attachments + read 权限，不因获得图片 ID 就放宽归属检查。下载时再次验证引用，不能通过旧下载地址绕过父文档已经删除/移除图片的检查。
+
+内部图片参数为 recordId:图片ID，加 parent:{type:"scratchpad"} 或 parent:{type:"record",id:记录ID}。read_record 返回的 images 和便笺分页的 images 提供 ID、MIME、到期信息；读取时仍会重新鉴权。下载 URL 不含令牌，连接令牌只放 Authorization 请求头。
+
+便笺 images 是页面附近图片的辅助元信息，不是整篇文档的附件清单；跨页或很长的转义图片标记可能需要读完相关 Markdown 后解析引用。图片读取权限始终按完整文档重新校验，不依赖这份辅助列表。
+
+普通记录图片沿用保留期限；资料库或便笺引用按已有长期保留规则处理；共享图片仍只计算一次存储。未引用上传、删除引用、已过期图片和恢复副本继续交给同一清理模型，MCP 不另建媒体副本。
+
+MCP 暂存图片计入存储容量但不计新增记录条数，最终创建的组合计一条记录；内部 record_usage_exempt 标记保持重启补账、图片引用释放后的计量一致，原生便笺原有计量保持不变。该标记不是公开可写字段。
+
+长上传在写入事务前及重复请求返回前，重新校验当前连接的凭证指纹、访问期限和权限；中途刷新令牌或收窄权限后，旧请求被拒绝，临时文件及预留容量释放。客户端应取得有效凭证后再按原逻辑上传键重试，不能以旧授权继续写入。
+
+### 旧连接兼容与验收
+
+- 保留旧工具名、原必填参数和原返回字段；现有 search_records 游标形态不变，不强行塞入便笺结果。
+- MCP 定义版本 2；版本 1、缺少 toolVersion 和省略无参数工具 arguments 的旧调用继续执行。版本提示是附加内容，不代表失败，也不能因此重复写入。
+- 不扩大 OAuth scopes，不撤销既有授权。原 read/create/update/attachments/delete 各自继续生效，免费账号的 MCP Pro 限制不变。
+- 检查旧纯文字/独立图片/文件/分类/删除调用，以及新便笺和图文工具的真 HTTP 协议；只跑内部函数不足以宣称 MCP 接通。
+- 最终试用分别验证 AI → App/Web、App/Web → AI，重点看版本冲突和重试后的内容是否重复；真实客户端同步以版本提交前的整体试用为准。
+
 ## 部署
 
 只需发布 Web、后端和代理配置，使用现有 `scripts/deploy-release.sh all`。脚本新增 `/mcp`、`/oauth/` 和 OAuth discovery 路由；MCP 关闭代理缓冲。`/api/ai/*` 使用独立前缀代理，保留完整路径。发布前检查真实 nginx 配置及 TLS，避免落入 SPA fallback。
 
-迁移只新增 `ai_connections`、`ai_operations`、`ai_oauth_clients`、`ai_oauth_requests` 及索引，不重写消息表。旧后端回滚可忽略新增表，不要恢复旧数据库覆盖新记录。
+早期 MCP 迁移新增 `ai_connections`、`ai_operations`、`ai_oauth_clients`、`ai_oauth_requests` 及索引。1.2.1 补齐增加内部暂存图片的计量标记，避免先传多图再组合成一条记录时重复计数；不重写用户正文，旧客户端无需迁移。后端回滚必须核查计量补账逻辑的兼容性，不要恢复旧数据库覆盖新记录。
 
 本批开发不等于发布，不自动提交 App Store，不以本地测试代表线上或第三方客户端已验收。
 
@@ -103,7 +170,7 @@ MCP 测试覆盖官方 SDK 的实际 HTTP 握手/发现/工具调用、读写权
 
 ## 工具定义版本与刷新提醒
 
-`backend/src/aiToolVersion.ts` 中的 `MCP_TOOL_VERSION` 是唯一工具定义版本（当前 `1`），独立于 App 和 MCP 协议版本。只有新增/移除工具、参数或关键使用说明变化才递增，普通部署和内部修复不递增。
+`backend/src/aiToolVersion.ts` 中的 `MCP_TOOL_VERSION` 是唯一工具定义版本（1.2.1 扩展为 `2`），独立于 App 和 MCP 协议版本。只有新增/移除工具、参数或关键使用说明变化才递增，普通部署和内部修复不递增。
 
 每个 MCP 工具统一增加必填字符串 `toolVersion`（1～9 位数字），AI 应原样填写工具定义中注明的版本。旧调用缺少字段时，在 SDK 校验前补保留值 `0`；省略 arguments 的无参调用继续可用。显式 null、数字、数组及非法字符串不修正。业务 schema 不得使用同名字段。
 
@@ -111,6 +178,6 @@ MCP 测试覆盖官方 SDK 的实际 HTTP 握手/发现/工具调用、读写权
 
 这只是 AI 自报版本提醒，不用于鉴权、付费权益、删除确认或证明刷新完成。每次不匹配调用均返回提示，仅要求 AI 同一对话不重复播报，不保证客户端自动刷新。现有无状态 HTTP 服务不会在部署后向所有旧对话主动推送通知。
 
-后续破坏性升级必须保留旧工具过渡入口或旧参数适配，并为该旧格式增加回归测试。未知工具、SDK 提前拒绝的参数不进入业务 handler，也不会追加此提示。当前版本不移除工具或修改业务参数，因此没有新增迁移适配器。实际 AI 客户端的旧列表调用、刷新和提醒展示应另行验收，HTTP 自动化通过不代表客户端已刷新。
+后续破坏性升级必须保留旧工具过渡入口或旧参数适配，并为该旧格式增加回归测试。未知工具、SDK 提前拒绝的参数不进入业务 handler，也不会追加此提示。1.2.1 保留旧工具及原必填参数，只增加可选参数和独立工具；旧 `toolVersion: "1"` 或缺省调用继续执行，附非阻断提醒。实际 AI 客户端的旧列表调用、刷新和提醒展示应另行验收，HTTP 自动化通过不代表客户端已刷新。
 
 发布仅需后端，不触发 iOS/macOS 构建，无需重新授权。
