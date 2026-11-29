@@ -1,4 +1,8 @@
-.scratchpad{display:flex;flex-direction:column;flex:1;min-height:0;overflow:auto;color:var(--text-main)}
+.scratchpad{position:relative;display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden;color:var(--text-main)}
+.scratch-content{flex:1;min-height:0;overflow:auto;scroll-padding-block:64px}
+.scratch-sync-warning{display:inline-flex;align-items:center;gap:4px;width:84px;margin-left:8px;visibility:hidden;color:var(--text-secondary);overflow:hidden}
+.scratch-sync-warning[data-visible=true]{visibility:visible}
+.scratch-sync-warning svg{flex:none}
 .scratch-header-tools,.scratch-inline-header{display:flex;align-items:center;gap:12px;min-width:0}
 .scratch-inline-header{justify-content:flex-end;padding:12px 24px}
 .scratch-save-status{font-size:12px;line-height:1.4;color:var(--text-secondary);display:inline-flex;align-items:center;white-space:nowrap;font-variant-numeric:tabular-nums;min-width:108px}
@@ -10,7 +14,7 @@
 
 .calm-main .stream-heading:has(#scratch-header-time:not([hidden])){display:flex;align-items:baseline;gap:12px;min-width:0}
 #scratch-header-time{flex:none}
-.scratch-searchbar{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:flex-end;gap:4px;flex:none;min-height:40px;padding:4px 24px;background:var(--bg-color);border-bottom:1px solid var(--border-color);font-size:12px}
+.scratch-searchbar{position:absolute;top:8px;right:16px;z-index:2;display:flex;align-items:center;gap:4px;max-width:calc(100% - 32px);min-height:40px;padding:4px 6px;background:var(--bg-color);border:1px solid var(--border-color);border-radius:10px;box-shadow:0 3px 12px rgb(0 0 0 / .08);font-size:12px}
 .scratch-search-query{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:180px;color:var(--text-secondary);margin-right:8px}
 .scratch-search-count{min-width:42px;text-align:center;font-variant-numeric:tabular-nums;color:var(--text-secondary)}
 .scratch-searchbar button{display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--text-secondary);cursor:pointer}
@@ -19,5 +23,5 @@
 .scratch-searchbar button:focus-visible{outline:2px solid var(--accent-color);outline-offset:1px}
 .scratch-editor .note-match{background:color-mix(in srgb,var(--accent-color) 15%,transparent);border-radius:2px;scroll-margin-block:56px}
 .scratch-editor .note-match-current{background:color-mix(in srgb,var(--accent-color) 32%,transparent);box-shadow:0 0 0 1px var(--accent-color)}
-@media(max-width:600px){.scratch-searchbar{padding-inline:16px}.scratch-search-query{max-width:120px}}
+@media(max-width:600px){.scratch-searchbar{right:8px;max-width:calc(100% - 16px)}.scratch-search-query{max-width:100px}.scratch-sync-warning{width:14px;margin-left:6px}.scratch-sync-warning>span{display:none}}
 @media(pointer:coarse){.scratch-searchbar button{width:44px;height:44px}.scratch-editor .note-match{scroll-margin-block:64px}}
