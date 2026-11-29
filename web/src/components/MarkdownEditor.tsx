@@ -10,6 +10,7 @@ import {editorExtensions,OwnedImage,moveImage} from '../markdown/editorExtension
 import './MarkdownEditor.css';
 import {NoteSearch,noteSearchKey} from '../markdown/editorSearch';
 import {imageInsertion} from '../utils/imageGeometry';
+import {searchOverlayTop} from '../utils/searchOverlayPlacement';
 import {useTranslation} from 'react-i18next';
 import {GripVertical,X} from 'lucide-react';
 import {deleteOwnedImage} from '../utils/editorImageActions';
@@ -154,10 +155,17 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
  }
  const revealMatch=()=>requestAnimationFrame(()=>{
   if(!editor||editor.isDestroyed)return;
+  const scope=editor.view.dom.closest('.scratchpad'),overlay=scope?.querySelector<HTMLElement>('.scratch-searchbar'),scroller=scope?.querySelector<HTMLElement>('.scratch-content');
+  overlay?.style.removeProperty('top');
   const match=editor.view.dom.querySelector<HTMLElement>('.note-match-current');if(!match)return;
   match.scrollIntoView({block:'nearest',inline:'nearest'});
-  const scope=editor.view.dom.closest('.scratchpad'),overlay=scope?.querySelector<HTMLElement>('.scratch-searchbar'),scroller=scope?.querySelector<HTMLElement>('.scratch-content');
-  if(overlay&&scroller){const box=match.getBoundingClientRect(),cover=overlay.getBoundingClientRect();if(box.top<cover.bottom+8&&box.right>cover.left&&box.left<cover.right)scroller.scrollTop-=cover.bottom+8-box.top;}
+  if(overlay&&scroller&&scope){
+   const box=match.getBoundingClientRect(),cover=overlay.getBoundingClientRect();
+   if(box.top<cover.bottom+8&&box.bottom>cover.top&&box.right>cover.left&&box.left<cover.right)scroller.scrollTop-=cover.bottom+8-box.top;
+   // At scrollTop=0 there is no room to reveal a first-line match by scrolling.
+   const top=searchOverlayTop(match.getBoundingClientRect(),overlay.getBoundingClientRect(),scope.getBoundingClientRect());
+   if(top!==null)overlay.style.top=`${top}px`;
+  }
  });
  useImperativeHandle(ref,()=>({
   chooseImages:()=>fileInput.current?.click(),
