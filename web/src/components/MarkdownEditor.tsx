@@ -8,6 +8,7 @@ import {OwnedMarkdownImage} from './MarkdownImage';
 import {markdownToEditor,editorToMarkdown,type EditorNode} from '../markdown/editorDocument';
 import {editorExtensions,OwnedImage,moveImage} from '../markdown/editorExtensions';
 import './MarkdownEditor.css';
+import {imageInsertion} from '../utils/imageGeometry';
 import {useTranslation} from 'react-i18next';
 
 export interface MarkdownEditorHandle {chooseImages:()=>void;focusMatch:(text:string)=>boolean}
@@ -21,7 +22,7 @@ interface Props {
  placeholder:string;
  onCompositionChange?:(active:boolean)=>void;
 }
-type DropTarget={row:number;mode:'inside'|'before'|'after';index:number;element:HTMLElement};
+type DropTarget={row:number;mode:'inside'|'before'|'after';index:number;element:HTMLElement;lineLeft?:number};
 
 function imageDropTarget(view:EditorView,event:DragEvent):DropTarget|null {
  const element=(event.target as Element|null)?.closest<HTMLElement>('[data-image-row]');
@@ -35,13 +36,12 @@ function imageDropTarget(view:EditorView,event:DragEvent):DropTarget|null {
  const edge=Math.min(24,rect.height*.2);
  const mode=event.clientY<rect.top+edge?'before':event.clientY>rect.bottom-edge?'after':'inside';
  const children=[...element.querySelectorAll<HTMLElement>('[data-scratch-image]')];
- let index=children.findIndex(child=>{const r=child.getBoundingClientRect();return event.clientX<r.left+r.width/2;});
- if(index<0)index=children.length;
+ const {index,left}=imageInsertion(children.map(child=>child.getBoundingClientRect()),event.clientX);
  const row=view.posAtDOM(element,0)-1,at=view.state.doc.resolve(row);
  if(mode!=='inside'&&Array.from({length:at.depth},(_,i)=>at.node(i+1).type.name).some(n=>n==='tableCell'||n==='tableHeader')){
   const outer=view.nodeDOM(at.before(1));if(outer instanceof HTMLElement)return {row:at.before(1),mode,index:0,element:outer};
  }
- return {row,mode,index,element};
+ return {row,mode,index,element,lineLeft:left-rect.left};
 }
 
 export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function MarkdownEditor(props,ref){
@@ -54,7 +54,7 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
  const dropElement=useRef<HTMLElement|null>(null);
  const uploads=useRef(new Set<{pos:number}>());
  const fileInput=useRef<HTMLInputElement>(null);
- const clearDrop=()=>{dropElement.current?.removeAttribute('data-drop');dropElement.current=null;};
+ const clearDrop=()=>{dropElement.current?.removeAttribute('data-drop');dropElement.current?.style.removeProperty('--drop-left');dropElement.current=null;};
  function ImageView({node,getPos,editor}:NodeViewProps){
   const lift=()=>{
    const from=getPos();if(from===undefined)return;
@@ -63,8 +63,8 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
    const tr=moveImage(editor.state.tr,from,resolved.before(),'after',0);if(tr)editor.view.dispatch(tr);
   };
   return <NodeViewWrapper as="div" data-scratch-image="" data-drag-handle="" draggable onDragStartCapture={(event:React.DragEvent)=>{
-   dragged.current=getPos()??null;event.dataTransfer.setData('application/x-synca-image','move');
-  }} onDragEnd={()=>{dragged.current=null;clearDrop();}} contentEditable={false}>
+   dragged.current=getPos()??null;editor.view.dom.setAttribute('data-image-dragging','true');event.dataTransfer.setData('application/x-synca-image','move');
+  }} onDragEnd={()=>{dragged.current=null;clearDrop();editor.view.dom.removeAttribute('data-image-dragging');}} contentEditable={false}>
    <OwnedMarkdownImage node={{type:'image',url:String(node.attrs.src),alt:String(node.attrs.alt),source:'▧'}}/>
    <button type="button" className="image-row-break" aria-label={t('scratch.image_separate_row')} onClick={lift} title={t('scratch.image_separate_row')}>↵</button>
   </NodeViewWrapper>;
@@ -104,10 +104,10 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
    },
    handleDOMEvents:{compositionstart:()=>{latest.current.onCompositionChange?.(true);return false;},compositionend:()=>{setTimeout(()=>{if(!editor?.isDestroyed){latest.current.onCompositionChange?.(false);setCompositionEpoch(value=>value+1);}},0);return false;},dragover:(view,event)=>{
     clearDrop();if(dragged.current===null)return false;
-    const target=imageDropTarget(view,event);if(target){event.preventDefault();target.element.setAttribute('data-drop',target.mode);dropElement.current=target.element;}return false;
-   },dragleave:()=>{clearDrop();return false;},dragend:()=>{clearDrop();dragged.current=null;return false;}},
+    const target=imageDropTarget(view,event);if(target){event.preventDefault();target.element.setAttribute('data-drop',target.mode);if(target.mode==='inside')target.element.style.setProperty('--drop-left',`${target.lineLeft??0}px`);dropElement.current=target.element;return true;}return false;
+   },dragleave:()=>{clearDrop();return false;},dragend:(view)=>{clearDrop();dragged.current=null;view.dom.removeAttribute('data-image-dragging');return false;}},
    handleDrop:(view,event)=>{
-    clearDrop();const files=[...(event.dataTransfer?.files??[])].filter(f=>f.type.startsWith('image/'));
+    clearDrop();view.dom.removeAttribute('data-image-dragging');const files=[...(event.dataTransfer?.files??[])].filter(f=>f.type.startsWith('image/'));
     if(files.length){const at=view.posAtCoords({left:event.clientX,top:event.clientY});if(at)view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(at.pos))));void upload(files);return true;}
     const from=dragged.current;dragged.current=null;
     if(from===null)return false;

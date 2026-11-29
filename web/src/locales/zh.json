@@ -632,7 +632,8 @@
     "search_unavailable": "便笺暂时无法载入，其他搜索结果仍可使用。",
     "too_long": "内容过长",
     "too_long_detail": "便笺最多保存 250,000 个字符。内容已保留在本机，请缩短后自动同步。",
-    "local_error_status": "本机保存失败"
+    "local_error_status": "本机保存失败",
+    "last_updated": "最后保存时间"
   },
   "updates": {
     "idle": "检查是否有新版本",
@@ -662,7 +663,13 @@
     "start": "开始截图"
   },
   "image_preview": {
-    "open": "打开图片"
+    "title": "查看图片",
+    "zoom_out": "缩小",
+    "reset": "适应窗口",
+    "zoom_in": "放大",
+    "download": "下载图片",
+    "previous": "上一张",
+    "next": "下一张"
   },
   "storage.remove_draft_image": "移除{{name}}",
   "storage.image_selection_limit": "每条记录最多可选择 12 张图片",

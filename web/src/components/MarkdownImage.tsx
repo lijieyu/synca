@@ -3,7 +3,8 @@ import {api,type SyncaMessage} from '../api/client';
 import {useAuth} from '../contexts/AuthContext';
 import type {MarkdownNode} from '../markdown/parse';
 import {useTranslation} from 'react-i18next';
-import {openImagePreview} from '../utils/imagePreview';
+import {imageGallery,openImagePreview} from '../utils/imagePreview';
+import {imageDisplayWidth} from '../utils/imageGeometry';
 import {Toast} from './Toast';
 import './MarkdownImage.css';
 
@@ -13,15 +14,19 @@ export function ProtectedMarkdownImage({asset,alt='',fallback}:{asset?:SyncaMess
  const token=localStorage.getItem('authToken');
  const [loaded,setLoaded]=useState<{url:string;assetURL:string;token:string|null}>();
  useEffect(()=>{
-  let live=true,objectURL:string|undefined;const assetURL=asset?.imageUrl;
-  if(assetURL&&token)void api.getProtectedFileBlob(assetURL,{cacheImage:true}).then(blob=>{
+  let live=true,objectURL:string|undefined;const controller=new AbortController(),assetURL=asset?.imageUrl;
+  if(assetURL&&token)void api.getProtectedFileBlob(assetURL,{cacheImage:true,signal:controller.signal,expiresAt:asset?.attachmentExpiresAt}).then(blob=>{
    if(!live||token!==localStorage.getItem('authToken'))return;
    objectURL=URL.createObjectURL(blob);setLoaded({url:objectURL,assetURL,token});
   }).catch(()=>{});
-  return()=>{live=false;if(objectURL)URL.revokeObjectURL(objectURL);};
- },[asset?.imageUrl,token]);
- const preview=()=>{if(asset?.imageUrl)void openImagePreview(asset.imageUrl,asset.attachmentExpiresAt).catch(()=>setFailed(true));};
- return <>{loaded&&loaded.assetURL===asset?.imageUrl&&loaded.token===token?<img draggable={false} className="markdown-owned-image message-image" src={loaded.url} alt={alt} role="button" tabIndex={0} aria-label={t('image_preview.open','Open image')} onClick={preview} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();preview();}}}/>:<span>{fallback??(alt||'▧')}</span>}<Toast visible={failed} onClose={()=>setFailed(false)} message={t('storage.action_failed')} variant="error"/></>;
+  return()=>{live=false;controller.abort();if(objectURL)URL.revokeObjectURL(objectURL);};
+ },[asset?.imageUrl,asset?.attachmentExpiresAt,token]);
+ const preview=(element:HTMLImageElement)=>{if(asset?.imageUrl)void openImagePreview(asset.imageUrl,asset.attachmentExpiresAt,imageGallery(element)).catch(()=>setFailed(true));};
+ const size=(image:HTMLImageElement)=>{
+  let item:HTMLElement=image;while(item.parentElement&&!item.parentElement.classList.contains('markdown-image-row'))item=item.parentElement;
+  if(item.parentElement?.classList.contains('markdown-image-row'))item.style.setProperty('--image-width',`${imageDisplayWidth(image.naturalWidth,image.naturalHeight)}px`);
+ };
+ return <>{loaded&&loaded.assetURL===asset?.imageUrl&&loaded.token===token?<img draggable={false} className="markdown-owned-image message-image" src={loaded.url} alt={alt} data-preview-url={asset?.imageUrl} data-preview-expires={asset?.attachmentExpiresAt??undefined} data-preview-name={asset?.fileName??alt} onLoad={event=>size(event.currentTarget)} role="button" tabIndex={0} aria-label={t('image_preview.open','Open image')} onClick={event=>{event.preventDefault();event.stopPropagation();preview(event.currentTarget);}} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();preview(event.currentTarget);}}}/>:<span>{fallback??(alt||'▧')}</span>}<Toast visible={failed} onClose={()=>setFailed(false)} message={t('storage.action_failed')} variant="error"/></>;
 }
 
 export function OwnedMarkdownImage({node}:{node:MarkdownNode}){

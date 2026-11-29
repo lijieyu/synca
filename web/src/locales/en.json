@@ -632,7 +632,8 @@
     "search_unavailable": "Notes could not be loaded. Other search results are still available.",
     "too_long": "Note too long",
     "too_long_detail": "Notes can contain up to 250,000 characters. Your text is kept on this device; shorten it to resume syncing.",
-    "local_error_status": "Save failed"
+    "local_error_status": "Save failed",
+    "last_updated": "Last saved"
   },
   "updates": {
     "idle": "Check for a new version",
@@ -662,7 +663,13 @@
     "start": "Capture screen"
   },
   "image_preview": {
-    "open": "Open image"
+    "title": "Image viewer",
+    "zoom_out": "Zoom out",
+    "reset": "Fit image",
+    "zoom_in": "Zoom in",
+    "download": "Download image",
+    "previous": "Previous image",
+    "next": "Next image"
   },
   "storage.remove_draft_image": "Remove {{name}}",
   "storage.image_selection_limit": "Choose up to 12 images per record",

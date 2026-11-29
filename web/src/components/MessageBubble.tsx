@@ -212,7 +212,7 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
   const handleImageOpen = async () => {
     if (expired || !message.imageUrl || isProcessing || isImageOpening) return;
     setIsImageOpening(true);
-    try { await openImagePreview(message.imageUrl, message.attachmentExpiresAt); }
+    try { await openImagePreview(message.imageUrl, message.attachmentExpiresAt, [{url:message.imageUrl,expiresAt:message.attachmentExpiresAt,name:message.fileName??undefined,alt:t('storage.shared_image')}]); }
     catch (e) { reportError(e); }
     finally { setIsImageOpening(false); }
   };

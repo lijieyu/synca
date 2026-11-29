@@ -12,7 +12,7 @@
 .markdown-image-row .image-row-break{position:absolute;right:5px;top:5px;opacity:0;min-width:28px;min-height:28px;padding:2px;border:1px solid var(--border-color);border-radius:6px;background:var(--card-bg-color);color:var(--text-main);cursor:pointer}
 .markdown-image-row [data-scratch-image]:hover .image-row-break,.markdown-image-row .image-row-break:focus-visible{opacity:1}
 .markdown-image-row>*:only-child .image-row-break{display:none}
-.markdown-image-row[data-drop=inside]{outline:2px solid var(--accent-color);outline-offset:4px;border-radius:8px}
+.markdown-image-row[data-drop=inside]::before{content:'';position:absolute;left:var(--drop-left);top:0;bottom:0;width:3px;transform:translateX(-50%);border-radius:2px;background:var(--accent-color);pointer-events:none;z-index:2}
 .markdown-image-row[data-drop=before]::before,.markdown-image-row[data-drop=after]::after{content:'';position:absolute;left:0;right:0;height:3px;border-radius:2px;background:var(--accent-color)}
 .markdown-image-row[data-drop=before]::before{top:-7px}.markdown-image-row[data-drop=after]::after{bottom:-7px}
 .scratch-editor .ProseMirror-selectednode{outline:2px solid var(--accent-color);border-radius:8px}
@@ -20,3 +20,5 @@
 
 .scratch-editor > [data-drop="before"] {box-shadow:0 -3px 0 var(--accent-color, #2f80ed);}
 .scratch-editor > [data-drop="after"] {box-shadow:0 3px 0 var(--accent-color, #2f80ed);}
+
+body:has(.scratch-editor[data-image-dragging]) .prosemirror-dropcursor-block,body:has(.scratch-editor[data-image-dragging]) .prosemirror-dropcursor-inline{display:none!important}

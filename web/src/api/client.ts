@@ -164,6 +164,7 @@ class APIClient {
 
   // Never persist protected attachments: an old browser cache must not bypass expiry or sign-out.
   resetSession() {
+    window.dispatchEvent(new Event('synca-session-reset'));
     this.sessionVersion += 1;
     this.clearImageSources();
     this.imageCacheToken = this.token;
