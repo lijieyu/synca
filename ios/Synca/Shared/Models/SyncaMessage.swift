@@ -69,6 +69,7 @@ struct SyncaMessage: Codable, Identifiable, Equatable, Sendable {
     let id: String
     let userId: String
     let type: MessageType
+    var composedImageIds: [String]?
     var textContent: String?
     var imagePath: String?
     var imageUrl: String?
@@ -516,5 +517,74 @@ enum CategoryReorderDrag {
             Task { @MainActor in onDrop(id) }
         }
         return true
+    }
+}
+
+/// A generated suffix is editable separately only when its entire row matches server-owned IDs.
+struct RecordComposition {
+    static let maximumImages = 12
+    static func canAppendBytes(_ size: Int, to total: Int) -> Bool {
+        total >= 0 && total <= PendingFileUpload.maxFileSize && size >= 0
+            && size <= PendingFileUpload.maxFileSize - total
+    }
+    let caption: String
+    let imageIDs: [String]
+
+    static func split(_ source: String, ids: [String]?) -> Self? {
+        guard let ids, !ids.isEmpty else { return nil }
+        let allowed = Set(ids.map { $0.lowercased() })
+        let separator = source.range(of: "\n\n", options: .backwards)
+        let suffix = source[(separator?.upperBound ?? source.startIndex)...]
+        let tokens = suffix.components(separatedBy: " ")
+        let prefix = "![](synca-image:"
+        var ordered: [String] = []
+        for token in tokens {
+            guard token.lowercased().hasPrefix(prefix), token.hasSuffix(")") else { return nil }
+            let id = String(token.dropFirst(prefix.count).dropLast()).lowercased()
+            guard UUID(uuidString: id) != nil, allowed.contains(id) else { return nil }
+            ordered.append(id)
+        }
+        return Self(caption: separator.map { String(source[..<$0.lowerBound]) } ?? "", imageIDs: ordered)
+    }
+
+    static func characterCount(_ caption: String, imageCount: Int) -> Int {
+        guard imageCount > 0 else { return caption.count }
+        let tokenLength = "![](synca-image:00000000-0000-0000-0000-000000000000)".count
+        return (caption.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0 : caption.count + 2)
+            + imageCount * tokenLength + imageCount - 1
+    }
+}
+
+extension RecordComposition {
+    /// A sparse final row keeps the scale chosen by the fullest row.
+    static func rowWidths(_ originals: [CGFloat], available: CGFloat, gap: CGFloat = 8) -> [[CGFloat]] {
+        guard available > 0, available.isFinite else { return [] }
+        let widths = originals.map { $0 > 0 && $0.isFinite ? $0 : 160 }
+        func scale(_ row: [CGFloat]) -> CGFloat {
+            min(1, max(0, available - gap * CGFloat(row.count - 1)) / row.reduce(0, +))
+        }
+        var rows: [[CGFloat]] = []
+        var row: [CGFloat] = []
+        for width in widths {
+            let candidate = row + [width]
+            let factor = scale(candidate)
+            if !row.isEmpty && candidate.contains(where: { $0 * factor + 0.001 < min($0, 128) }) {
+                rows.append(row); row = []
+            }
+            row.append(width)
+        }
+        if !row.isEmpty { rows.append(row) }
+        let factor = rows.map(scale).min() ?? 1
+        var packed: [[CGFloat]] = []
+        var used: CGFloat = 0
+        for original in widths {
+            let width = min(available, max(min(original, 128), original * factor))
+            if packed.isEmpty || used + gap + width > available + 0.001 {
+                packed.append([width]); used = width
+            } else {
+                packed[packed.count - 1].append(width); used += gap + width
+            }
+        }
+        return packed
     }
 }

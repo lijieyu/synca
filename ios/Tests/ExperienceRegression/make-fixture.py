@@ -28,10 +28,17 @@ if '--drawer' in sys.argv[2:]:
  edit('Shared/Views/MessageListView.swift',
       'onCompletion: { completePreservingViewport(message, proxy: proxy) })',
       'onCompletion: { completePreservingViewport(message, proxy: proxy) }).accessibilityElement(children: .contain).accessibilityIdentifier("qa-record-" + message.id)')
+if '--parity' in sys.argv[2:]:
+ asset_ids=['11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222']
+ assets=[dict(msgs[0],id=id,type='image',textContent=None,imageUrl=f'http://127.0.0.1:54671/image/{i}.png',isFixtureAsset=True) for i,id in enumerate(asset_ids)]
+ msgs=[dict(msgs[0],id='mixed-record',textContent='图文验收：图片应完整显示，可以逐张预览。\n\n'+' '.join('![](synca-image:'+id+')' for id in asset_ids),composedImageIds=asset_ids),dict(msgs[0],id='library-record',textContent='长期保留的资料，不计入待办。',collectedAt=now)]
 seed='private init() { categories = try! JSONDecoder().decode([SyncaMessageCategory].self, from: Data(#"'+json.dumps(cats,ensure_ascii=False)+'"#.utf8)); messages = try! JSONDecoder().decode([SyncaMessage].self, from: Data(#"'+json.dumps(msgs,ensure_ascii=False)+'"#.utf8)); hasCompletedInitialLoad = true; unclearedCount = '+str(len(msgs))+'; selectedCategoryId = "__all__" }'
 if '--feed-layout' in sys.argv[2:]:
  long_msgs=[dict(msgs[0], id=f'{i:02d}', textContent=f'Layout record {i:02d}\nKeep the existing latest-record behavior for a long feed.', categoryId='0') for i in range(50)]
  seed=seed[:-1]+'; if ProcessInfo.processInfo.arguments.contains("-qa-long-feed") { messages = try! JSONDecoder().decode([SyncaMessage].self, from: Data(#"'+json.dumps(long_msgs,ensure_ascii=False)+'"#.utf8)); unclearedCount = 50 } }'
+if '--feed-layout' in sys.argv[2:]:
+ library_msgs=[dict(msgs[0], id=f'{i:02d}', textContent=f'Library record {i:02d}', categoryId='0', collectedAt=f'2026-11-24T05:{i:02d}:00.000Z') for i in range(50)]
+ seed=seed[:-1]+'; if ProcessInfo.processInfo.arguments.contains("-qa-library-feed") { messages = try! JSONDecoder().decode([SyncaMessage].self, from: Data(#"'+json.dumps(library_msgs,ensure_ascii=False)+'"#.utf8)); unclearedCount = 0 } }'
 edit('Shared/Core/SyncManager.swift','private init() {}',seed)
 edit('Shared/Core/SyncManager.swift','func fullSync(manual: Bool = false, showSuccessStatus: Bool = true) async -> Bool {','func fullSync(manual: Bool = false, showSuccessStatus: Bool = true) async -> Bool { return true;')
 edit('Shared/Core/SyncManager.swift','func startPolling() {','func startPolling() { return;')
@@ -75,5 +82,25 @@ if '--appearance' in sys.argv[2:]:
   f.write('\nstruct AppearanceProbe: View { @Environment(\\.colorScheme) private var scheme; let identifier: String; var body: some View { Text(scheme == .dark ? "dark" : "light").font(.system(size: 8)).accessibilityIdentifier(identifier).allowsHitTesting(false) } }\n')
 if '--feed-layout' in sys.argv[2:]:
  shutil.copy(tests/'FeedLayoutTests.swift',dst/'UITests/FeedLayoutTests.swift')
-(dst/'fixture-records.json').write_text(json.dumps(msgs,ensure_ascii=False))
+ if '--drawer' not in sys.argv[2:]:
+  edit('Shared/Views/MessageListView.swift', 'onCompletion: { completePreservingViewport(message, proxy: proxy) })', 'onCompletion: { completePreservingViewport(message, proxy: proxy) }).accessibilityElement(children: .contain).accessibilityIdentifier("qa-record-" + message.id)')
+ edit('Shared/Views/MessageListView.swift', 'struct MessageListView: View {', 'struct MessageListView: View {\n    @State private var qaLateHeight: CGFloat = 0')
+ edit('Shared/Views/MessageListView.swift', '                        Color.clear\n                            .frame(height: 1 + completionBottomSpace)', '                        if ProcessInfo.processInfo.arguments.contains("-qa-late-layout") {\n                            Color.clear.frame(height: qaLateHeight).onAppear {\n                                DispatchQueue.main.asyncAfter(deadline: .now() + 4) { qaLateHeight = 600 }\n                            }\n                            Text("End of feed").font(.system(size: 2)).accessibilityIdentifier("qa-feed-end")\n                        }\n                        Color.clear\n                            .frame(height: 1 + completionBottomSpace)')
+
+if '--parity' in sys.argv[2:]:
+ shutil.copy(tests/'ParityTests.swift',dst/'UITests/ParityTests.swift')
+ edit('Shared/Core/APIClient.swift','import Foundation','import Foundation\nimport UIKit')
+ edit('Shared/Core/APIClient.swift','self.token = "visual-fixture"','''self.token = "visual-fixture"
+        if ProcessInfo.processInfo.arguments.contains("-qa-paste-files") {
+            let data = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aOz8AAAAASUVORK5CYII=")!
+            let urls = (0..<2).map { FileManager.default.temporaryDirectory.appendingPathComponent("qa-paste-\($0).png") }
+            for url in urls { try! data.write(to: url) }
+            UIPasteboard.general.items = urls.map { ["public.file-url": $0.dataRepresentation] }
+        }''')
+ edit('Shared/Views/MessageListView.swift', '        workspaceNavigation\n', '        workspaceNavigation\n        .onAppear { if ProcessInfo.processInfo.arguments.contains("-qa-edit-record") { editingMessage = syncManager.messages.first { $0.id == "mixed-record" } } }\n')
+ # Isolated fixture only: clear its own note draft before the real store initializes.
+ edit('Shared/Core/ScratchpadStore.swift', '        do {\n            try FileManager.default.createDirectory', '        if ProcessInfo.processInfo.arguments.contains("-qa-reset-note") { try? FileManager.default.removeItem(at: file) }\n        do {\n            try FileManager.default.createDirectory')
+ (dst/'fixture-records.json').write_text(json.dumps(msgs+assets,ensure_ascii=False))
+else:
+ (dst/'fixture-records.json').write_text(json.dumps(msgs,ensure_ascii=False))
 subprocess.run(['xcodegen','generate'],cwd=dst,check=True)

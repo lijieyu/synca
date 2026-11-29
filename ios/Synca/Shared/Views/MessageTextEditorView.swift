@@ -1,4 +1,6 @@
 import SwiftUI
+import PhotosUI
+import ImageIO
 #if os(iOS)
 import UIKit
 #elseif os(macOS)
@@ -6,7 +8,7 @@ import AppKit
 #endif
 
 struct MessageTextEditorView: View {
-    let message: SyncaMessage
+    @State private var message: SyncaMessage
     @Environment(\.dismiss) private var dismiss
     @State private var draft: String
     @State private var isSaving = false
@@ -15,15 +17,34 @@ struct MessageTextEditorView: View {
     @FocusState private var isFocused: Bool
     private static let textLimit = MessageTextPolicy.maximumCharacters
 
+    private struct EditorImage: Identifiable {
+        let id: String
+        var data: Data?
+        var thumbnail: CGImage?
+    }
+    @State private var images: [EditorImage]
+    @State private var dragScope = UUID().uuidString
+    @State private var selection: [PhotosPickerItem] = []
+    @State private var loadingImages = false
+    @State private var confirmDelete = false
+    @State private var mutation = UUID()
+    @State private var ownerToken: String?
+    private var originalParts: RecordComposition? { RecordComposition.split(message.textContent ?? "", ids: message.composedImageIds) }
+
     init(message: SyncaMessage) {
-        self.message = message
-        _draft = State(initialValue: message.textContent ?? "")
+        _ownerToken = State(initialValue: APIClient.shared.token)
+        _message = State(initialValue: message)
+        let parts = RecordComposition.split(message.textContent ?? "", ids: message.composedImageIds)
+        _draft = State(initialValue: parts?.caption ?? message.textContent ?? "")
+        _images = State(initialValue: (parts?.imageIDs ?? []).map { EditorImage(id: $0) })
     }
 
-    private var hasChanges: Bool { draft != (message.textContent ?? "") }
+    private var hasChanges: Bool {
+        draft != (originalParts?.caption ?? message.textContent ?? "") || images.map(\.id) != (originalParts?.imageIDs ?? [])
+    }
+    private var characterCount: Int { RecordComposition.characterCount(draft, imageCount: images.count) }
     private var canSave: Bool {
-        hasChanges && !isSaving && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && draft.count <= Self.textLimit
+        hasChanges && !isSaving && !loadingImages && characterCount <= Self.textLimit
     }
 
     var body: some View {
@@ -44,7 +65,7 @@ struct MessageTextEditorView: View {
         }
         .frame(minWidth: 420, idealWidth: 520, minHeight: 340, idealHeight: 420)
         .modifier(discardConfirmation)
-        .interactiveDismissDisabled(hasChanges || isSaving)
+        .interactiveDismissDisabled(hasChanges || isSaving || loadingImages)
         #else
         NavigationStack {
             editorContent
@@ -57,7 +78,7 @@ struct MessageTextEditorView: View {
                 }
                 .modifier(discardConfirmation)
         }
-        .interactiveDismissDisabled(hasChanges || isSaving)
+        .interactiveDismissDisabled(hasChanges || isSaving || loadingImages)
         .onAppear { isFocused = true }
         #endif
     }
@@ -78,10 +99,7 @@ struct MessageTextEditorView: View {
                 .disabled(isSaving)
                 .frame(minHeight: 180)
             #endif
-            Text("\(draft.count) / \(Self.textLimit)")
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(draft.count > Self.textLimit ? Color.red : Color.secondary)
-                .frame(maxWidth: .infinity, alignment: .trailing)
+            imageControls
             if let errorMessage {
                 Label(errorMessage, systemImage: "exclamationmark.circle")
                     .font(.callout).foregroundStyle(.red)
@@ -91,9 +109,123 @@ struct MessageTextEditorView: View {
         }
     }
 
+    private var imageControls: some View {
+        VStack(alignment: .leading) {
+            if !images.isEmpty {
+                AuthenticatedMarkdownAssets(account: message.userId, source: originalParts?.imageIDs.map { "![](synca-image:\($0))" }.joined(separator: " ") ?? "") { urls in
+                    ScrollView(.horizontal) {
+                        HStack {
+                            ForEach(Array(images.enumerated()), id: \.element.id) { index, item in
+                                ZStack(alignment: .topTrailing) {
+                                    Menu {
+                                        Button("message_edit.move_left") { images.swapAt(index, index - 1); mutation = UUID() }.disabled(index == 0)
+                                        Button("message_edit.move_right") { images.swapAt(index, index + 1); mutation = UUID() }.disabled(index + 1 == images.count)
+                                    } label: {
+                                        ZStack(alignment: .bottomTrailing) {
+                                            Group {
+                                                if let thumb = item.thumbnail {
+                                                    Image(decorative: thumb, scale: 1).resizable().scaledToFill()
+                                                } else if let url = urls[item.id] {
+                                                    CachedAsyncImage(url: url) { phase in
+                                                        if let image = phase.image { image.resizable().scaledToFill() }
+                                                        else { Image(systemName: "photo") }
+                                                    }
+                                                } else { Image(systemName: "photo") }
+                                            }.frame(width: 80, height: 80).clipped()
+                                            Image(systemName: "ellipsis.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, .black)
+                                        }.clipShape(RoundedRectangle(cornerRadius: 8))
+                                    }
+                                    .accessibilityIdentifier("record-edit-image-menu-\(item.id)")
+                                    .draggable(dragScope + item.id)
+                                    .dropDestination(for: String.self) { payloads, _ in
+                                        guard !isSaving, !loadingImages, let payload = payloads.first, payload.hasPrefix(dragScope),
+                                              let source = images.firstIndex(where: { dragScope + $0.id == payload }),
+                                              let target = images.firstIndex(where: { $0.id == item.id }), source != target else { return false }
+                                        images.insert(images.remove(at: source), at: target)
+                                        mutation = UUID()
+                                        return true
+                                    }
+                                    .accessibilityLabel(Text("message_edit.image_actions")).accessibilityValue(Text("\(index + 1) / \(images.count)"))
+                                    Button(role: .destructive) {
+                                        images.removeAll { $0.id == item.id }
+                                        mutation = UUID()
+                                    } label: {
+                                        Image(systemName: "xmark.circle.fill")
+                                            .symbolRenderingMode(.palette)
+                                            .foregroundStyle(.white, .black.opacity(0.75))
+                                            .padding(4)
+                                            .frame(width: 44, height: 44, alignment: .topTrailing)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel(Text("message_edit.remove_image"))
+                                    .accessibilityValue(Text("\(index + 1) / \(images.count)"))
+                                    .accessibilityIdentifier("record-edit-remove-\(item.id)")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            HStack(spacing: 4) {
+                Text("\(characterCount) / \(Self.textLimit)")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(characterCount > Self.textLimit ? Color.red : Color.secondary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                PhotosPicker(selection: $selection, maxSelectionCount: max(1, RecordComposition.maximumImages - images.count),
+                             selectionBehavior: .ordered, matching: .images) {
+                    Image(systemName: "photo.badge.plus")
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.accentColor)
+                .disabled(images.count >= RecordComposition.maximumImages)
+                .accessibilityLabel(Text("feedback.add_images"))
+                .accessibilityIdentifier("record-edit-add")
+            }
+        }
+        .disabled(isSaving || loadingImages)
+        .onChange(of: draft) { _ in mutation = UUID() }
+        .onChange(of: selection) { items in
+            guard !items.isEmpty else { return }
+            loadingImages = true
+            Task {
+                defer { loadingImages = false; selection = [] }
+                var added: [EditorImage] = []
+                var uploadBytes = images.reduce(0) { $0 + ($1.data?.count ?? 0) }
+                do {
+                    for item in items {
+                        guard let data = try await item.loadTransferable(type: Data.self),
+                              data.count <= PendingFileUpload.maxImageSize,
+                              let source = CGImageSourceCreateWithData(data as CFData, nil),
+                              let identifier = CGImageSourceGetType(source),
+                              ["public.jpeg", "public.png", "com.compuserve.gif", "org.webmproject.webp", "public.heic", "public.heif"].contains(identifier as String)
+                        else { throw APIError.invalidResponse }
+                        guard RecordComposition.canAppendBytes(data.count, to: uploadBytes) else { throw APIError.fileTooLarge }
+                        uploadBytes += data.count
+                        added.append(EditorImage(id: UUID().uuidString, data: data, thumbnail: Self.thumbnail(data)))
+                    }
+                    guard images.count + added.count <= RecordComposition.maximumImages else { throw APIError.invalidResponse }
+                    images.append(contentsOf: added); mutation = UUID(); errorMessage = nil
+                } catch APIError.fileTooLarge { errorMessage = String(syncaLocalized: "composition.total_size") }
+                catch { errorMessage = String(syncaLocalized: "message_edit.image_invalid") }
+            }
+        }
+        .alert("message_edit.delete_empty", isPresented: $confirmDelete) {
+            Button("common.delete", role: .destructive) { Task { await save(deleting: true) } }
+            Button("common.cancel", role: .cancel) {}
+        }
+    }
+
+    private static func thumbnail(_ data: Data) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: 128, kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary)
+    }
+
     private var cancelButton: some View {
         Button("common.cancel", role: .cancel) { cancel() }
-            .disabled(isSaving)
+            .disabled(isSaving || loadingImages)
             #if os(macOS)
             .buttonStyle(.bordered)
             .foregroundStyle(.primary)
@@ -119,17 +251,25 @@ struct MessageTextEditorView: View {
     }
 
     private func cancel() {
-        guard !isSaving else { return }
+        guard !isSaving && !loadingImages else { return }
         if hasChanges { showDiscardConfirmation = true } else { dismiss() }
     }
 
-    @MainActor private func save() async {
+    @MainActor private func save(deleting: Bool = false) async {
         guard canSave else { return }
+        if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && images.isEmpty && !deleting { confirmDelete = true; return }
         isSaving = true
         errorMessage = nil
         defer { isSaving = false }
         do {
-            try await SyncManager.shared.updateMessageText(message, textContent: draft)
+            guard let ownerToken, ownerToken == APIClient.shared.token else { throw APIError.textEditUnavailable }
+            var uploads: [Data] = []
+            let order = images.map { item -> String in
+                guard let data = item.data else { return item.id }
+                uploads.append(data)
+                return "new:\(uploads.count - 1)"
+            }
+            try await SyncManager.shared.saveComposition(message, caption: draft, imageOrder: order, images: uploads, mutation: mutation, deleting: deleting)
             announce(String(syncaLocalized: "message_edit.saved"), success: true)
             dismiss()
         } catch {

@@ -9,6 +9,8 @@ struct MarkdownDocumentView: View {
     var tasksEnabled = true
     var onToggleTask: ((Int) -> Void)?
     var imageURL: ((String) -> URL?)?
+    var imageAccount: String?
+    var recordSpace: Namespace.ID?
     var searchText: String?
     var onSearchOffset: ((CGFloat) -> Void)?
     #if os(macOS)
@@ -159,8 +161,22 @@ struct MarkdownDocumentView: View {
         }
         var groups: [[MarkdownNode]] = []
         var current: [MarkdownNode] = []
-        for node in nodes {
-            if node.type == "image" {
+        var index = 0
+        while index < nodes.count {
+            let node = nodes[index]
+            index += 1
+            if node.ownedImageID != nil, imageAccount != nil {
+                if !current.isEmpty { groups.append(current); current = [] }
+                var images = [node]
+                while index < nodes.count {
+                    let candidate = nodes[index]
+                    if candidate.ownedImageID != nil { images.append(candidate); index += 1 }
+                    else if candidate.type == "text", candidate.text.trimmingCharacters(in: .whitespaces).isEmpty,
+                            index + 1 < nodes.count, nodes[index + 1].ownedImageID != nil { index += 1 }
+                    else { break }
+                }
+                groups.append(images)
+            } else if node.type == "image" {
                 if !current.isEmpty { groups.append(current); current = [] }
                 groups.append([node])
             } else { current.append(node) }
@@ -168,7 +184,9 @@ struct MarkdownDocumentView: View {
         if !current.isEmpty { groups.append(current) }
         return AnyView(VStack(alignment: .leading, spacing: 8) {
             ForEach(groups.indices, id: \.self) { index in
-                if groups[index].count == 1, groups[index][0].type == "image" { image(groups[index][0]) }
+                if let account = imageAccount, groups[index].allSatisfy({ $0.ownedImageID != nil }) {
+                    RecordImageRows(ids: groups[index].compactMap(\.ownedImageID), store: .shared(account: account), recordSpace: recordSpace)
+                } else if groups[index].count == 1, groups[index][0].type == "image" { image(groups[index][0]) }
                 else { selectable(inlineText(groups[index], heading: heading, alignment: alignment)) }
             }
         })
@@ -295,4 +313,96 @@ struct AuthenticatedMarkdownAssets<Content: View>: View {
             await store.loadPreviewImages()
         }
     }
+}
+
+/// Keep original aspect ratios and report complete row bounds to the feed's fold control.
+struct RecordImageRows: View {
+    let ids: [String]
+    @ObservedObject var store: ScratchpadStore
+    var recordSpace: Namespace.ID? = nil
+    var rowLimit: Int? = nil
+    var didMeasure: (([CGFloat]) -> Void)? = nil
+    @State private var width: CGFloat = 300
+    @State private var ratios: [String: CGFloat] = [:]
+    @State private var preview: Preview?
+    private struct Preview: Identifiable {
+        let id = UUID()
+        let images: [SyncaMessage]
+        let index: Int
+    }
+    var body: some View {
+        let heights = ids.map { min(220, 260 / max(0.1, ratios[$0] ?? 1.2)) }
+        let widths = ids.indices.map { heights[$0] * (ratios[ids[$0]] ?? 1.2) }
+        let rows = RecordComposition.rowWidths(widths, available: width)
+        let starts = rows.reduce(into: [0]) { $0.append(($0.last ?? 0) + $1.count) }
+        let rowHeights = rows.indices.map { row in
+            rows[row].indices.map { column in rows[row][column] / (ratios[ids[starts[row] + column]] ?? 1.2) }.max() ?? 0
+        }
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(0..<min(rowLimit ?? rows.count, rows.count), id: \.self) { row in
+                HStack(alignment: .top, spacing: 8) {
+                    ForEach(rows[row].indices, id: \.self) { column in
+                        let id = ids[starts[row] + column]
+                        let asset = store.images.first { $0.id.lowercased() == id && !$0.isAttachmentExpired }
+                        let url = asset.flatMap { _ in store.previewImageURL(id: id) }
+                        let itemWidth = rows[row][column]
+                        Button {
+                            let available = ids.compactMap { id in store.images.first { $0.id.lowercased() == id && !$0.isAttachmentExpired && store.previewImageURL(id: id) != nil } }
+                            if let index = available.firstIndex(where: { $0.id.lowercased() == id }) { preview = Preview(images: available, index: index) }
+                        } label: {
+                            RecordThumbnail(url: url) { ratio in ratios[id] = ratio }
+                                .frame(width: itemWidth, height: itemWidth / (ratios[id] ?? 1.2))
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                        }.buttonStyle(.plain).disabled(url == nil)
+                            .accessibilityLabel(Text("scratch.image")).accessibilityValue(Text("\(starts[row] + column + 1) / \(ids.count)"))
+                    }
+                }
+                .background(GeometryReader { proxy in
+                    if let recordSpace {
+                        Color.clear.preference(key: RecordRowBounds.self, value: [proxy.frame(in: .named(recordSpace))])
+                    }
+                })
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(GeometryReader { proxy in Color.clear.onAppear { width = max(1, proxy.size.width) }
+            .onChange(of: proxy.size.width) { width = max(1, $0) } })
+        .onAppear { didMeasure?(rowHeights) }.onChange(of: rowHeights) { didMeasure?($0) }
+        .task(id: ids) { await store.loadPreviewImages() }
+        #if os(iOS)
+        .fullScreenCover(item: $preview) { item in ImagePreviewView(messages: item.images, initialIndex: item.index) }
+        #else
+        .sheet(item: $preview) { item in ImagePreviewView(messages: item.images, initialIndex: item.index).frame(minWidth: 520, minHeight: 400) }
+        #endif
+    }
+}
+
+private struct RecordThumbnail: View {
+    let url: URL?
+    let measured: (CGFloat) -> Void
+    @State private var thumbnail: CGImage?
+    @State private var loadedURL: URL?
+    var body: some View {
+        ZStack {
+            if let thumbnail, loadedURL == url {
+                Image(decorative: thumbnail, scale: 1).resizable().scaledToFit()
+            } else {
+                Color.secondary.opacity(0.08)
+                Image(systemName: "photo").foregroundStyle(.secondary)
+            }
+        }
+        .task(id: url) {
+            thumbnail = nil
+            guard let url, let session = try? APIClient.shared.attachmentSession(for: url),
+                  let image = try? await ImageCache.thumbnail(for: url, authorizationToken: APIClient.shared.token, maximumPixelSize: 640),
+                  !Task.isCancelled, APIClient.shared.isCurrentSession(session) else { return }
+            loadedURL = url; thumbnail = image
+            measured(CGFloat(image.width) / CGFloat(max(1, image.height)))
+        }
+    }
+}
+
+struct RecordRowBounds: PreferenceKey {
+    static var defaultValue: [CGRect] { [] }
+    static func reduce(value: inout [CGRect], nextValue: () -> [CGRect]) { value.append(contentsOf: nextValue()) }
 }

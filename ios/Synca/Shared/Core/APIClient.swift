@@ -289,6 +289,7 @@ final class APIClient: ObservableObject {
             }
         }
         if data.count >= 12 {
+            if data.starts(with: Data("RIFF".utf8)), data[8..<12] == Data("WEBP".utf8) { return ("image/webp", ".webp") }
             // HEIC/HEIF: Look for "ftypheic", "ftypheif", "ftypmif1", etc at offset 4
             let sub = data[4..<12]
             if let brand = String(data: sub, encoding: .ascii) {
@@ -441,6 +442,57 @@ final class APIClient: ObservableObject {
         return try JSONDecoder().decode(SyncaMessage.self, from: data)
     }
 
+    /// Prepare multipart data on disk so a large selection does not require a second in-memory copy.
+    func uploadComposition(path: String, fields: [String: String], images: [Data], mutation: UUID,
+                           progress: @escaping @Sendable (Double) -> Void) async throws -> SyncaMessage {
+        guard images.count <= RecordComposition.maximumImages,
+              images.allSatisfy({ !$0.isEmpty && $0.count <= PendingFileUpload.maxImageSize }) else { throw APIError.imageTooLarge }
+        let totalBytes = images.reduce(0) { $0 + $1.count }
+        guard RecordComposition.canAppendBytes(totalBytes, to: 0) else { throw APIError.fileTooLarge }
+        let generation = sessionGeneration
+        let boundary = UUID().uuidString
+        let parts = images.map { (data: $0, format: detectMimeType(for: $0)) }
+        let destination = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: destination) }
+        let preparation = Task.detached(priority: .userInitiated) {
+            try Data().write(to: destination)
+            let output = try FileHandle(forWritingTo: destination)
+            defer { try? output.close() }
+            func write(_ string: String) throws { try output.write(contentsOf: Data(string.utf8)) }
+            for (key, value) in fields {
+                try write("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(key)\"\r\n\r\n\(value)\r\n")
+            }
+            for part in parts {
+                try Task.checkCancellation()
+                try write("--\(boundary)\r\nContent-Disposition: form-data; name=\"images\"; filename=\"photo\(part.format.ext)\"\r\nContent-Type: \(part.format.mime)\r\n\r\n")
+                try output.write(contentsOf: part.data)
+                try write("\r\n")
+            }
+            try write("--\(boundary)--\r\n")
+        }
+        try await withTaskCancellationHandler { try await preparation.value } onCancel: { preparation.cancel() }
+        try Task.checkCancellation()
+        guard generation == sessionGeneration, let token else { throw CancellationError() }
+        var request = URLRequest(url: URL(string: baseURL + path)!)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 900
+        request.setValue("collections", forHTTPHeaderField: "X-Synca-Features")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        request.setValue(mutation.uuidString.lowercased(), forHTTPHeaderField: "X-Upload-ID")
+        request.setValue(String(totalBytes), forHTTPHeaderField: "X-Upload-Size")
+        let task = Task { try await URLSession.shared.upload(for: request, fromFile: destination, delegate: UploadProgressDelegate(progress)) }
+        let id = UUID()
+        requests[id] = task
+        uploadRequests[id] = task
+        defer { requests.removeValue(forKey: id); uploadRequests.removeValue(forKey: id) }
+        let (data, response) = try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+        guard generation == sessionGeneration else { throw CancellationError() }
+        guard let response = response as? HTTPURLResponse else { throw APIError.invalidResponse }
+        guard (200..<300).contains(response.statusCode) else { throw decodeAPIError(statusCode: response.statusCode, data: data) }
+        return try JSONDecoder().decode(SyncaMessage.self, from: data)
+    }
+
     private var uploadRequests: [UUID: Task<(Data, URLResponse), Error>] = [:]
     func cancelUploads() { uploadRequests.values.forEach { $0.cancel() } }
 
@@ -471,10 +523,14 @@ final class APIClient: ObservableObject {
         return try await patch("/messages/\(messageId)/category", body: body)
     }
 
-    func deleteMessage(id: String) async throws {
+    func deleteMessage(id: String, expectedUpdatedAt: String? = nil) async throws {
         var request = URLRequest(url: URL(string: "\(baseURL)/messages/\(id)")!)
         request.setValue("collections", forHTTPHeaderField: "X-Synca-Features")
         request.httpMethod = "DELETE"
+        if let expectedUpdatedAt {
+            request.httpBody = try JSONEncoder().encode(["expectedUpdatedAt": expectedUpdatedAt])
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
         if let token {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
@@ -583,9 +639,10 @@ final class APIClient: ObservableObject {
         return try await execute(request)
     }
     func getScratchpad(account: String) async throws -> ScratchDocument { try await scratchRequest("/scratchpad", account: account) }
+    func getScratchpadVersion(account: String) async throws -> ScratchVersion { try await scratchRequest("/scratchpad/version", account: account) }
     func saveScratchpad(_ draft: ScratchDraft, account: String) async throws -> ScratchDocument {
         try await scratchRequest("/scratchpad", account: account, method: "PUT", body: ["content":draft.content, "expectedRevision":draft.revision,
-                                            "mutationId":UUID().uuidString, "preserveCurrent":draft.preserveCurrent])
+                                            "mutationId":(draft.mutationID ?? UUID()).uuidString, "preserveCurrent":draft.preserveCurrent])
     }
     func preserveScratchCopy(_ content: String, account: String) async throws -> ScratchDocument {
         try await scratchRequest("/scratchpad/conflicts", account: account, method: "POST", body: ["content":content,"mutationId":UUID().uuidString])

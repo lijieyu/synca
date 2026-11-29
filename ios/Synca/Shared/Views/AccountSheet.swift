@@ -3,6 +3,43 @@ import SwiftUI
 import AppKit
 #endif
 
+#if os(iOS)
+struct IOSPlanShortcut: View {
+    let status: AccessStatus
+    let onUpgrade: () -> Void
+    let onAccount: () -> Void
+
+    private var planLabel: LocalizedStringKey {
+        status.isUnlimited ? "access.status_unlimited_badge" : "access.free_title"
+    }
+
+    var body: some View {
+        Button(action: status.isUnlimited ? onAccount : onUpgrade) {
+            HStack(spacing: 4) {
+                Text(planLabel)
+                    .font(.subheadline.weight(.semibold))
+                if !status.isUnlimited {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.subheadline)
+                        .foregroundStyle(.purple)
+                        .accessibilityHidden(true)
+                }
+            }
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Color.primary.opacity(0.06), in: Capsule())
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(status.isUnlimited ? "account.and_plan" : "access.upgrade_short"))
+        .accessibilityValue(Text(planLabel))
+        .accessibilityIdentifier("drawer-plan-shortcut")
+    }
+}
+#endif
+
 struct AccountSheet: View {
     var embedded = false
     @Environment(\.dismiss) private var dismiss

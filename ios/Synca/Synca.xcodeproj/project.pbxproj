@@ -120,6 +120,10 @@
 		A974C13CDAD794B5090DDE52 /* LoginMethodsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 433FB1024BE83661B63550B2 /* LoginMethodsView.swift */; };
 		FEF4D597D39A8D3AE15F2E43 /* EmailLoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD4593423B04D33BB6703900 /* EmailLoginView.swift */; };
 		FFBC421D65A0103A5FD58030 /* AppUpdate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FB0EFE2A91C4BE956398CA9 /* AppUpdate.swift */; };
+		100BB38C66B7206D49F98E4E /* CompositionComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEA7577DEAABC44E7B309282 /* CompositionComposer.swift */; };
+		059CBF06BD584B589AF9C20F /* NoteEditorBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD11914D9B68F8C818BA015A /* NoteEditorBridge.swift */; };
+		E38DB61AD33404AF50C58C85 /* SyncaNote.html in Resources */ = {isa = PBXBuildFile; fileRef = F5A4522C039501AEE6EFC88A /* SyncaNote.html */; };
+		FC71C85B19063E9CBF0BCED9 /* SyncaNote.js in Resources */ = {isa = PBXBuildFile; fileRef = E9FB1340D0DE30EBF5372470 /* SyncaNote.js */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -191,6 +195,10 @@
 		AB23AAFFE4E12583F9ADF0BC /* EmailAuthModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmailAuthModel.swift; sourceTree = "<group>"; };
 		BD4593423B04D33BB6703900 /* EmailLoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmailLoginView.swift; sourceTree = "<group>"; };
 		C1A3EB5B02A5AB970E136C4D /* Scratchpad.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scratchpad.swift; sourceTree = "<group>"; };
+		BEA7577DEAABC44E7B309282 /* CompositionComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CompositionComposer.swift"; sourceTree = "<group>"; };
+		DD11914D9B68F8C818BA015A /* NoteEditorBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NoteEditor/NoteEditorBridge.swift"; sourceTree = "<group>"; };
+		F5A4522C039501AEE6EFC88A /* SyncaNote.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = "NoteEditor/SyncaNote.html"; sourceTree = "<group>"; };
+		E9FB1340D0DE30EBF5372470 /* SyncaNote.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "NoteEditor/SyncaNote.js"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -329,6 +337,10 @@
 		E6B472648F1AD8B51250B8F9 /* iOS */ = {
 			isa = PBXGroup;
 			children = (
+				BEA7577DEAABC44E7B309282 /* CompositionComposer.swift */,
+				DD11914D9B68F8C818BA015A /* NoteEditorBridge.swift */,
+				F5A4522C039501AEE6EFC88A /* SyncaNote.html */,
+				E9FB1340D0DE30EBF5372470 /* SyncaNote.js */,
 				E7602FAE500EA6A8B83C53BE /* AppDelegate.swift */,
 				0829B728B1C63CE05222E991 /* Info.plist */,
 				7B2DCCA72152ACD4E67BE946 /* Synca.entitlements */,
@@ -439,6 +451,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E38DB61AD33404AF50C58C85 /* SyncaNote.html in Resources */,
+				FC71C85B19063E9CBF0BCED9 /* SyncaNote.js in Resources */,
 				2723A71A3CF567AD04F9469B /* markdown-parser.js in Resources */,
 				A278AF3AA74A013ED137040B /* Assets.xcassets in Resources */,
 				EEAC4334DBE983A5898B4C12 /* Localizable.strings in Resources */,
@@ -513,6 +527,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				100BB38C66B7206D49F98E4E /* CompositionComposer.swift in Sources */,
+				059CBF06BD584B589AF9C20F /* NoteEditorBridge.swift in Sources */,
 				E3965163958F9577E7BBF58D /* MarkdownDocument.swift in Sources */,
 				DECA986B7FB064F4B3E589CE /* MarkdownDocumentView.swift in Sources */,
 				88B18FF1179B124CE66ACFD9 /* MessageMarkdownRenderer.swift in Sources */,

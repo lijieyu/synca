@@ -165,11 +165,13 @@ struct ImagePreviewView: View {
         Button { Task { await saveImageAs(from: url) } } label: { Label("message_bubble.save_as", systemImage: "folder.badge.plus") }
         #endif
 
-        Divider()
-        Button(role: .destructive) {
-            showDeleteConfirm = true
-        } label: {
-            Label("common.delete", systemImage: "trash")
+        if onDelete != nil {
+            Divider()
+            Button(role: .destructive) {
+                showDeleteConfirm = true
+            } label: {
+                Label("common.delete", systemImage: "trash")
+            }
         }
     }
 
@@ -224,23 +226,30 @@ struct ImagePreviewView: View {
             VStack {
                 Spacer()
                 if let urlString = messages[currentIndex].imageUrl, let url = URL(string: urlString) {
-                    Button {
-                        Task { await saveImage(from: url) }
-                    } label: {
-                        HStack(spacing: 8) {
-                            saveStatusIcon
-                            Text(saveStatusText)
+                    HStack(spacing: 12) {
+                        Button { copyImage(from: url) } label: {
+                            Label("common.copy", systemImage: "doc.on.doc")
+                                .font(.subheadline.bold()).foregroundStyle(.white)
+                                .padding(.horizontal, 16).frame(minHeight: 44)
+                                .background(Capsule().fill(.black.opacity(0.5)))
+                        }.buttonStyle(.plain)
+                        Button {
+                            Task { await saveImage(from: url) }
+                        } label: {
+                            HStack(spacing: 8) {
+                                saveStatusIcon
+                                Text(saveStatusText)
+                            }
+                            .font(.subheadline.bold())
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 20)
+                            .padding(.vertical, 10)
+                            .background(Capsule().fill(.black.opacity(0.5)))
+                            .overlay(Capsule().stroke(.white.opacity(0.2), lineWidth: 0.5))
                         }
-                        .font(.subheadline.bold())
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 10)
-                        .background(Capsule().fill(.black.opacity(0.5)))
-                        .overlay(Capsule().stroke(.white.opacity(0.2), lineWidth: 0.5))
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.bottom, 40)
-                    .disabled(saveStatus == .saving)
+                        .buttonStyle(.plain)
+                        .disabled(saveStatus == .saving)
+                    }.padding(.bottom, 40)
                 }
             }
         }
@@ -373,7 +382,7 @@ struct ImagePreviewView: View {
     // MARK: - Actions (Modified for paging)
     
     private func copyImage(from url: URL) {
-        guard attachmentIsAvailable(url), (try? APIClient.shared.attachmentSession(for: url)) != nil else { return }
+        guard attachmentIsAvailable(url), let session = try? APIClient.shared.attachmentSession(for: url) else { return }
         if let cachedData = ImageCache.getCachedData(for: url, authorizationToken: APIClient.shared.token) {
             if ImageClipboard.write(cachedData) {
                 syncManager.showSuccessFeedback(
@@ -397,6 +406,7 @@ struct ImagePreviewView: View {
                     for: url,
                     authorizationToken: APIClient.shared.token
                 )
+                guard APIClient.shared.isCurrentSession(session), attachmentIsAvailable(url) else { return }
                 if ImageClipboard.write(data) {
                     syncManager.showSuccessFeedback(
                         String(syncaLocalized: "message_bubble.image_copied", bundle: .main),

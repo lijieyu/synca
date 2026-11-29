@@ -89,6 +89,7 @@
 "access.current_free_summary" = "Today %d/%d";
 "access.free_daily_rule" = "Add 20 records per day";
 "access.free_title" = "Free";
+"access.upgrade_short" = "Upgrade";
 "access.trial_rule" = "Unlimited captures during trial · %d day(s) left";
 "access.free_rule" = "Add up to %d new messages per day";
 "access.free_usage" = "Today's usage: %d/%d";
@@ -284,6 +285,12 @@
 "message_edit.discard_title" = "Discard changes?";
 "message_edit.discard" = "Discard changes";
 "message_edit.keep" = "Keep editing";
+"message_edit.delete_empty" = "Delete this empty record?";
+"message_edit.remove_image" = "Remove image";
+"message_edit.move_left" = "Move earlier";
+"message_edit.move_right" = "Move later";
+"message_edit.image_invalid" = "Choose up to 12 supported images, up to 50 MB each.";
+"message_edit.image_actions" = "Image actions";
 "photo_save.permission_denied" = "Allow Synca to add photos in Settings to save this image.";
 "photo_save.failed" = "Couldn’t save this image to Photos. Please try again.";
 
@@ -413,6 +420,8 @@
 "search.empty" = "No matching records";
 "search.completed" = "Completed";
 "search.open_hint" = "Go to the original record";
+"search.note_hint" = "Show matches in Notes";
+"search.note_matches" = "%d matches in Notes";
 "search.located" = "Record located";
 
 "search.count" = "%ld records found";
@@ -492,15 +501,16 @@
 "email_auth.signup_agreement" = "New email addresses create an account after verification. By continuing, you agree to the %@ and %@.";
 
 // Long-term collections
-"collections.title" = "Collections";
-"collections.category" = "Category";
+"collections.title" = "Library";
+"collections.category" = "Library category";
 "collections.all" = "All categories";
-"collections.move" = "Move to collections";
-"collections.saved" = "Moved to collections";
-"collections.empty" = "Keep useful information here. Add a record or move one from your tasks.";
+"collections.move" = "Move to Library";
+"collections.saved" = "Moved to Library";
+"collections.empty" = "No records in the library yet";
+"collections.empty_detail" = "Keep useful information close at hand.";
 
 // Shared scratchpad
-"scratch.title" = "Scratchpad";
+"scratch.title" = "Notes";
 "scratch.edit" = "Edit";
 "scratch.preview" = "Preview";
 "scratch.image" = "Add image";
@@ -517,15 +527,24 @@
 "scratch.local_error" = "Local saving failed. Copy your writing somewhere safe and retry.";
 "scratch.offline" = "Waiting to sync. Your writing is saved on this device and will retry automatically.";
 "scratch.upload_error" = "Image upload failed. Check your connection, storage and image size.";
-"scratch.finish_current" = "Finish syncing or resolving the current draft first.";
+"scratch.finish_current" = "Finish syncing or resolving the current note first.";
 "scratch.no_copies" = "No conflict copies";
-"scratch.restore" = "Restore to scratchpad";
+"scratch.restore" = "Restore to Notes";
 "scratch.delete_copy" = "Delete this conflict copy? This cannot be undone.";
 "scratch.insert" = "Insert";
-"scratch.delete_image" = "Delete this unused image? Offline drafts on another device may still need it.";
-"scratch.image_in_use" = "The image is used by a record, the scratchpad or a conflict copy, or deletion failed.";
-"scratch.editor" = "Markdown scratchpad";
+"scratch.delete_image" = "Delete this unused image? Offline notes on another device may still need it.";
+"scratch.image_in_use" = "The image is used by a record, a note, or a conflict copy, or deletion failed.";
+"scratch.editor" = "Markdown notes";
 "scratch.placeholder" = "Capture ideas. Organize your thoughts.\nWrite in Markdown. Paste or insert images.";
+"scratch.too_long" = "Notes can contain up to 250,000 characters. Your text is kept on this device; shorten it to resume syncing.";
+"scratch.editor_error" = "This edit could not be saved. Keep this page open and try again.";
+"scratch.previous" = "Previous match";
+"scratch.next" = "Next match";
+"scratch.drag" = "Move image";
+"scratch.move_left" = "Move left";
+"scratch.move_right" = "Move right";
+"scratch.undo" = "Undo";
+"scratch.redo" = "Redo";
 
 // Update reminders
 "updates.idle" = "Check for a new version";
@@ -570,3 +589,11 @@
 "markdown.previous_items" = "Previous items";
 
 "markdown.next_items" = "Next items";
+
+"scratch.toggle_task" = "Toggle completion";
+
+"scratch.image_missing" = "This image is no longer available. Remove it and sync again.";
+
+"composition.total_size" = "Images must total 200 MB or less.";
+
+"scratch.save_failed" = "Could not save yet. Your content is kept on this device.";

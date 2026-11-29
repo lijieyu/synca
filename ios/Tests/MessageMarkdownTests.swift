@@ -60,6 +60,16 @@ struct MessageMarkdownTests {
             precondition(MarkdownImageCandidate.containsImageSyntax(encodedImage), "Encoded owned-image URL must reach the asynchronous AST ownership check")
             precondition(parser.parse(encodedImage).children.flatMap(\.descendants).contains { $0.ownedImageID == "11111111-1111-4111-8111-111111111111" })
         }
+        let copyID = "11111111-1111-4111-8111-111111111111"
+        let syntax = "![](synca-image:\(copyID))"
+        for (source, expectedText, count) in [
+            ("**caption**\n\n" + syntax, "**caption**", 1), ("**" + syntax + "**", "", 1),
+            (syntax + " " + syntax, "", 2), ("![asset][ref]\n\n[ref]: synca-image&#58;" + copyID, "", 1),
+            ("前言🧑‍💻 " + syntax + " 后记", "前言🧑‍💻  后记", 1)
+        ] {
+            let content = parser.parse(source).clipboardContent(from: source)
+            precondition(content.text == expectedText && content.ids == Array(repeating: copyID, count: count), source)
+        }
         let missing = MarkdownParser(resourceURL: nil)
         let raw = "# Preserve **raw**\n\n\t<script>"
         precondition(MessageMarkdownRenderer.render(document: missing.parse(raw), baseColor: .labelColor).string == raw)

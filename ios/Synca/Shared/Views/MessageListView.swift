@@ -90,12 +90,25 @@ struct MessageListView: View {
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSize
     @State private var feedViewport = FeedViewportReference()
+    @State private var followsFeedBottom = true
     @ScaledMetric(relativeTo: .caption) private var categoryBadgeDiameter: CGFloat = 22
     @State private var drawerOpen = false
     @State private var drawerTranslation: CGFloat = 0
     @State private var drawerWidth: CGFloat = 324
     @GestureState private var drawerGestureActive = false
     @State private var showIOSSettings = false
+    @State private var showIOSUpgrade = false
+    @State private var composition = CompositionDraft()
+    @State private var composerDrafts: [String: (text: String, images: CompositionDraft)] = [:]
+    @State private var composerContext: String?
+    @State private var composerSession = UUID()
+    @State private var loadingPhotos = false
+    @State private var composerSubmitting = false
+    private struct ImportDestination {
+        let account: String?; let token: String?; let context: String; let session: UUID
+        let category: String?; let collected: Bool
+    }
+    @State private var importDestination: ImportDestination?
     private var phoneLayout: Bool { horizontalSize == .compact }
     private let drawerContentInset: CGFloat = 12
     #endif
@@ -113,6 +126,8 @@ struct MessageListView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var showSearch = false
     @State private var searchQuery = ""
+    @State private var noteSearchQuery = ""
+    @State private var noteSearchRequest: UUID?
     @State private var searchAnchorY: CGFloat?
     @State private var searchRowHeight: CGFloat = 0
     @State private var completionScrollTask: Task<Void, Never>?
@@ -182,13 +197,16 @@ struct MessageListView: View {
             rootContent
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 4) {
+                #if os(macOS)
                 if let progress = syncManager.uploadProgress {
                     HStack(spacing: 12) {
                         ProgressView(value: progress).accessibilityLabel(Text("storage.uploading"))
                         Text(progress, format: .percent.precision(.fractionLength(0))).monospacedDigit()
                         Button("common.cancel") { syncManager.cancelFileUpload() }
                     }.padding().background(.regularMaterial)
-                } else if syncManager.failedFile != nil {
+                }
+                #endif
+                if syncManager.failedFile != nil {
                     HStack {
                         Text("storage.retry_hint").font(.caption)
                         Spacer()
@@ -297,7 +315,9 @@ struct MessageListView: View {
 
     var body: some View {
         workspaceNavigation
+        #if os(macOS)
         .safeAreaInset(edge: .bottom, spacing: 0) { StoreUpdateNotice() }
+        #endif
         .task {
             do { try await Task.sleep(for: .seconds(15)) } catch { return }
             await StoreUpdateManager.shared.check()
@@ -316,6 +336,13 @@ struct MessageListView: View {
             }
         }
         .onChange(of: horizontalSize) { _ in drawerOpen = false; drawerTranslation = 0 }
+        .onAppear { switchComposer(to: composerKey) }
+        .onChange(of: composerKey) { switchComposer(to: $0) }
+        .onChange(of: api.currentUserId) { _ in
+            composerSession = UUID(); composition = CompositionDraft(); composerDrafts = [:]
+            inputText = ""; composerContext = composerKey; loadingPhotos = false; composerSubmitting = false; importDestination = nil
+        }
+        .sheet(isPresented: $showIOSUpgrade) { AccessCenterView().syncaPreferences() }
         .fullScreenCover(isPresented: Binding(get: { showIOSSettings && phoneLayout }, set: { showIOSSettings = $0 })) {
             iosSettings
         }
@@ -323,7 +350,7 @@ struct MessageListView: View {
             iosSettings.presentationDetents([.large])
         }
         #endif
-        .onChange(of: api.currentUserEmail) { _ in searchQuery = ""; showSearch = false }
+        .onChange(of: api.currentUserEmail) { _ in searchQuery = ""; noteSearchQuery = ""; noteSearchRequest = nil; showSearch = false }
         .overlay(alignment: .top) { syncStatusOverlay }
         .overlay(alignment: .top) { feedbackToastOverlay }
         .overlay { loadingOverlay }
@@ -499,8 +526,8 @@ struct MessageListView: View {
             .help(Text("search.title"))
             #if os(macOS)
             .buttonStyle(.plain)
-            .keyboardShortcut("f", modifiers: .command)
             #endif
+            .keyboardShortcut("f", modifiers: .command)
     }
 
     #if os(iOS)
@@ -522,8 +549,23 @@ struct MessageListView: View {
     }
 
     private var searchSheet: some View {
-        MessageSearchView(currentCategoryID: nil, query: $searchQuery, onSelect: selectSearchResult)
+        MessageSearchView(currentCategoryID: nil, query: $searchQuery, onSelect: selectSearchResult, onSelectNote: nativeNoteSearchSelection)
             .environmentObject(syncManager).syncaPreferences()
+    }
+
+    private var nativeNoteSearchSelection: ((String) -> Void)? {
+        #if os(iOS)
+        return { query in
+            scrollTask?.cancel()
+            searchTarget = nil
+            noteSearchQuery = query
+            noteSearchRequest = UUID()
+            showSearch = false
+            syncManager.selectCategory(syncManager.scratchpadPseudoId)
+        }
+        #else
+        return nil
+        #endif
     }
 
     private func selectSearchResult(_ result: MessageSearchResult) -> Bool {
@@ -537,6 +579,10 @@ struct MessageListView: View {
         postSendScrollWindowID = UUID()
         collapsedRowTarget = nil
         searchScrollSuppressed = true
+        #if os(iOS)
+        followsFeedBottom = false
+        feedViewport.stopFollowing()
+        #endif
         searchAnchorY = nil
         searchRowHeight = 0
         searchRowFrame = nil
@@ -634,23 +680,38 @@ struct MessageListView: View {
 
     @ViewBuilder private var singleMessageContent: some View {
         if syncManager.showingScratchpad {
-            ScratchpadView(account: APIClient.shared.currentUserId ?? "signed-in").id(APIClient.shared.currentUserId)
+            ScratchpadView(account: APIClient.shared.currentUserId ?? "signed-in", searchQuery: noteSearchQuery, searchRequest: noteSearchRequest, onDismissSearch: { noteSearchQuery = ""; noteSearchRequest = nil }).id(APIClient.shared.currentUserId)
         } else { messageContent }
+    }
+
+    private var libraryCategoryMenu: some View {
+        Menu {
+            Button { syncManager.selectLibraryCategory(nil) } label: {
+                Label("collections.all", systemImage: syncManager.collectionCategoryId == nil ? "checkmark" : "tray")
+            }
+            ForEach(syncManager.categories) { category in
+                Button { syncManager.selectLibraryCategory(category.id) } label: {
+                    Label {
+                        Text(category.isDefault ? String(syncaLocalized: "message_category.default_badge") : category.name)
+                    } icon: { Image(systemName: "circle.fill").foregroundStyle(categoryDisplayColor(category.color, hex: category.colorHex)) }
+                }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                if let category = syncManager.categories.first(where: { $0.id == syncManager.collectionCategoryId }) {
+                    Circle().fill(categoryDisplayColor(category.color, hex: category.colorHex)).frame(width: 8, height: 8)
+                    Text(category.isDefault ? String(syncaLocalized: "message_category.default_badge") : category.name).lineLimit(1)
+                } else { Text("collections.title").lineLimit(1) }
+                Image(systemName: "chevron.down").font(.caption2)
+            }.font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+        }.accessibilityLabel(Text("collections.category")).accessibilityIdentifier("collection-category")
     }
 
     private var messageContent: some View {
         VStack(spacing: 0) {
-            if syncManager.showingCollections {
-                HStack {
-                    Picker("collections.category", selection: $syncManager.collectionCategoryId) {
-                        Text("collections.all").tag(nil as String?)
-                        ForEach(syncManager.categories) { category in
-                            Text(category.isDefault ? String(syncaLocalized: "message_category.default_badge") : category.name).tag(Optional(category.id))
-                        }
-                    }.pickerStyle(.menu).accessibilityIdentifier("collection-category")
-                    Spacer(minLength: 8)
-                }.padding(.horizontal, 20).padding(.vertical, 8)
-            }
+            #if os(macOS)
+            if syncManager.showingCollections { libraryCategoryMenu.padding(.horizontal, 20).padding(.vertical, 8) }
+            #endif
             messageList
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
@@ -935,13 +996,16 @@ struct MessageListView: View {
     private var titleToolbarItem: some ToolbarContent {
         if phoneLayout {
             ToolbarItem(placement: .topBarLeading) {
+                HStack(spacing: 4) {
                 Button { toggleDrawer(true) } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "sidebar.left")
                             .font(.system(size: 18, weight: .regular)).foregroundStyle(.secondary)
-                        Text(selectedCategoryTitle)
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                            .lineLimit(1).truncationMode(.tail)
+                        if !syncManager.showingCollections {
+                            Text(selectedCategoryTitle)
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                                .lineLimit(1).truncationMode(.tail)
+                        }
                         if !syncManager.showingCollections && !syncManager.showingScratchpad { Text("\(todoCount(for: selectedFilterCategoryId))")
                             .font(.caption.weight(.semibold)).monospacedDigit()
                             .foregroundStyle(Color.primary.opacity(0.85))
@@ -956,12 +1020,14 @@ struct MessageListView: View {
                 .accessibilityIdentifier("phone-categories")
                 .accessibilityLabel(syncManager.showingCollections || syncManager.showingScratchpad ? Text(selectedCategoryTitle) : Text(selectedCategoryTitle) + Text("、") + Text(String(format: String(syncaLocalized: "message_list.pending_count"), todoCount(for: selectedFilterCategoryId))))
                 .accessibilityHint(Text("message_category.section_title"))
+                if syncManager.showingCollections { libraryCategoryMenu }
+                }
             }
-        } else {
+        } else if !syncManager.showingScratchpad {
         ToolbarItem(placement: .principal) {
             HStack(spacing: 8) {
-                Text("Synca")
-                    .font(.system(size: 17, weight: .semibold))
+                if syncManager.showingCollections { libraryCategoryMenu }
+                else { Text("Synca").font(.system(size: 17, weight: .semibold)) }
 
 
             }
@@ -1007,7 +1073,7 @@ struct MessageListView: View {
         } label: {
             HStack(spacing: 10) {
                 if let color { Circle().fill(color).frame(width: 9, height: 9) }
-                else { Image(systemName: id == syncManager.scratchpadPseudoId ? "doc.text" : id == syncManager.collectionsPseudoId ? "bookmark" : "square.grid.2x2") }
+                else { Image(systemName: id == syncManager.scratchpadPseudoId ? "square.and.pencil" : id == syncManager.collectionsPseudoId ? "lock" : "square.grid.2x2") }
                 Text(title).lineLimit(2)
                 Spacer()
                 if count > 0 {
@@ -1034,15 +1100,16 @@ struct MessageListView: View {
                         Image("LoginLogo").resizable().scaledToFit()
                             .frame(width: 32, height: 32).accessibilityHidden(true)
                         Text("Synca").font(.title2.bold())
+                        StoreUpgradeArrow()
                         Spacer()
                         Button { toggleDrawer(false) } label: { Image(systemName: "xmark").frame(width: 44,height: 44) }
                             .accessibilityLabel(Text("common.cancel"))
                     }
                     ScrollView {
                         VStack(spacing: 4) {
+                            drawerRow(id: syncManager.allCategoryPseudoId, title: String(syncaLocalized: "common.all"), color: nil, count: allTodoCount)
                             drawerRow(id: syncManager.scratchpadPseudoId, title: String(syncaLocalized: "scratch.title"), color: nil, count: 0)
                             drawerRow(id: syncManager.collectionsPseudoId, title: String(syncaLocalized: "collections.title"), color: nil, count: 0)
-                            drawerRow(id: syncManager.allCategoryPseudoId, title: String(syncaLocalized: "common.all"), color: nil, count: allTodoCount)
                             HStack {
                                 Text("message_category.section_title").font(.caption).foregroundStyle(.secondary)
                                 Spacer()
@@ -1075,6 +1142,10 @@ struct MessageListView: View {
                     }.accessibilityIdentifier("drawer-settings").keyboardShortcut(",", modifiers:.command)
                      .accessibilityLabel(Text("settings.title") + Text("、" + (api.currentUserEmail ?? String(syncaLocalized: "account.and_plan"))))
                     if let status = accessManager.status {
+                        IOSPlanShortcut(status: status,
+                            onUpgrade: { toggleDrawer(false); showIOSUpgrade = true },
+                            onAccount: { toggleDrawer(false); showAccountInfo = true })
+                            .padding(.horizontal, drawerContentInset)
                         DailyQuotaView(status: status).padding(.horizontal, drawerContentInset)
                             .accessibilityIdentifier("drawer-daily-quota")
                     }
@@ -1084,7 +1155,10 @@ struct MessageListView: View {
                 .frame(maxHeight:.infinity)
                 .background(Color(uiColor:.secondarySystemBackground).ignoresSafeArea())
                 .offset(x: offset)
-                .simultaneousGesture(DragGesture(minimumDistance: 12)
+                .accessibilityAction(.escape) { toggleDrawer(false) }
+                .accessibilityElement(children: .contain)
+            }
+            .simultaneousGesture(DragGesture(minimumDistance: 12)
                     .updating($drawerGestureActive) { _, active, _ in active = true }
                     .onChanged { value in
                         if categorySwipeIsHorizontal == nil {
@@ -1098,9 +1172,6 @@ struct MessageListView: View {
                         guard categorySwipeIsHorizontal == true else { return }
                         toggleDrawer(value.predictedEndTranslation.width > -width * 0.4)
                     })
-                .accessibilityAction(.escape) { toggleDrawer(false) }
-                .accessibilityElement(children: .contain)
-            }
             .allowsHitTesting(drawerOpen)
             .accessibilityHidden(!drawerOpen)
             .onAppear { drawerWidth = width }
@@ -1125,7 +1196,7 @@ struct MessageListView: View {
     private var activeSendCategoryId: String? {
         if syncManager.showingCollections { return syncManager.collectionCategoryId ?? syncManager.defaultCategory?.id }
         if syncManager.selectedCategoryId == syncManager.allCategoryPseudoId {
-            return syncManager.categories.first(where: { $0.isDefault })?.id
+            return syncManager.defaultSendCategoryId()
         }
         return syncManager.selectedCategoryId
     }
@@ -1134,7 +1205,7 @@ struct MessageListView: View {
         if syncManager.showingCollections {
             return syncManager.messages.filter {
                 $0.collectedAt != nil && !$0.isDeleted && (syncManager.collectionCategoryId == nil || $0.categoryId == syncManager.collectionCategoryId)
-            }.sorted { ($0.collectedAt ?? "", $0.id) > ($1.collectedAt ?? "", $1.id) }
+            }.sorted { ($0.collectedAt ?? "", $0.id) < ($1.collectedAt ?? "", $1.id) }
         }
         return syncManager.messages(for: selectedFilterCategoryId)
     }
@@ -1308,7 +1379,7 @@ struct MessageListView: View {
                 ScrollView {
                     LazyVStack(spacing: 12) {
                         // One identity domain keeps image/text state while completion moves a row.
-                        ForEach(completed + uncompleted, id: \.listRowID) { message in
+                        ForEach(syncManager.showingCollections ? filteredMessages : completed + uncompleted, id: \.listRowID) { message in
                             if !syncManager.showingCollections && message.id == uncompleted.first?.id {
                                 HStack {
                                     Text("message_list.todo_section", bundle: .main)
@@ -1331,6 +1402,7 @@ struct MessageListView: View {
                     #if os(iOS)
                     .background(FeedViewportReader(reference: feedViewport,
                         edgePanEnabled: phoneLayout && !drawerOpen,
+                        followsBottom: followsFeedBottom && !searchScrollSuppressed && !searchPresentationSuppressesScroll && !showSearch,
                         onEdgePan: handleDrawerEdgePan))
                     #endif
                     .frame(maxWidth: streamMaximumWidth)
@@ -1369,6 +1441,13 @@ struct MessageListView: View {
                         .onChange(of: geometry.size.height) { searchViewportHeight = $0 }
                 })
                 .simultaneousGesture(DragGesture(minimumDistance: 4).onChanged { _ in
+                    #if os(iOS)
+                    followsFeedBottom = false
+                    feedViewport.stopFollowing()
+                    shouldScrollToBottomAfterInitialLoad = false
+                    shouldScrollToBottomAfterSend = false
+                    scrollTask?.cancel()
+                    #endif
                     viewportInteractionRevision += 1
                     completionScrollTask?.cancel()
                     interruptSearchPositioning()
@@ -1465,6 +1544,9 @@ struct MessageListView: View {
                 .onChange(of: syncManager.remoteAppendEvent) { _ in
                     completionBottomSpace = 0
                     guard syncManager.hasCompletedInitialLoad else { return }
+                    #if os(iOS)
+                    guard followsFeedBottom else { return }
+                    #endif
                     scrollToBottomAfterLayoutSettles(proxy: proxy)
                 }
                 .onAppear {
@@ -1562,7 +1644,7 @@ struct MessageListView: View {
     @ViewBuilder
     private var emptyStateView: some View {
         VStack(spacing: 16) {
-            Image(systemName: syncManager.showingCollections ? "bookmark" : "lightbulb.fill")
+            Image(systemName: syncManager.showingCollections ? "lock" : "lightbulb.fill")
                 .font(.system(size: 60))
                 .foregroundStyle(.secondary)
 
@@ -1581,7 +1663,13 @@ struct MessageListView: View {
 
     private var refreshButton: some View {
         Button {
-            Task { await self.syncManager.refresh() }
+            Task {
+                if syncManager.showingScratchpad, let account = api.currentUserId {
+                    let store = ScratchpadStore.shared(account: account)
+                    if await store.saveNow() { syncManager.showSuccessFeedback(String(syncaLocalized: "scratch.saved")) }
+                    else { syncManager.errorMessage = store.error ?? String(syncaLocalized: "scratch.save_failed") }
+                } else { await syncManager.refresh() }
+            }
         } label: {
             Image(systemName: "arrow.clockwise")
                 #if os(macOS)
@@ -1589,9 +1677,7 @@ struct MessageListView: View {
                 #endif
         }
         .buttonStyle(.plain)
-        #if os(macOS)
         .keyboardShortcut("r", modifiers: .command)
-        #endif
         .disabled(self.syncManager.isRefreshing)
     }
 
@@ -1609,6 +1695,7 @@ struct MessageListView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text("message_list.clear_completed"))
+        .keyboardShortcut(.delete, modifiers: [.command, .shift])
         .disabled((isTiledLayout ? syncManager.messages : filteredMessages).allSatisfy { !$0.isCleared })
     }
 
@@ -1677,13 +1764,12 @@ struct MessageListView: View {
 
     private var inputBar: some View {
         VStack(alignment: .leading, spacing: 6) {
-        if syncManager.showingCollections {
-            let target = syncManager.categories.first { $0.id == activeSendCategoryId } ?? syncManager.categories.first { $0.isDefault }
-            Text(String(format: String(syncaLocalized: "collections.save_to"), target?.isDefault == true ? String(syncaLocalized: "message_category.default_badge") : (target?.name ?? String(syncaLocalized: "message_category.default_badge"))))
-                .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 8)
-        }
+        #if os(iOS)
+        CompositionDraftImages(items: composition.items, onRemove: { composition.remove(at: $0) })
+            .disabled(syncManager.isSending).padding(.horizontal, 8)
+        #endif
         HStack(spacing: composerControlSpacing) {
-            PhotosPicker(selection: $selectedPhotoItems, maxSelectionCount: 9, matching: .images) {
+            PhotosPicker(selection: $selectedPhotoItems, maxSelectionCount: 12, selectionBehavior: .ordered, matching: .images) {
                 Image(systemName: "photo.badge.plus")
                     .font(.system(size: 20))
                     .frame(width: composerControlSize, height: composerControlSize).contentShape(Rectangle())
@@ -1694,47 +1780,64 @@ struct MessageListView: View {
             .opacity(syncManager.isSending ? 0.5 : 1.0)
             .onChange(of: self.selectedPhotoItems) { items in
                 guard !items.isEmpty else { return }
+                #if os(iOS)
+                let context = composerKey, session = composerSession
+                let owner = api.currentUserId, token = api.token
+                let existing = context == composerContext ? composition.items : (composerDrafts[context]?.images.items ?? [])
+                let originalBytes = existing.reduce(0) { $0 + $1.data.count }
+                selectedPhotoItems = []; loadingPhotos = true
                 Task {
-                    // Preserve the existing selected order, loading one original at a time.
-                    let reversedItems = Array(items.reversed())
+                    defer { if session == composerSession { loadingPhotos = false } }
+                    do {
+                        var loaded: [Data] = [], bytes = originalBytes
+                        guard existing.count + items.count <= 12 else { throw CompositionDraft.ValidationError.images }
+                        for item in items {
+                            guard let data = try await item.loadTransferable(type: Data.self) else { throw CompositionDraft.ValidationError.images }
+                            guard data.count <= PendingFileUpload.maxImageSize else { throw CompositionDraft.ValidationError.images }
+                            bytes += data.count
+                            guard bytes <= PendingFileUpload.maxFileSize else { throw CompositionDraft.ValidationError.totalSize }
+                            loaded.append(data)
+                        }
+                        guard owner == api.currentUserId, token == api.token else { return }
+                        appendCompositionImages(loaded, context: context, session: session)
+                    } catch { if session == composerSession { syncManager.errorMessage = error.localizedDescription } }
+                }
+                #else
+                Task {
                     let targetCategoryId = activeSendCategoryId
-                    self.selectedPhotoItems = []
+                    selectedPhotoItems = []
                     shouldScrollToBottomAfterSend = true
-                    await self.syncManager.sendImages(count: reversedItems.count, categoryId: targetCategoryId) { index in
-                        try? await reversedItems[index].loadTransferable(type: Data.self)
+                    await syncManager.sendImages(count: items.count, categoryId: targetCategoryId) { index in
+                        try? await items[index].loadTransferable(type: Data.self)
                     }
                 }
+                #endif
             }
-
-            Button {
-                showFileImporter = true
-            } label: {
-                Image(systemName: "paperclip")
-                    .font(.system(size: 20, weight: .medium))
-                    .frame(width: composerControlSize, height: composerControlSize).contentShape(Rectangle())
-                    .accessibilityLabel(Text("message_list.add_file"))
-            }
-            .buttonStyle(.plain)
-            .disabled(syncManager.isSending)
-            .opacity(syncManager.isSending ? 0.5 : 1.0)
-
             #if os(iOS)
-            inputField
-            #else
-            inputField
+            .disabled(loadingPhotos || composition.items.count >= 12)
             #endif
 
-            Button {
-                self.submitText()
-            } label: {
-                Image(systemName: "arrow.up.circle.fill")
-                    .font(.system(size: 30))
-                    .frame(width: composerControlSize, height: composerControlSize).contentShape(Rectangle())
-                    .accessibilityLabel(Text("message_list.send"))
-                    .foregroundStyle(self.canSend ? Color.accentColor : Color.gray.opacity(0.4))
-            }
-            .buttonStyle(.plain)
-            .disabled(!canSend)
+            #if os(iOS)
+            if syncManager.uploadProgress != nil {
+                CompositionCancelButton(onCancel: syncManager.cancelFileUpload)
+            } else { attachmentButton }
+            #else
+            attachmentButton
+            #endif
+
+            inputField
+
+            #if os(iOS)
+            CompositionSendButton(isSending: syncManager.isSending || loadingPhotos,
+                progress: syncManager.uploadProgress, enabled: canSend, onSend: submitText)
+            #else
+            Button { submitText() } label: {
+                Image(systemName: "arrow.up.circle.fill").font(.system(size: 30))
+                    .frame(width: composerControlSize, height: composerControlSize)
+                    .foregroundStyle(canSend ? Color.accentColor : Color.gray.opacity(0.4))
+            }.buttonStyle(.plain).disabled(!canSend).accessibilityLabel(Text("message_list.send"))
+            #endif
+
         }
         }
         .padding(.horizontal, composerHorizontalPadding)
@@ -1755,16 +1858,37 @@ struct MessageListView: View {
         #endif
     }
 
+    private var attachmentButton: some View {
+        Button {
+            #if os(iOS)
+            importDestination = ImportDestination(account: api.currentUserId, token: api.token,
+                context: composerKey, session: composerSession, category: activeSendCategoryId, collected: syncManager.showingCollections)
+            #endif
+            showFileImporter = true
+        } label: {
+            Image(systemName: "paperclip").font(.system(size: 20, weight: .medium))
+                .frame(width: composerControlSize, height: composerControlSize).contentShape(Rectangle())
+        }.buttonStyle(.plain).disabled(syncManager.isSending)
+            .accessibilityLabel(Text("message_list.add_file"))
+    }
+
     @ViewBuilder
     private var inputField: some View {
         #if os(iOS)
         ZStack(alignment: .leading) {
-            PasteAwareTextView(text: $inputText, height: $inputHeight, isSending: syncManager.isSending, onImagePaste: { imageData in
-                shouldScrollToBottomAfterSend = true
-                Task { await syncManager.sendImage(imageData, categoryId: activeSendCategoryId) }
+            let pasteContext = composerKey, pasteSession = composerSession
+            let pasteCategory = activeSendCategoryId, pasteCollected = syncManager.showingCollections
+            let pasteAccount = api.currentUserId, pasteToken = api.token
+            PasteAwareTextView(text: $inputText, height: $inputHeight, isSending: syncManager.isSending || composerSubmitting, onImagePaste: { result in
+                guard pasteSession == composerSession, pasteAccount == api.currentUserId, pasteToken == api.token else { return }
+                switch result {
+                case .success(let data): appendCompositionImages(data, context: pasteContext, session: pasteSession)
+                case .failure(let error): syncManager.errorMessage = error.localizedDescription
+                }
             }, onFilePaste: { pendingFile in
+                guard pasteSession == composerSession, pasteAccount == api.currentUserId, pasteToken == api.token else { return }
                 shouldScrollToBottomAfterSend = true
-                Task { await sendPendingFile(pendingFile, categoryId: activeSendCategoryId) }
+                await syncManager.sendFile(file: pendingFile, categoryId: pasteCategory, isCollected: pasteCollected)
             }, onSubmit: {
                 self.submitText()
             })
@@ -1806,7 +1930,12 @@ struct MessageListView: View {
     }
 
     private var canSend: Bool {
-        !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !syncManager.isSending
+        #if os(iOS)
+        return (!inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !composition.items.isEmpty)
+            && !syncManager.isSending && !loadingPhotos && !composerSubmitting
+        #else
+        return !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !syncManager.isSending
+        #endif
     }
 
     private var defaultComposerHeight: CGFloat {
@@ -1817,18 +1946,74 @@ struct MessageListView: View {
         #endif
     }
 
+    #if os(iOS)
+    private var composerKey: String {
+        syncManager.showingCollections ? "library:" + (syncManager.collectionCategoryId ?? "all")
+            : "records:" + (syncManager.selectedCategoryId ?? syncManager.allCategoryPseudoId)
+    }
+    private func switchComposer(to context: String) {
+        guard context != composerContext else { return }
+        if let previous = composerContext { composerDrafts[previous] = (inputText, composition) }
+        let draft = composerDrafts.removeValue(forKey: context)
+        inputText = draft?.text ?? ""; composition = draft?.images ?? CompositionDraft()
+        composerContext = context; inputHeight = defaultComposerHeight
+    }
+    private func appendCompositionImages(_ images: [Data], context: String, session: UUID) {
+        guard session == composerSession else { return }
+        do {
+            if context == composerContext { try composition.append(images) }
+            else {
+                var draft = composerDrafts[context] ?? (text: "", images: CompositionDraft())
+                try draft.images.append(images); composerDrafts[context] = draft
+            }
+        } catch { syncManager.errorMessage = error.localizedDescription }
+    }
+    #endif
+
     private func submitText() {
+        guard canSend else { return }
         let text = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
-        inputText = ""
-        inputHeight = defaultComposerHeight
         shouldScrollToBottomAfterSend = true
-        Task {
-            let result = await syncManager.sendText(text, categoryId: activeSendCategoryId)
-            if result != .sent {
-                inputText = text
+        #if os(iOS)
+        composerSubmitting = true
+        let context = composerKey, session = composerSession
+        let owner = api.currentUserId, token = api.token
+        let collected = syncManager.showingCollections
+        let category = syncManager.compositionCategoryId(activeSendCategoryId)
+        if !composition.items.isEmpty {
+            let attempt = composition.beginSend(text: inputText, categoryId: category, isCollected: collected)
+            Task {
+                defer { if session == composerSession { composerSubmitting = false } }
+                guard session == composerSession, owner == api.currentUserId, token == api.token else { return }
+                let result = await syncManager.sendComposition(text: attempt.text, images: attempt.images,
+                    uploadID: attempt.id, categoryId: attempt.categoryId, isCollected: attempt.isCollected)
+                guard session == composerSession, result == .sent else { return }
+                if composerContext == context {
+                    if composition.finish(attempt, currentText: inputText) { inputText = "" }
+                } else if var draft = composerDrafts[context] {
+                    if draft.images.finish(attempt, currentText: draft.text) { draft.text = "" }
+                    composerDrafts[context] = draft
+                }
+            }
+        } else {
+            Task {
+                defer { if session == composerSession { composerSubmitting = false } }
+                guard session == composerSession, owner == api.currentUserId, token == api.token else { return }
+                let result = await syncManager.sendText(text, categoryId: category, isCollected: collected)
+                guard session == composerSession, result == .sent else { return }
+                if context == composerContext, inputText.trimmingCharacters(in: .whitespacesAndNewlines) == text { inputText = "" }
+                else if var draft = composerDrafts[context], draft.text.trimmingCharacters(in: .whitespacesAndNewlines) == text {
+                    draft.text = ""; composerDrafts[context] = draft
+                }
             }
         }
+        #else
+        inputText = ""; inputHeight = defaultComposerHeight
+        Task {
+            let result = await syncManager.sendText(text, categoryId: activeSendCategoryId)
+            if result != .sent { inputText = text }
+        }
+        #endif
     }
 
     private var supportedAttachmentTypes: [UTType] { [.data] }
@@ -1836,10 +2021,22 @@ struct MessageListView: View {
     private func handleImportedFiles(_ result: Result<[URL], Error>) async {
         guard case .success(let urls) = result, !urls.isEmpty else { return }
         shouldScrollToBottomAfterSend = true
-
+        #if os(iOS)
+        guard let destination = importDestination else { return }
+        let context = destination.context, session = destination.session
+        let owner = destination.account, token = destination.token
+        let category = destination.category, collected = destination.collected
+        #endif
         for url in urls {
+            #if os(iOS)
+            guard session == composerSession, owner == api.currentUserId, token == api.token else { return }
+            #endif
             if let imageData = PendingFileUpload.imageData(from: url) {
+                #if os(iOS)
+                appendCompositionImages([imageData], context: context, session: session)
+                #else
                 await syncManager.sendImage(imageData, categoryId: activeSendCategoryId)
+                #endif
                 continue
             }
 
@@ -1847,7 +2044,11 @@ struct MessageListView: View {
                 syncManager.errorMessage = unsupportedAttachmentMessage(for: url)
                 continue
             }
+            #if os(iOS)
+            await syncManager.sendFile(file: pendingFile, categoryId: category, isCollected: collected)
+            #else
             await sendPendingFile(pendingFile, categoryId: activeSendCategoryId)
+            #endif
         }
     }
 
@@ -1920,6 +2121,10 @@ struct MessageListView: View {
     private func restoreCollapsedMessage(_ message: SyncaMessage, proxy: ScrollViewProxy) {
         interruptSearchPositioning()
         scrollTask?.cancel()
+        #if os(iOS)
+        followsFeedBottom = false
+        feedViewport.stopFollowing()
+        #endif
         shouldScrollToBottomAfterInitialLoad = false
         shouldScrollToBottomAfterSend = false
         #if os(iOS)
@@ -1944,10 +2149,6 @@ struct MessageListView: View {
     }
 
     private func scrollToBottomAfterLayoutSettles(proxy: ScrollViewProxy) {
-        if syncManager.showingCollections {
-            if !searchScrollSuppressed, let first = filteredMessages.first { proxy.scrollTo(first.listRowID, anchor: .top) }
-            return
-        }
         guard !searchScrollSuppressed, !searchPresentationSuppressesScroll, !showSearch else { return }
         scrollTask?.cancel()
         let categoryId = syncManager.selectedCategoryId
@@ -1985,6 +2186,9 @@ struct MessageListView: View {
     }
 
     private func beginPostSendScrollWindow() {
+        #if os(iOS)
+        followsFeedBottom = true
+        #endif
         let windowID = UUID()
         postSendScrollWindowID = windowID
 
@@ -1997,6 +2201,9 @@ struct MessageListView: View {
 
     private func beginInitialLoadScrollWindow() {
         guard !searchScrollSuppressed, !searchPresentationSuppressesScroll else { return }
+        #if os(iOS)
+        followsFeedBottom = true
+        #endif
         let windowID = UUID()
         initialLoadScrollWindowID = windowID
         shouldScrollToBottomAfterInitialLoad = true
@@ -2092,6 +2299,10 @@ struct MessageListView: View {
                 // not revive startup/send/search scrolling after the record moves.
                 searchTarget = nil
                 searchHighlight = nil
+                #if os(iOS)
+                followsFeedBottom = false
+                feedViewport.stopFollowing()
+                #endif
                 scrollTask?.cancel()
                 shouldScrollToBottomAfterInitialLoad = false
                 shouldScrollToBottomAfterSend = false
@@ -2412,7 +2623,7 @@ private struct TiledCategoryColumn: View {
             .background(Color.syncaPageBackground)
 #else
             HStack(spacing: 10) {
-                PhotosPicker(selection: $selectedPhotoItems, maxSelectionCount: 9, matching: .images) {
+                PhotosPicker(selection: $selectedPhotoItems, maxSelectionCount: 12, selectionBehavior: .ordered, matching: .images) {
                     Image(systemName: "photo.badge.plus")
                         .font(.system(size: 18))
                         .frame(width: 24, height: 34)
@@ -3593,9 +3804,14 @@ struct AboutSyncaSheet: View {
                     VStack(alignment: .leading, spacing: 5) {
                         Text("Synca").font(.title2.weight(.semibold))
                         Text(versionText).font(.subheadline).foregroundStyle(.secondary)
+                        #if os(iOS)
+                        StoreVersionStatus()
+                        #endif
                     }
                 }.frame(maxWidth: .infinity).padding(.top, 0)
+                #if os(macOS)
                 StoreUpdateNotice(manual: true)
+                #endif
                 Text(String(syncaLocalized: "app.slogan", bundle: .main))
                     .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 VStack(spacing: 12) {
@@ -3866,6 +4082,7 @@ private struct RecordViewportFrames: PreferenceKey {
 #if os(iOS)
 @MainActor private final class FeedViewportReference {
     weak var scrollView: UIScrollView?
+    var stopFollowing: () -> Void = {}
 }
 private enum DrawerEdgePan {
     static let activationWidth: CGFloat = 32
@@ -3876,11 +4093,13 @@ private enum DrawerEdgePan {
 private struct FeedViewportReader: UIViewRepresentable {
     let reference: FeedViewportReference
     let edgePanEnabled: Bool
+    let followsBottom: Bool
     let onEdgePan: (UIGestureRecognizer.State, CGFloat, CGFloat) -> Void
 
     func makeUIView(context: Context) -> Probe { Probe(reference: reference) }
     func updateUIView(_ uiView: Probe, context: Context) {
         uiView.onEdgePan = onEdgePan
+        uiView.followsBottom = followsBottom
         if uiView.edgePan.isEnabled != edgePanEnabled { uiView.edgePan.isEnabled = edgePanEnabled }
         uiView.resolve()
     }
@@ -3889,6 +4108,11 @@ private struct FeedViewportReader: UIViewRepresentable {
     final class Probe: UIView, UIGestureRecognizerDelegate {
         let reference: FeedViewportReference
         private weak var attachedScrollView: UIScrollView?
+        var followsBottom = false { didSet { if followsBottom { scheduleBottomAlignment() } } }
+        private var sizeObservation: NSKeyValueObservation?
+        private var boundsObservation: NSKeyValueObservation?
+        private var insetObservation: NSKeyValueObservation?
+        private var alignmentScheduled = false
         var onEdgePan: ((UIGestureRecognizer.State, CGFloat, CGFloat) -> Void)?
         lazy var edgePan: UIPanGestureRecognizer = {
             let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
@@ -3914,17 +4138,45 @@ private struct FeedViewportReader: UIViewRepresentable {
                     if attachedScrollView !== scrollView {
                         detach()
                         attachedScrollView = scrollView
+                        reference.stopFollowing = { [weak self] in self?.followsBottom = false }
+                        sizeObservation = scrollView.observe(\.contentSize) { [weak self] _, _ in self?.scheduleBottomAlignment() }
+                        boundsObservation = scrollView.observe(\.bounds) { [weak self] _, _ in self?.scheduleBottomAlignment() }
+                        insetObservation = scrollView.observe(\.adjustedContentInset) { [weak self] _, _ in self?.scheduleBottomAlignment() }
+                        scrollView.panGestureRecognizer.addTarget(self, action: #selector(scrollPan(_:)))
                         scrollView.addGestureRecognizer(edgePan)
                         // A vertical edge drag fails our recognizer immediately. A horizontal
                         // one owns the entire gesture, so the feed never moves underneath it.
                         scrollView.panGestureRecognizer.require(toFail: edgePan)
                     }
+                    scheduleBottomAlignment()
                     return
                 }
                 ancestor = view.superview
             }
         }
+        // Follow actual scroll geometry, including late image decoding and safe-area changes.
+        // No timeout: the first deliberate user scroll or explicit row navigation releases it.
+        private func scheduleBottomAlignment() {
+            guard followsBottom, !alignmentScheduled else { return }
+            alignmentScheduled = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                alignmentScheduled = false
+                guard followsBottom, let scroll = attachedScrollView, scroll.window != nil,
+                      !scroll.isTracking, !scroll.isDragging, !scroll.isDecelerating else { return }
+                let bottom = max(-scroll.adjustedContentInset.top,
+                    scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)
+                if abs(scroll.contentOffset.y - bottom) > 0.5 {
+                    scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: bottom), animated: false)
+                }
+            }
+        }
+        @objc private func scrollPan(_ pan: UIPanGestureRecognizer) {
+            if pan.state == .began || pan.state == .changed { followsBottom = false }
+        }
         func detach() {
+            sizeObservation = nil; boundsObservation = nil; insetObservation = nil
+            attachedScrollView?.panGestureRecognizer.removeTarget(self, action: #selector(scrollPan(_:)))
             attachedScrollView?.removeGestureRecognizer(edgePan)
             attachedScrollView = nil
         }

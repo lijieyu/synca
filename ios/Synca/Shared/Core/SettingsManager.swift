@@ -188,6 +188,23 @@ final class SettingsManager: ObservableObject {
         }
     }
 
+    func selectedLibraryCategoryId(for userId: String?) -> String? {
+        guard let userId, !userId.isEmpty,
+              let categoryId = UserDefaults.standard.string(forKey: selectedLibraryCategoryKey(for: userId)),
+              !categoryId.isEmpty else { return nil }
+        return categoryId
+    }
+
+    func setSelectedLibraryCategoryId(_ categoryId: String?, for userId: String?) {
+        guard let userId, !userId.isEmpty else { return }
+        let key = selectedLibraryCategoryKey(for: userId)
+        if let categoryId, !categoryId.isEmpty {
+            UserDefaults.standard.set(categoryId, forKey: key)
+        } else {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+    }
+
     func defaultSendCategoryId(for userId: String?) -> String? {
         guard let userId, !userId.isEmpty else { return nil }
         return UserDefaults.standard.string(forKey: defaultSendCategoryKey(for: userId))
@@ -210,6 +227,10 @@ final class SettingsManager: ObservableObject {
 
     private func selectedMessageCategoryKey(for userId: String) -> String {
         "selectedMessageCategoryId.\(userId)"
+    }
+
+    private func selectedLibraryCategoryKey(for userId: String) -> String {
+        "selectedLibraryCategoryId.\(userId)"
     }
 
     private func defaultSendCategoryKey(for userId: String) -> String {

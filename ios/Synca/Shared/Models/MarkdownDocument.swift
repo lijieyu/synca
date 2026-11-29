@@ -50,6 +50,43 @@ struct MarkdownDocument: Decodable, Sendable {
     let children: [MarkdownNode]
 }
 
+extension MarkdownDocument {
+    /// Remove only owned-image nodes and their empty formatting wrappers, retaining original caption Markdown.
+    func clipboardContent(from source: String) -> (text: String, ids: [String]) {
+        let original = source as NSString
+        var removed: [NSRange] = []
+        var ids: [String] = []
+        func mark(_ node: MarkdownNode) {
+            guard let p = node.position, p.start.offset >= 0, p.end.offset <= original.length,
+                  p.start.offset <= p.end.offset else { return }
+            removed.append(NSRange(location: p.start.offset, length: p.end.offset - p.start.offset))
+        }
+        func visit(_ node: MarkdownNode) -> Bool {
+            if let id = node.ownedImageID { ids.append(id); mark(node); return true }
+            if node.type == "text" { return node.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            guard let children = node.children, !children.isEmpty else { return false }
+            let before = ids.count
+            let empty = children.map(visit).allSatisfy { $0 }
+            if empty && ids.count > before { mark(node) }
+            return empty
+        }
+        for child in children { _ = visit(child) }
+        var cursor = 0
+        var text = ""
+        for range in removed.sorted(by: { $0.location == $1.location ? $0.length > $1.length : $0.location < $1.location }) {
+            guard range.location >= cursor else { continue }
+            text += original.substring(with: NSRange(location: cursor, length: range.location - cursor))
+            cursor = NSMaxRange(range)
+        }
+        text += original.substring(from: cursor)
+        // The normalized AST resolves reference images, then omits their definition nodes.
+        text = text.replacingOccurrences(of: #"(?im)^[ \t]{0,3}\[[^\]\n]+\]:[ \t]*<?synca-image(?:\\?:|&#(?:58|x3a);)[^\n]*$"#,
+                                         with: "", options: .regularExpression)
+        text = text.replacingOccurrences(of: #"(?i)synca-image:[^\s)\]<>"']+"#, with: "", options: .regularExpression)
+        return (text.trimmingCharacters(in: .whitespacesAndNewlines), ids)
+    }
+}
+
 /// All entry points run on one actor: JavaScriptCore contexts are never shared across threads.
 /// Only the trusted bundled parser is evaluated; user content is passed as a function argument.
 @MainActor

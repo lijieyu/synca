@@ -7,7 +7,57 @@ struct MessageListIndexTests {
                      isCleared: cleared, isDeleted: false, createdAt: date, updatedAt: date)
     }
 
+    static func testCompositionDraft() throws {
+        // Real, locally staged PNG data must survive timeout and navigation until acknowledgement.
+        let pngSample = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aOz8AAAAASUVORK5CYII=")!
+        var draft = CompositionDraft()
+        try draft.append([pngSample, pngSample])
+        do { try draft.append(Array(repeating: pngSample, count: 11)); preconditionFailure("cap exceeded") }
+        catch CompositionDraft.ValidationError.images {}
+        do { try draft.append([Data("no image".utf8)]); preconditionFailure("invalid image") }
+        catch CompositionDraft.ValidationError.images {}
+        let first = draft.beginSend(text: "draft", categoryId: "original", isCollected: true)
+        let retry = draft.beginSend(text: "draft", categoryId: nil, isCollected: false)
+        precondition(retry.id == first.id && retry.categoryId == "original" && retry.isCollected && retry.images.count == 2)
+        draft.remove(at: 1)
+        let edited = draft.beginSend(text: "edited", categoryId: nil, isCollected: false)
+        precondition(!draft.finish(first, currentText: "draft") && draft.items.count == 1)
+        precondition(edited.id != first.id && edited.categoryId == "original" && edited.images == [pngSample])
+        precondition(!draft.finish(edited, currentText: "new unsent caption") && draft.items.isEmpty)
+        for currentText in ["sent caption", "new caption"] {
+            try draft.append([pngSample])
+            let sending = draft.beginSend(text: "sent caption", categoryId: nil, isCollected: false)
+            try draft.append([pngSample])
+            let pastedID = draft.items[1].id
+            let clearText = draft.finish(sending, currentText: currentText)
+            precondition(draft.items.map(\.id) == [pastedID], "A late paste must retain only the new item even when its bytes match")
+            precondition(clearText == (currentText == sending.text))
+            precondition(!draft.finish(sending, currentText: currentText))
+            draft.remove(at: 0)
+        }
+        let megabyte = 1024 * 1024
+        precondition(RecordComposition.canAppendBytes(20 * megabyte, to: 180 * megabyte))
+        precondition(!RecordComposition.canAppendBytes(45 * megabyte, to: 180 * megabyte))
+        precondition(!RecordComposition.canAppendBytes(Int.max, to: Int.max))
+    }
+
     static func main() async throws {
+        try testCompositionDraft()
+        let assetID = UUID().uuidString.lowercased()
+        let suffix = "![](synca-image:\(assetID))"
+        precondition(RecordComposition.split("Unclosed `\n\n" + suffix, ids: [assetID])?.caption == "Unclosed `")
+        precondition(RecordComposition.split(suffix, ids: []) == nil)
+        precondition(RecordComposition.split(suffix + " extra", ids: [assetID]) == nil)
+        precondition(RecordComposition.characterCount("", imageCount: 2) == (suffix + " " + suffix).count)
+        let legacyRecord = try JSONDecoder().decode(SyncaMessage.self, from: Data(#"{"id":"r","userId":"u","type":"text","isCleared":false,"isDeleted":false,"createdAt":"now","updatedAt":"now"}"#.utf8))
+        precondition(legacyRecord.composedImageIds == nil)
+        var composedRecord = legacyRecord
+        composedRecord.composedImageIds = [assetID]
+        let restored = try JSONDecoder().decode(SyncaMessage.self, from: JSONEncoder().encode(composedRecord))
+        precondition(restored.composedImageIds == [assetID])
+        let rows = RecordComposition.rowWidths([180, 180, 180], available: 300)
+        precondition(rows == [[146, 146], [146]])
+        precondition(RecordComposition.rowWidths([180, 180], available: 100) == [[100], [100]])
         let drag = CategoryReorderDrag.payload(for: "work")
         let nextDrag = CategoryReorderDrag.payload(for: "work")
         precondition(drag != nextDrag, "Each new drag must invalidate the prior session payload")

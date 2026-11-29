@@ -414,8 +414,8 @@ final class SyncManager: ObservableObject {
 
     // MARK: - Send Messages
 
-    func sendText(_ text: String, categoryId: String? = nil) async -> SendResult {
-        let targetIsCollected = showingCollections
+    func sendText(_ text: String, categoryId: String? = nil, isCollected: Bool? = nil) async -> SendResult {
+        let targetIsCollected = isCollected ?? showingCollections
         let targetCategory = resolvedSendCategoryId(explicitCategoryId: categoryId)
         let operationGeneration = syncState.generation
         let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -454,6 +454,71 @@ final class SyncManager: ObservableObject {
             handleError(error, contextKey: "sync.error_context.send")
             return .failed
         }
+    }
+
+    func compositionCategoryId(_ explicit: String?) -> String? {
+        resolvedSendCategoryId(explicitCategoryId: explicit)
+    }
+
+    func sendComposition(text: String, images: [Data], uploadID: UUID, categoryId: String?, isCollected: Bool) async -> SendResult {
+        guard !images.isEmpty, images.count <= RecordComposition.maximumImages else { return .failed }
+        guard RecordComposition.characterCount(text, imageCount: images.count) <= MessageTextPolicy.maximumCharacters else {
+            updateStatus(.error(String(format: String(syncaLocalized: "message_list.error_too_long"), MessageTextPolicy.maximumCharacters)))
+            return .failed
+        }
+        let generation = beginSending()
+        let operation = beginUploadProgress()
+        let cancellation = uploadCancellationID
+        defer { endSending(generation); finishUploadProgress(operation) }
+        var fields = ["textContent": text, "sourceDevice": currentDeviceName(), "isCollected": String(isCollected)]
+        fields["categoryId"] = categoryId
+        let task = Task {
+            try await api.uploadComposition(path: "/messages/composed", fields: fields, images: images, mutation: uploadID,
+                                            progress: uploadProgressHandler(operation, generation: generation))
+        }
+        fileUploadTask = task
+        defer { if uploadOperationID == operation { fileUploadTask = nil } }
+        do {
+            let record = try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+            guard generation == syncState.generation, cancellation == uploadCancellationID else { return .failed }
+            ScratchpadStore.shared(account: record.userId).invalidatePreviewImages()
+            if let index = messages.firstIndex(where: { $0.id == record.id }) {
+                if MessageSyncState.acceptingMutation(record, over: messages[index]) { messages[index] = record }
+            } else { messages.append(record) }
+            unclearedCount = messageIndex.todoCount
+            lastRefreshDate = Date()
+            persistMessages()
+            await AccessManager.shared.refresh()
+            return .sent
+        } catch {
+            guard generation == syncState.generation, cancellation == uploadCancellationID, !isCancellationError(error) else { return .failed }
+            if case APIError.dailyLimitReached(let status) = error { AccessManager.shared.presentUpgrade(using: status); return .blocked }
+            handleError(error, contextKey: "sync.error_context.send_image")
+            return .failed
+        }
+    }
+
+    func saveComposition(_ original: SyncaMessage, caption: String, imageOrder: [String], images: [Data],
+                         mutation: UUID, deleting: Bool) async throws {
+        guard original.canEditText, api.currentUserId == original.userId else { throw APIError.textEditUnavailable }
+        let generation = syncState.generation
+        if deleting {
+            try await api.deleteMessage(id: original.id, expectedUpdatedAt: original.updatedAt)
+            guard generation == syncState.generation else { throw CancellationError() }
+            messages.removeAll { $0.id == original.id }
+        } else {
+            let order = try JSONEncoder().encode(imageOrder)
+            let fields = ["textContent": caption, "expectedUpdatedAt": original.updatedAt, "imageOrder": String(decoding: order, as: UTF8.self)]
+            let record = try await api.uploadComposition(path: "/messages/\(original.id)/composition", fields: fields,
+                                                         images: images, mutation: mutation, progress: { _ in })
+            guard generation == syncState.generation else { throw CancellationError() }
+            ScratchpadStore.shared(account: record.userId).invalidatePreviewImages()
+            if let index = messages.firstIndex(where: { $0.id == record.id }), MessageSyncState.acceptingMutation(record, over: messages[index]) {
+                messages[index] = record
+            }
+        }
+        unclearedCount = messageIndex.todoCount
+        persistMessages()
     }
 
     func sendImage(_ imageData: Data, categoryId: String? = nil) async {
@@ -660,6 +725,7 @@ final class SyncManager: ObservableObject {
                 unclearedCount = messageIndex.todoCount
                 persistMessages()
             }
+            showSuccessFeedback(String(syncaLocalized: "collections.saved"))
             #if canImport(UIKit)
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             UIAccessibility.post(notification: .announcement, argument: String(syncaLocalized: "collections.saved"))
@@ -978,6 +1044,11 @@ final class SyncManager: ObservableObject {
         return messageIndex.byCategory[categoryId, default: []]
     }
 
+    func selectLibraryCategory(_ categoryId: String?) {
+        collectionCategoryId = categoryId
+        SettingsManager.shared.setSelectedLibraryCategoryId(categoryId, for: api.currentUserId)
+    }
+
     func selectCategory(_ categoryId: String?) {
         selectedCategoryId = categoryId ?? allCategoryPseudoId
         SettingsManager.shared.setSelectedMessageCategoryId(selectedCategoryId, for: api.currentUserId)
@@ -1011,6 +1082,7 @@ final class SyncManager: ObservableObject {
     }
 
     private func restoreLocalCategorySelections() {
+        collectionCategoryId = SettingsManager.shared.selectedLibraryCategoryId(for: api.currentUserId)
         selectedCategoryId = SettingsManager.shared.selectedMessageCategoryId(for: api.currentUserId)
             ?? allCategoryPseudoId
     }
@@ -1023,7 +1095,7 @@ final class SyncManager: ObservableObject {
         }
 
         let validIds = Set(categories.map(\.id))
-        if let collectionCategoryId, !validIds.contains(collectionCategoryId) { self.collectionCategoryId = nil }
+        if let collectionCategoryId, !validIds.contains(collectionCategoryId) { selectLibraryCategory(nil) }
         if let selectedCategoryId, selectedCategoryId != allCategoryPseudoId, selectedCategoryId != collectionsPseudoId, selectedCategoryId != scratchpadPseudoId, !validIds.contains(selectedCategoryId) {
             self.selectedCategoryId = allCategoryPseudoId
         } else if self.selectedCategoryId == nil {
