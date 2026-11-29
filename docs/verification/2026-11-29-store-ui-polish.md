@@ -18,4 +18,4 @@ Validation:
 - Native Windows installation/update is not newly exercised here; in-app Windows Store update integration remains future work. Old broad Electron acceptance script retains unrelated legacy note flows and was not run end-to-end.
 - Only Preview Web is deployed in this task. Backend metadata support and desktop changes are local commits for the next release, not an asserted Store publication or a new installer.
 
-Preview deployment: pending.
+Preview deployment succeeded: `/opt/synca-preview/web-releases/20261129T125720Z-0e1ebd3-web`. Authenticated HTML, assets and logo verified; `productionUnchanged: true`. URL: https://synca-preview.haerth.cn/. Implementation commits: `5752ca0`, `2d61cee`, `0e1ebd3`.
