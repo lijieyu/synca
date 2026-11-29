@@ -15,6 +15,14 @@ function installPlatform(window, ses, restore, settings, cfg) {
   const asset=(name)=>nativeImage.createFromPath(path.join(__dirname,'icons',name+'.png'))
   const label=app.getLocale().startsWith('zh')?['打开 Synca','设置','退出','待处理']:['Open Synca','Settings','Quit','pending']
   const tray=process.platform==='win32'?new Tray(asset('tray')):null
+  let windowsBadge=null
+  if(tray){
+    const fallback=(n,description)=>window.setOverlayIcon(n?asset(String(Math.min(n,100))):null,description)
+    try{
+      const native=require(path.join(process.resourcesPath,'native','synca-taskbar-badge.node'))
+      windowsBadge=require('./windows-badge.cjs').createWindowsBadge(window,native,fallback)
+    }catch(error){console.warn('Native taskbar badge unavailable:',error.message);windowsBadge=fallback}
+  }
   if(tray){
     tray.setContextMenu(Menu.buildFromTemplate([{label:label[0],click:restore},{label:label[1],click:settings},{type:'separator'},{label:label[2],click:()=>app.quit()}]))
     tray.on('click',restore)
@@ -25,7 +33,7 @@ function installPlatform(window, ses, restore, settings, cfg) {
     if(process.platform==='darwin') app.setBadgeCount(visible)
     if(tray){
       const icon=visible?asset(String(Math.min(visible,100))):null
-      window.setOverlayIcon(icon,visible?visible+' '+label[3]:'')
+      windowsBadge(visible,visible?visible+' '+label[3]:'')
       tray.setImage(icon||asset('tray'));tray.setToolTip(visible?'Synca · '+visible+' '+label[3]:'Synca')
     }
   }

@@ -38,7 +38,7 @@ test('Windows attachment save dialog gets legal names, preserving Chinese and ex
 
 async function mainFixture(platform){
  let menu,window;
- const app=Object.assign(new EventEmitter(),{getVersion:()=> '1.2.0',getLocale:()=> 'zh-CN',requestSingleInstanceLock:()=>true,isReady:()=>true,whenReady:()=>Promise.resolve(),setAppUserModelId(){},quit(){}});
+ const app=Object.assign(new EventEmitter(),{getVersion:()=> '1.2.0',getPath:()=>stage,getLocale:()=> 'zh-CN',requestSingleInstanceLock:()=>true,isReady:()=>true,whenReady:()=>Promise.resolve(),setAppUserModelId(){},quit(){}});
  class BrowserWindow extends EventEmitter{
   constructor(options){super();this.options=options;this.webContents=Object.assign(new EventEmitter(),{sent:[],mainFrame:{url:'https://synca.haerth.cn/'},getURL:()=> 'https://synca.haerth.cn/',isDestroyed:()=>false,setIgnoreMenuShortcuts(){},setWindowOpenHandler(){},send(...args){this.sent.push(args)}});window=this;}
   getSize(){return [1040,760]} getContentSize(){return [1024,721]}
@@ -46,7 +46,7 @@ async function mainFixture(platform){
   setTitleBarOverlay(value){this.overlay=value}
   loadURL(){return Promise.resolve()} isVisible(){return true} isFocused(){return true}
  }
- const electron={app,BrowserWindow,ipcMain:new EventEmitter(),nativeTheme:{shouldUseDarkColors:false},Menu:{buildFromTemplate:x=>x,setApplicationMenu:x=>menu=x,getApplicationMenu:()=>({getMenuItemById:id=>menu.flatMap(x=>x.submenu||[]).find(item=>item.id===id)})},session:{defaultSession:{setPermissionRequestHandler(){},setPermissionCheckHandler(){}}},shell:{},dialog:{}};
+ const electron={app,BrowserWindow,ipcMain:Object.assign(new EventEmitter(),{handle(){}}),nativeTheme:{shouldUseDarkColors:false},Menu:{buildFromTemplate:x=>x,setApplicationMenu:x=>menu=x,getApplicationMenu:()=>({getMenuItemById:id=>menu.flatMap(x=>x.submenu||[]).find(item=>item.id===id)})},session:{defaultSession:{setPermissionRequestHandler(){},setPermissionCheckHandler(){}}},shell:{},dialog:{}};
  const box={module:{exports:{}},__dirname:path.join(root,'app'),process:{platform,env:{},execPath:'/fixture/Synca'},URL,console,require:id=>id==='electron'?electron:id==='./app-shortcuts.cjs'?appShortcuts:id==='./windows-distribution.cjs'?{distribution:()=>({store:false,profile:null})}:id==='./platform.cjs'?{installPlatform(){}}:id==='./updater.cjs'?{installUpdater(){},squirrelEvent(){return false}}:id==='./capture/main.cjs'?{installCapture(){return {start(){}}}}:id==='./local-ui.cjs'?{installLocalUI(){}}:id.startsWith('./')?require(path.join(root,'app',id)):require(id)};
  vm.runInNewContext(fs.readFileSync(path.join(root,'app/main.cjs'),'utf8'),box);
  await new Promise(resolve=>setImmediate(resolve));

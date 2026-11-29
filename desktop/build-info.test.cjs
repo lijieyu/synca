@@ -33,3 +33,42 @@ test('archive identity uses the final plist even when the prepared build was old
   assert.deepEqual(readBuildInfo(dir,'1.2.0'),{version:'1.3.0',build:'104'});
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('Mac runtime uses the distributed plist after Apple renumbers a stamped archive',{skip:process.platform!=='darwin'},()=>{
+ const {execFileSync}=require('node:child_process');const dir=fs.mkdtempSync(path.join(os.tmpdir(),'synca-distributed-plist-'));
+ try{
+  const contents=path.join(dir,'Synca.app','Contents');const resources=path.join(contents,'Resources');fs.mkdirSync(resources,{recursive:true});
+  const plist=path.join(contents,'Info.plist');
+  const writePlist=(bundleId,version,build)=>fs.writeFileSync(plist,`<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>${bundleId}</string><key>CFBundleShortVersionString</key><string>${version}</string><key>CFBundleVersion</key><string>${build}</string></dict></plist>`);
+  writePlist('org.haerth.synca','1.2.1','89');
+  execFileSync('/bin/bash',[path.join(__dirname,'mas/write-build-info.sh'),plist,resources]);
+  // Distribution changes the final plist after the archive build phase stamped JSON.
+  writePlist('org.haerth.synca','1.2.1','116');
+  assert.deepEqual(readBuildInfo(resources,'1.2.1'),{version:'1.2.1',build:'116'});
+  execFileSync('/usr/bin/plutil',['-convert','binary1',plist]);
+  const identity=readBuildInfo(resources,'1.2.1');
+  assert.deepEqual(identity,{version:'1.2.1',build:'116'});
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(resources,'build-info.json'),'utf8')),{version:'1.2.1',build:'89'});
+  // The real preload must preserve the resolved value through its renderer bridge.
+  const vm=require('node:vm');let exposed;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'app/preload.cjs'),'utf8'),{
+   require:()=>({contextBridge:{exposeInMainWorld:(_name,value)=>{exposed=value;}},ipcRenderer:{}}),
+   process:{argv:['--synca-version='+identity.version,'--synca-build='+identity.build],platform:'darwin',isMainFrame:true},
+   location:{origin:'https://synca.haerth.cn'},
+  });
+  assert.equal(`${exposed.version} (${exposed.build})`,'1.2.1 (116)');
+  // Other platforms continue using their own packaged metadata.
+  assert.deepEqual(readBuildInfo(resources,'1.2.1','win32'),{version:'1.2.1',build:'89'});
+  writePlist('org.haerth.synca','1.3.0','117.2');
+  assert.deepEqual(readBuildInfo(resources,'1.2.1'),{version:'1.3.0',build:'117.2'});
+  // Development Electron's bundle is not Synca's application identity.
+  writePlist('com.github.Electron','45.3.2','45.3.2');
+  assert.deepEqual(readBuildInfo(resources,'1.2.1'),{version:'1.2.1',build:'89'});
+  writePlist('org.haerth.synca','1.2.1','invalid');
+  assert.deepEqual(readBuildInfo(resources,'1.2.1'),{version:'1.2.1',build:'89'});
+  fs.writeFileSync(plist,'invalid plist');
+  assert.deepEqual(readBuildInfo(resources,'1.2.1'),{version:'1.2.1',build:'89'});
+  fs.rmSync(plist);fs.rmSync(path.join(resources,'build-info.json'));
+  assert.deepEqual(readBuildInfo(resources,'1.2.1'),{version:'1.2.1',build:''});
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
