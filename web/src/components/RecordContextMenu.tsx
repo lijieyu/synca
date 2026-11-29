@@ -4,6 +4,7 @@ import { Check, ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { RecordMenuOptions } from './SettingsPanel';
 import { nextRecordMenuItem, recordSubmenuPosition } from '../utils/recordContextMenu';
+import { categoryStyle } from './CategoryPalette';
 import './FunctionMenu.css';
 import './RecordContextMenu.css';
 
@@ -132,7 +133,7 @@ export function RecordContextMenu({ state, onClose, onAction }: {
           aria-haspopup={item.id === 'category' ? 'menu' : undefined}
           aria-expanded={item.id === 'category' ? submenu : undefined}
           aria-controls={item.id === 'category' && submenu ? submenuId : undefined}
-          disabled={item.enabled === false} data-destructive={item.id === 'delete' || undefined}
+          title={item.disabledReason} disabled={item.enabled === false} data-destructive={item.id === 'delete' || undefined}
           onPointerEnter={event => {
             if (event.pointerType === 'touch' || item.enabled === false) return;
             cancelClose();
@@ -152,7 +153,7 @@ export function RecordContextMenu({ state, onClose, onAction }: {
       style={subPosition} role="menu" aria-label={category?.label} tabIndex={-1} onPointerEnter={cancelClose}>
       {subItems.map(item => <button key={item.id} type="button" role="menuitemradio" aria-checked={item.checked}
         data-action={item.id} tabIndex={-1} onClick={() => activate(item.id)} title={item.label}>
-        <span>{item.label}</span>{item.checked && <Check size={15} aria-hidden="true" />}
+        <span className={`category-color-dot color-${item.color ?? 'slate'}`} style={categoryStyle(item.colorHex, item.color ?? 'slate')} aria-hidden="true"/><span>{item.label}</span>{item.checked && <Check size={15} aria-hidden="true" />}
       </button>)}
     </div>}
   </div>, document.body);

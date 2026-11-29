@@ -32,7 +32,8 @@ export interface RecordMenuItem {
   id: string;
   label: string;
   enabled?: boolean;
-  options?: {id: string; label: string; checked: boolean}[];
+  disabledReason?: string;
+  options?: {id: string; label: string; checked: boolean; color?: import('../api/client').MessageCategoryColor; colorHex?: string | null}[];
 }
 export interface RecordMenuOptions {
   x: number;

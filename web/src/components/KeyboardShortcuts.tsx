@@ -16,9 +16,8 @@ export function KeyboardShortcuts() {
     ...(desktop ? [{ label: 'shortcuts.close', chord: mac ? 'Meta+KeyW' : 'Control+KeyW' }] : []),
     ...(desktop?.platform === 'macOS' ? [{ label: 'shortcuts.hide', chord: 'Meta+KeyH' }] : []),
   ];
-  return <section className="settings-shortcuts" aria-labelledby="keyboard-shortcuts-heading" aria-describedby="keyboard-shortcuts-note">
+  return <section className="settings-shortcuts" aria-labelledby="keyboard-shortcuts-heading">
     <h3 id="keyboard-shortcuts-heading">{t('shortcuts.title')}</h3>
-    <p id="keyboard-shortcuts-note">{t('shortcuts.fixed')}</p>
     <dl>{rows.map(row => <div className="settings-shortcut-row" key={row.label}>
       <dt>{t(row.label)}</dt>
       <dd><span className="shortcut-keys" aria-label={shortcutAria(row.chord)}>{shortcutLabels(row.chord, mac).map(key => <kbd key={key} aria-hidden="true">{key}</kbd>)}</span></dd>
