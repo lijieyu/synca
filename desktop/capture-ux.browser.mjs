@@ -24,7 +24,7 @@ try {
   await page.locator('#annotate').click();await page.locator('#annotation-options').waitFor({state:'hidden'});
   // Re-select outside the existing window and inspect magnifier during region drag.
   await page.mouse.move(50,70);await page.mouse.down();await page.mouse.move(430,370,{steps:12});
-  await page.locator('#magnifier').waitFor();await page.screenshot({path:path.join(out,platform+'-magnifier.png')});
+  await page.locator('#magnifier').waitFor();const lens=await page.locator('#magnifier').boundingBox();assert.equal(lens.width,lens.height,'magnifier including coordinates is square');assert.match(await page.locator('#zoom-position').innerText(),/\d+, \d+ px/);await page.screenshot({path:path.join(out,platform+'-magnifier.png')});
   await page.mouse.move(730,520,{steps:4});await page.mouse.up();await page.locator('#magnifier').waitFor({state:'hidden'});
   assert.equal(await page.locator('#size').innerText(),'1360 × 900 px');
   await page.mouse.move(730,520);await page.mouse.down();await page.mouse.move(750,540);await page.locator('#magnifier').waitFor();await page.mouse.up();

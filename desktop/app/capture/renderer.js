@@ -22,6 +22,7 @@ function magnify(){
  c.drawImage(image,x-half,y-half,ZOOM_PIXELS,ZOOM_PIXELS,0,0,120,120);
  c.strokeStyle='#0002';c.lineWidth=1;for(let i=0;i<=120;i+=ZOOM_SCALE){c.beginPath();c.moveTo(i+.5,0);c.lineTo(i+.5,120);c.moveTo(0,i+.5);c.lineTo(120,i+.5);c.stroke();}
  c.strokeStyle='#fff';c.strokeRect(half*ZOOM_SCALE+.5,half*ZOOM_SCALE+.5,ZOOM_SCALE-1,ZOOM_SCALE-1);c.strokeStyle='#7046ce';c.lineWidth=1;c.beginPath();c.moveTo(60,0);c.lineTo(60,52);c.moveTo(60,68);c.lineTo(60,120);c.moveTo(0,60);c.lineTo(52,60);c.moveTo(68,60);c.lineTo(120,60);c.stroke();
+ $('zoom-position').textContent=`${x}, ${y} px`;
  const box=$('magnifier'),left=pointer.x+24+box.offsetWidth>innerWidth-EDGE?pointer.x-box.offsetWidth-24:pointer.x+24,top=pointer.y+24+box.offsetHeight>innerHeight-EDGE?pointer.y-box.offsetHeight-24:pointer.y+24;place(box,left,top);
 }
 function draw(){
@@ -89,7 +90,7 @@ async function finish(action){
 $('save').onclick=()=>void finish('save');$('copy').onclick=()=>void finish('copy');
 document.addEventListener('keydown',e=>{if(!image)return;if(e.key==='Escape'){e.preventDefault();if(!busy)window.capture.cancel();}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();void finish('save');}else if(e.key==='Enter'&&document.activeElement.tagName!=='BUTTON'){e.preventDefault();void finish('copy');}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();if(!busy){marks.pop();scheduleDraw();}}});
 window.addEventListener('resize',()=>{resizeCanvas();scheduleDraw();});
-function reset(){generation++;if(frame)cancelAnimationFrame(frame);frame=0;data=image=selection=hover=drag=previewMark=pointer=null;marks=[];busy=error=false;mode='select';$('annotate').setAttribute('aria-pressed','false');$('background').removeAttribute('src');$('zoom').getContext('2d').clearRect(0,0,120,120);ctx.clearRect(0,0,innerWidth,innerHeight);for(const id of ['toolbar','annotation-options','magnifier','hint','size'])$(id).hidden=true;document.body.dataset.ready='false';controls();}
+function reset(){generation++;if(frame)cancelAnimationFrame(frame);frame=0;data=image=selection=hover=drag=previewMark=pointer=null;marks=[];busy=error=false;mode='select';$('annotate').setAttribute('aria-pressed','false');$('background').removeAttribute('src');$('zoom').getContext('2d').clearRect(0,0,120,120);$('zoom-position').textContent='';ctx.clearRect(0,0,innerWidth,innerHeight);for(const id of ['toolbar','annotation-options','magnifier','hint','size'])$(id).hidden=true;document.body.dataset.ready='false';controls();}
 async function prepare(payload){
  if(!payload)return;reset();const token=generation;data=payload;labels=text[payload.language]||text.en;document.documentElement.lang=payload.language;
  const mac=payload.platform==='macOS',keys={undo:mac?'⌘Z':'Ctrl+Z',save:mac?'⌘S':'Ctrl+S',cancel:'Esc',copy:'Enter'};
