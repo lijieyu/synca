@@ -642,7 +642,7 @@
     "image_delete": "删除图片（可撤销）",
     "image_drag": "拖动图片；Alt + 方向键移动或分排",
     "manual_saved": "已保存并同步",
-    "manual_latest": "已是最新",
+    "manual_latest": "已同步",
     "manual_failed": "已保存在本机，暂未同步成功",
     "sync_delayed": "等待同步",
     "session_expired": "登录已失效。请先妥善保留当前内容，再重新登录。"

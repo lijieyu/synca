@@ -642,7 +642,7 @@
     "image_delete": "Remove image (undo available)",
     "image_drag": "Drag image; Alt + arrow keys to move or split rows",
     "manual_saved": "Saved and synced",
-    "manual_latest": "Already up to date",
+    "manual_latest": "Synced",
     "manual_failed": "Saved on this device. Not synced yet.",
     "sync_delayed": "Sync pending",
     "session_expired": "Your session expired. Keep a safe copy of your writing before signing in again."
