@@ -142,3 +142,8 @@ it('preserves Markdown indentation and trailing spaces in the caption', async ()
         .set('X-Upload-Size', String(png.length)).field('textContent', caption).attach('images', png, 'a.png').expect(201);
     expect(result.body.textContent).toBe(caption + '\n\n![](synca-image:' + result.body.composedImageIds[0] + ')');
 });
+it('marks an account with only a composed send as operation-active',async()=>{
+    await compose();
+    const activity=await sql<{has_operation:number}>`SELECT has_operation FROM daily_activities WHERE user_id=${userId}`.execute(db);
+    expect(activity.rows).toEqual([{has_operation:1}]);
+});

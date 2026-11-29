@@ -108,7 +108,7 @@ export class StorageError extends Error {
   readonly code: string;
   constructor(code: string) { super(code); this.code = code; }
 }
-export interface UploadOptions { isCollected?: boolean; signal: AbortSignal; onProgress: (value: number) => void }
+export interface UploadOptions { ownerToken?: string | null; isCollected?: boolean; signal: AbortSignal; onProgress: (value: number) => void }
 export interface AttachmentOptions { signal?: AbortSignal; expiresAt?: string | null; cacheImage?: boolean }
 const IMAGE_CACHE_LIMIT_BYTES = 16 * 1024 * 1024;
 const IMAGE_CACHE_ITEM_LIMIT_BYTES = 4 * 1024 * 1024;
@@ -179,8 +179,20 @@ class APIClient {
     return localStorage.getItem('authToken');
   }
 
-  private async fetch<T>(path: string, options: RequestInit = {}, anonymous = false): Promise<T> {
-    const requestToken = this.token;
+  private tokenForRequest(ownerToken?: string | null) {
+    const current = this.token;
+    if (ownerToken !== undefined && (!ownerToken || ownerToken !== current)) {
+      throw new DOMException('Composer session changed','AbortError');
+    }
+    return current;
+  }
+
+  private get sourceDevice() {
+    return typeof window !== 'undefined' ? window.syncaDesktop?.platform ?? 'Web' : 'Web';
+  }
+
+  private async fetch<T>(path: string, options: RequestInit = {}, anonymous = false, ownerToken?: string | null): Promise<T> {
+    const requestToken = this.tokenForRequest(ownerToken);
     const headers: Record<string, string> = {
       'X-Synca-Features': 'collections',
       ...(!options.body || typeof options.body === 'string' ? { 'Content-Type': 'application/json' } : {}),
@@ -322,11 +334,11 @@ class APIClient {
     });
   }
 
-  async sendTextMessage(text: string, categoryId?: string | null, isCollected = false): Promise<SyncaMessage> {
+  async sendTextMessage(text: string, categoryId?: string | null, isCollected = false, ownerToken?: string | null): Promise<SyncaMessage> {
     return this.fetch<SyncaMessage>('/messages', {
       method: 'POST',
-      body: JSON.stringify({ textContent: text, sourceDevice: 'Web', categoryId: categoryId ?? null, isCollected }),
-    });
+      body: JSON.stringify({ textContent: text, sourceDevice: this.sourceDevice, categoryId: categoryId ?? null, isCollected }),
+    }, false, ownerToken);
   }
 
   private scratchHeaders(account:string) { return {'X-Synca-Account':account}; }
@@ -366,7 +378,7 @@ class APIClient {
   async sendComposedMessage(text:string, images:readonly File[], uploadId:string, categoryId:string|null|undefined, options:UploadOptions): Promise<SyncaMessage> {
     const form = new FormData();
     form.set('textContent',text);
-    form.set('sourceDevice','Web');
+    form.set('sourceDevice',this.sourceDevice);
     if (categoryId) form.set('categoryId',categoryId);
     for (const image of images) form.append('images',image);
     const bytes = images.reduce((sum,image)=>sum+image.size,0);
@@ -380,7 +392,7 @@ class APIClient {
   async sendImageMessage(file: File, categoryId?: string | null, options?: UploadOptions): Promise<SyncaMessage> {
     const formData = new FormData();
     formData.append('image', file);
-    formData.append('sourceDevice', 'Web');
+    formData.append('sourceDevice', this.sourceDevice);
     if (categoryId) {
       formData.append('categoryId', categoryId);
     }
@@ -445,7 +457,7 @@ class APIClient {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('fileName', file.name);
-    formData.append('sourceDevice', 'Web');
+    formData.append('sourceDevice', this.sourceDevice);
     if (categoryId) {
       formData.append('categoryId', categoryId);
     }
@@ -461,7 +473,7 @@ class APIClient {
     const uploadID = 'id' in file ? file.id : this.uploadIDs.get(file) ?? crypto.randomUUID();
     if (!('id' in file)) this.uploadIDs.set(file,uploadID);
     if (!options) return await this.fetch(path, { method: 'POST', body: form, headers: { ...extraHeaders, 'X-Upload-Size': String(size), 'X-Upload-ID': uploadID } });
-    const requestToken = this.token;
+    const requestToken = this.tokenForRequest(options.ownerToken);
     const response = await new Promise<Response>((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       this.activeUploads.add(xhr);

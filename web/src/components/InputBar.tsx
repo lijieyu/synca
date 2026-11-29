@@ -1,5 +1,5 @@
 import { ComposerImage } from './ComposerImages';
-import { createImageDrafts, imageRowLength, MAX_DRAFT_IMAGES, MAX_IMAGE_BYTES, MAX_COMPOSITION_BYTES, supportedImageTypes } from '../utils/imageDrafts';
+import { type ImageSubmission, createImageDrafts, imageRowLength, MAX_DRAFT_IMAGES, MAX_IMAGE_BYTES, MAX_COMPOSITION_BYTES, supportedImageTypes } from '../utils/imageDrafts';
 import { createComposerDrafts } from '../utils/composerDrafts';
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { api, DailyLimitError, StorageError } from '../api/client';
@@ -31,12 +31,12 @@ const SendIcon = ({ size = 30, color = 'currentColor' }: { size?: number; color?
 );
 
 export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = false, isActive = true, scopeId, availableScopeIds, fallbackScopeId, focusRequest = 0 }) => {
-  const { accessStatus } = useAuth();
+  const { accessStatus, token: ownerToken } = useAuth();
   const uploadController = useRef<AbortController | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   type FileRetry = {file:File; scope:string; categoryId:string|null; isCollected:boolean};
   const [retryAttachment,setRetryAttachment] = useState<FileRetry|null>(null);
-  const [retryImages,setRetryImages] = useState<{scope:string;files:readonly File[];text:string}|null>(null);
+  const [imageRetries,setImageRetries] = useState<readonly ImageSubmission[]>([]);
   const mounted = useRef(false);
   const sending = useRef(false);
   React.useLayoutEffect(()=>{
@@ -84,11 +84,14 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
   React.useLayoutEffect(() => {
     // Let an in-flight send clear its captured draft before recovering deleted scopes.
     if (!isSending && availableScopeIds && fallbackScopeId) {
-      drafts.recoverScopes(availableScopeIds, fallbackScopeId, previousScope.current);
-      imageDrafts.recover(availableScopeIds,fallbackScopeId);
+      // Keep unresolved sends in their original scope even when another device deletes
+      // that category. Its retry is reachable from the fallback without merging drafts.
+      const recoverable = [...availableScopeIds, ...imageRetries.map(submission => submission.scope)];
+      drafts.recoverScopes(recoverable, fallbackScopeId, previousScope.current);
+      imageDrafts.recover(recoverable,fallbackScopeId);
     }
     previousScope.current = scope;
-  }, [drafts, imageDrafts, scope, availableScopeIds, fallbackScopeId, isSending]);
+  }, [drafts, imageDrafts, scope, availableScopeIds, fallbackScopeId, isSending, imageRetries]);
 
   React.useLayoutEffect(() => {
     const draft = drafts.get(scope);
@@ -96,7 +99,13 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
   }, [drafts, scope, text]);
   React.useLayoutEffect(autoGrow, [text, scope, autoGrow]);
 
+  const retireRetry = (origin: string) => {
+    setImageRetries(previous => previous.some(item => item.scope === origin)
+      ? previous.filter(item => item.scope !== origin) : previous);
+  };
+
   const rememberDraft = (field: HTMLTextAreaElement) => {
+    if (field.value !== drafts.get(scope).text) retireRetry(scope);
     drafts.set(scope, field.value, field.selectionStart, field.selectionEnd, field.selectionDirection);
   };
 
@@ -109,40 +118,46 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
 
   const showError = (key:string) => { setToastMsg(t(key)); setShowToast(true); };
 
-  const handleSendText = async () => {
-    const trimmed = text.trim();
-    if (!hasContent || sending.current || overLimit || tooManyImages) return;
-    if (images.reduce((total,file)=>total+file.size,0)>MAX_COMPOSITION_BYTES) { showError('storage.image_batch_too_large'); return; }
+  const handleSendText = async (retry?: ImageSubmission) => {
+    if (sending.current || (!retry && (!hasContent || overLimit || tooManyImages))) return;
+    if (!retry && images.reduce((total,file)=>total+file.size,0)>MAX_COMPOSITION_BYTES) {
+      showError('storage.image_batch_too_large');
+      return;
+    }
+    const submission = retry ?? (images.length ? imageDrafts.attempt(scope,text,categoryId ?? null,isCollected) : undefined);
+    const origin = submission?.scope ?? scope;
+    const caption = submission?.text ?? text;
     textareaRef.current?.focus({preventScroll:true});
     sending.current=true;
     setIsSending(true);
     const controller = new AbortController();
     uploadController.current=controller;
     try {
-      if (images.length) {
+      if (submission) {
         setProgress(0);
-        setRetryImages(null);
-        await api.sendComposedMessage(text,images,imageDrafts.attempt(scope,text,categoryId ?? null),categoryId,{
-          isCollected,signal:controller.signal,onProgress:value=>{if(mounted.current)setProgress(value);},
+        await api.sendComposedMessage(submission.text,submission.files,submission.id,submission.categoryId,{
+          isCollected:submission.isCollected, ownerToken, signal:controller.signal,
+          onProgress:value=>{if(mounted.current)setProgress(value);},
         });
       } else {
-        await api.sendTextMessage(trimmed,categoryId,isCollected);
+        await api.sendTextMessage(caption.trim(),categoryId,isCollected,ownerToken);
       }
       if (!mounted.current) return;
-      if (drafts.get(scope).text===text) drafts.set(scope,'',0,0);
-      if (images.length && imageDrafts.files(scope)===images) imageDrafts.clear(scope);
-      onSent(scope);
+      if (drafts.get(origin).text===caption) drafts.set(origin,'',0,0);
+      if (submission && imageDrafts.files(origin)===submission.files) imageDrafts.clear(origin);
+      retireRetry(origin);
+      onSent(origin);
     } catch (error) {
       if (!mounted.current) return;
-      if (images.length) setRetryImages({scope,files:images,text});
+      if (submission) setImageRetries(previous=>[...previous.filter(item=>item.scope!==origin),submission]);
       if (error instanceof DailyLimitError) setLimitReason('quota');
       else if (error instanceof StorageError && error.code==='storage_limit_reached') showError('storage.full');
-      else if (!(error instanceof DOMException && error.name==='AbortError')) showError(images.length?'storage.image_send_failed':'storage.text_send_failed');
+      else if (!(error instanceof DOMException && error.name==='AbortError')) showError(submission?'storage.image_send_failed':'storage.text_send_failed');
     } finally {
       uploadController.current=null;
       sending.current=false;
       if (mounted.current) {
-        if (activeScope.current===scope) keepAttachmentFocus();
+        if (activeScope.current===origin) keepAttachmentFocus();
         setProgress(null);
         setIsSending(false);
       }
@@ -161,7 +176,7 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
     setProgress(0);
     setIsSending(true);
     try {
-      await api.sendFileMessage(file,target.categoryId,{signal:controller.signal,onProgress:value=>{if(mounted.current)setProgress(value);},isCollected:target.isCollected});
+      await api.sendFileMessage(file,target.categoryId,{ownerToken,signal:controller.signal,onProgress:value=>{if(mounted.current)setProgress(value);},isCollected:target.isCollected});
       if (mounted.current) onSent(target.scope);
     } catch (error) {
       if (!mounted.current) return;
@@ -187,6 +202,7 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
       : all.length>MAX_DRAFT_IMAGES ? 'storage.image_selection_limit'
       : all.reduce((sum,file)=>sum+file.size,0)>MAX_COMPOSITION_BYTES ? 'storage.image_batch_too_large' : null;
     if (error) { showError(error); return false; }
+    retireRetry(scope);
     imageDrafts.add(scope,files);
     keepAttachmentFocus();
     return true;
@@ -227,6 +243,7 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
     const input = e.currentTarget;
     pasteRichList(e, value => {
       const caret = input.selectionEnd + value.length - input.value.length;
+      retireRetry(scope);
       drafts.set(scope, value, caret, caret);
     }, autoGrow);
   };
@@ -251,6 +268,7 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
       
       // Update text state with newline at cursor
       const newText = value.substring(0, start) + "\n" + value.substring(end);
+      retireRetry(scope);
       drafts.set(scope, newText, start + 1, start + 1);
       requestAnimationFrame(() => {
         if (el !== textareaRef.current || el.dataset.scope !== scope || el.value !== newText) return;
@@ -261,7 +279,12 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
   };
 
   const failedFile = retryAttachment?.scope===scope ? retryAttachment : null;
-  const failedImages = retryImages?.scope===scope && retryImages.files===images && retryImages.text===text;
+  const failedImages = imageRetries.find(item => {
+    if (item.files !== imageDrafts.files(item.scope) || item.text !== drafts.get(item.scope).text) return false;
+    const fallback = item.isCollected ? 'collection:'+fallbackScopeId : fallbackScopeId;
+    const landingScope = scope === fallback || (item.isCollected && scope === 'collection:__all__');
+    return item.scope === scope || (landingScope && availableScopeIds && !availableScopeIds.includes(item.scope));
+  });
   const canSend = hasContent && !isSending && !overLimit && !tooManyImages;
 
   return (
@@ -313,14 +336,14 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
           <button
             className="send-btn"
             aria-label={t('common.send')}
-            onClick={handleSendText}
+            onClick={() => void handleSendText()}
             disabled={!canSend}
           >
             <SendIcon size={30} color={canSend ? 'var(--accent-color)' : 'var(--text-secondary)'} />
           </button>
         </div>
         {images.length>0 && <ul className="composer-images">{images.map((file,index)=><ComposerImage key={index} file={file} disabled={isSending}
-          onRemove={()=>{imageDrafts.remove(scope,index);textareaRef.current?.focus({preventScroll:true});}}/>)}</ul>}
+          onRemove={()=>{retireRetry(scope);imageDrafts.remove(scope,index);textareaRef.current?.focus({preventScroll:true});}}/>)}</ul>}
       </div>
 
       {overLimit && <p id="message-input-limit" className="message-input-limit" role="status">{t('message_list.text_limit')} ({characterCount} / {MESSAGE_TEXT_LIMIT})</p>}
@@ -335,8 +358,10 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
         </div>}
         {(failedFile || failedImages) && !isSending && <div className="transfer-progress">
           <span>{t('storage.retry_hint')}</span>
-          <button onClick={() => failedFile ? void sendFile(failedFile.file,failedFile) : void handleSendText()}>{t('storage.retry')}</button>
-          <button onClick={() => { keepAttachmentFocus(); setRetryAttachment(null); setRetryImages(null); }}>{t('common.cancel')}</button>
+          <button onClick={() => failedFile ? void sendFile(failedFile.file,failedFile) : void handleSendText(failedImages)}>{t('storage.retry')}</button>
+          <button onClick={() => { keepAttachmentFocus();
+            if (failedFile) setRetryAttachment(null);
+            else if (failedImages) { imageDrafts.forgetAttempt(failedImages); retireRetry(failedImages.scope); } }}>{t('common.cancel')}</button>
         </div>}
       </div>}
       <Toast variant="error" duration={6000} message={toastMsg} visible={showToast} onClose={() => setShowToast(false)} />

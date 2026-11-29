@@ -8,7 +8,7 @@ const readRoutes = new Set([
     '/me/access-status', '/api/media/:filename',
 ]);
 const operationRoutes = new Set([
-    '/messages', '/messages/image', '/messages/file', '/messages/:id',
+    '/messages', '/messages/composed', '/messages/image', '/messages/file', '/messages/:id',
     '/messages/:id/text', '/messages/:id/completion', '/messages/:id/clear',
     '/messages/:id/category', '/messages/clear-all', '/messages/delete-completed',
     '/message-categories', '/message-categories/:id', '/message-categories/order',
