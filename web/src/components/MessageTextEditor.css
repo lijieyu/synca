@@ -1,3 +1,4 @@
+.message-text-editor .message-editor-input{margin-block-start:8px}
 .message-text-editor .record-edit-tools{display:flex;align-items:center;justify-content:flex-end;gap:12px;min-height:36px;margin-top:8px}
 .message-text-editor .record-edit-tools .message-editor-count{margin:0;order:0}
 .message-text-editor .record-edit-tools .record-edit-add{order:1}
