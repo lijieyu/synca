@@ -100,10 +100,6 @@ struct MessageTextEditorView: View {
                 .frame(minHeight: 180)
             #endif
             imageControls
-            Text("\(characterCount) / \(Self.textLimit)")
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(characterCount > Self.textLimit ? Color.red : Color.secondary)
-                .frame(maxWidth: .infinity, alignment: .trailing)
             if let errorMessage {
                 Label(errorMessage, systemImage: "exclamationmark.circle")
                     .font(.callout).foregroundStyle(.red)
@@ -120,45 +116,72 @@ struct MessageTextEditorView: View {
                     ScrollView(.horizontal) {
                         HStack {
                             ForEach(Array(images.enumerated()), id: \.element.id) { index, item in
-                                Menu {
-                                    Button("message_edit.move_left") { images.swapAt(index, index - 1); mutation = UUID() }.disabled(index == 0)
-                                    Button("message_edit.move_right") { images.swapAt(index, index + 1); mutation = UUID() }.disabled(index + 1 == images.count)
-                                    Button("message_edit.remove_image", role: .destructive) { images.remove(at: index); mutation = UUID() }
-                                } label: {
-                                    ZStack(alignment: .bottomTrailing) {
-                                        Group {
-                                            if let thumb = item.thumbnail {
-                                                Image(decorative: thumb, scale: 1).resizable().scaledToFill()
-                                            } else if let url = urls[item.id] {
-                                                CachedAsyncImage(url: url) { phase in
-                                                    if let image = phase.image { image.resizable().scaledToFill() }
-                                                    else { Image(systemName: "photo") }
-                                                }
-                                            } else { Image(systemName: "photo") }
-                                        }.frame(width: 64, height: 64).clipped()
-                                        Image(systemName: "ellipsis.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, .black)
-                                    }.clipShape(RoundedRectangle(cornerRadius: 8))
+                                ZStack(alignment: .topTrailing) {
+                                    Menu {
+                                        Button("message_edit.move_left") { images.swapAt(index, index - 1); mutation = UUID() }.disabled(index == 0)
+                                        Button("message_edit.move_right") { images.swapAt(index, index + 1); mutation = UUID() }.disabled(index + 1 == images.count)
+                                    } label: {
+                                        ZStack(alignment: .bottomTrailing) {
+                                            Group {
+                                                if let thumb = item.thumbnail {
+                                                    Image(decorative: thumb, scale: 1).resizable().scaledToFill()
+                                                } else if let url = urls[item.id] {
+                                                    CachedAsyncImage(url: url) { phase in
+                                                        if let image = phase.image { image.resizable().scaledToFill() }
+                                                        else { Image(systemName: "photo") }
+                                                    }
+                                                } else { Image(systemName: "photo") }
+                                            }.frame(width: 80, height: 80).clipped()
+                                            Image(systemName: "ellipsis.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, .black)
+                                        }.clipShape(RoundedRectangle(cornerRadius: 8))
+                                    }
+                                    .accessibilityIdentifier("record-edit-image-menu-\(item.id)")
+                                    .draggable(dragScope + item.id)
+                                    .dropDestination(for: String.self) { payloads, _ in
+                                        guard !isSaving, !loadingImages, let payload = payloads.first, payload.hasPrefix(dragScope),
+                                              let source = images.firstIndex(where: { dragScope + $0.id == payload }),
+                                              let target = images.firstIndex(where: { $0.id == item.id }), source != target else { return false }
+                                        images.insert(images.remove(at: source), at: target)
+                                        mutation = UUID()
+                                        return true
+                                    }
+                                    .accessibilityLabel(Text("message_edit.image_actions")).accessibilityValue(Text("\(index + 1) / \(images.count)"))
+                                    Button(role: .destructive) {
+                                        images.removeAll { $0.id == item.id }
+                                        mutation = UUID()
+                                    } label: {
+                                        Image(systemName: "xmark.circle.fill")
+                                            .symbolRenderingMode(.palette)
+                                            .foregroundStyle(.white, .black.opacity(0.75))
+                                            .padding(4)
+                                            .frame(width: 44, height: 44, alignment: .topTrailing)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel(Text("message_edit.remove_image"))
+                                    .accessibilityValue(Text("\(index + 1) / \(images.count)"))
+                                    .accessibilityIdentifier("record-edit-remove-\(item.id)")
                                 }
-                                .draggable(dragScope + item.id)
-                                .dropDestination(for: String.self) { payloads, _ in
-                                    guard !isSaving, !loadingImages, let payload = payloads.first, payload.hasPrefix(dragScope),
-                                          let source = images.firstIndex(where: { dragScope + $0.id == payload }),
-                                          let target = images.firstIndex(where: { $0.id == item.id }), source != target else { return false }
-                                    images.insert(images.remove(at: source), at: target)
-                                    mutation = UUID()
-                                    return true
-                                }
-                                .accessibilityLabel(Text("message_edit.image_actions")).accessibilityValue(Text("\(index + 1) / \(images.count)"))
                             }
                         }
                     }
                 }
             }
-            if images.count < RecordComposition.maximumImages {
-                PhotosPicker(selection: $selection, maxSelectionCount: RecordComposition.maximumImages - images.count,
+            HStack(spacing: 4) {
+                Text("\(characterCount) / \(Self.textLimit)")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(characterCount > Self.textLimit ? Color.red : Color.secondary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                PhotosPicker(selection: $selection, maxSelectionCount: max(1, RecordComposition.maximumImages - images.count),
                              selectionBehavior: .ordered, matching: .images) {
-                    Label("feedback.add_images", systemImage: "photo.badge.plus").frame(minHeight: 44)
+                    Image(systemName: "photo.badge.plus")
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.accentColor)
+                .disabled(images.count >= RecordComposition.maximumImages)
+                .accessibilityLabel(Text("feedback.add_images"))
+                .accessibilityIdentifier("record-edit-add")
             }
         }
         .disabled(isSaving || loadingImages)
