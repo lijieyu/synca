@@ -27,6 +27,7 @@ final class NoteEditorCommands: ObservableObject {
 struct NoteEditorBridge: UIViewRepresentable {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.sizeCategory) private var sizeCategory
+    @Environment(\.sidebarEdgePan) private var onDrawerPan
     @ObservedObject var store: ScratchpadStore
     let commands: NoteEditorCommands
     let query: String
@@ -47,17 +48,24 @@ struct NoteEditorBridge: UIViewRepresentable {
         page.accessibilityIdentifier = "scratch-editor"
         page.navigationDelegate = coordinator
         coordinator.page = page
+        coordinator.sidebarPan = SidebarEdgePan(scrollView: page.scrollView) { [weak coordinator] state, translation, velocity in
+            coordinator?.parent.onDrawerPan?(state, translation, velocity)
+        }
+        coordinator.sidebarPan?.isEnabled = onDrawerPan != nil
         commands.coordinator = coordinator
         page.load(URLRequest(url: Coordinator.documentURL))
         return page
     }
     func updateUIView(_ page: WKWebView, context: Context) {
         context.coordinator.parent = self
+        context.coordinator.sidebarPan?.isEnabled = onDrawerPan != nil
         context.coordinator.update()
     }
     static func dismantleUIView(_ page: WKWebView, coordinator: Coordinator) {
         coordinator.parent.store.composition(false, owner: coordinator.compositionOwner)
         coordinator.ready = false
+        coordinator.sidebarPan?.detach()
+        coordinator.sidebarPan = nil
         coordinator.page = nil
         page.configuration.userContentController.removeScriptMessageHandler(forName: "note")
         page.navigationDelegate = nil
@@ -68,6 +76,7 @@ struct NoteEditorBridge: UIViewRepresentable {
         static let documentURL = URL(string: "synca-note://editor/SyncaNote.html")!
         var parent: NoteEditorBridge
         weak var page: WKWebView?
+        var sidebarPan: SidebarEdgePan?
         var ready = false
         private var nonce = UUID().uuidString
         private var source = ""
@@ -236,5 +245,58 @@ struct NoteEditorBridge: UIViewRepresentable {
         func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {
             tasks.removeValue(forKey: ObjectIdentifier(urlSchemeTask))?.cancel()
         }
+    }
+}
+
+
+typealias SidebarEdgePanHandler = @MainActor @Sendable (UIGestureRecognizer.State, CGFloat, CGFloat) -> Void
+
+private struct SidebarEdgePanKey: EnvironmentKey {
+    static let defaultValue: SidebarEdgePanHandler? = nil
+}
+extension EnvironmentValues {
+    var sidebarEdgePan: SidebarEdgePanHandler? {
+        get { self[SidebarEdgePanKey.self] }
+        set { self[SidebarEdgePanKey.self] = newValue }
+    }
+}
+
+/// Shared arbitration for the native feed and WebKit note. Only the 32 pt edge
+/// owns a horizontal opening gesture; scrolling and editor gestures elsewhere stay native.
+final class SidebarEdgePan: NSObject, UIGestureRecognizerDelegate {
+    static let projectionDuration: CGFloat = 0.2
+    private static let activationWidth: CGFloat = 32
+    private static let horizontalBias: CGFloat = 1.5
+    private weak var scrollView: UIScrollView?
+    private let action: (UIGestureRecognizer.State, CGFloat, CGFloat) -> Void
+    private lazy var pan: UIPanGestureRecognizer = {
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(handle(_:)))
+        pan.delegate = self; pan.maximumNumberOfTouches = 1
+        return pan
+    }()
+    var isEnabled: Bool {
+        get { pan.isEnabled }
+        set { if pan.isEnabled != newValue { pan.isEnabled = newValue } }
+    }
+    init(scrollView: UIScrollView, action: @escaping (UIGestureRecognizer.State, CGFloat, CGFloat) -> Void) {
+        self.scrollView = scrollView; self.action = action
+        super.init()
+        scrollView.addGestureRecognizer(pan)
+        scrollView.panGestureRecognizer.require(toFail: pan)
+    }
+    func detach() { scrollView?.removeGestureRecognizer(pan); scrollView = nil }
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard let scrollView else { return false }
+        let x = touch.location(in: scrollView).x - scrollView.bounds.minX
+        return x >= 0 && x < Self.activationWidth
+    }
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard let scrollView else { return false }
+        let delta = pan.translation(in: scrollView)
+        return delta.x > 0 && delta.x > abs(delta.y) * Self.horizontalBias
+    }
+    @objc private func handle(_ pan: UIPanGestureRecognizer) {
+        guard let scrollView else { return }
+        action(pan.state, pan.translation(in: scrollView).x, pan.velocity(in: scrollView).x)
     }
 }
