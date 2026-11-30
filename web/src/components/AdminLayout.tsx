@@ -148,7 +148,7 @@ export const AdminLayout: React.FC = () => {
                           <div style={{ fontSize: '11px', opacity: 0.5 }}>{u.id}</div>
                         </td>
                         <td>
-                          <span className={`admin-tag ${u.plan !== 'Free' ? 'unlimited' : ''}`}>{u.plan}</span>
+                          <span className={`admin-tag ${u.plan !== 'Free' ? 'unlimited' : ''}`}>{u.plan}{u.plan !== 'Free' && ` · ${u.paymentLabel ?? '金额未知'}`}</span>
                         </td>
                         <td>{u.todoCount}</td>
                         <td>{new Date(u.registeredAt).toLocaleDateString()}</td>

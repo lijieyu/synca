@@ -1,3 +1,4 @@
+import { adminPlanPaymentLabel } from './adminPlanPayment.js';
 import { referencedImages, syncCompositionReferences } from './compositionReferences.js';
 import { categoryColorPatch } from './categoryPalette.js';
 import { nextMessageTimestamp } from './messageRevision.js';
@@ -1287,6 +1288,13 @@ export async function getAdminOverviewStats() {
 }
 
 export async function getAdminUserList() {
+    const transactions = await db.selectFrom('iap_transactions').selectAll().execute();
+    const transactionsByUser = new Map<string, IapTransactionsTable[]>();
+    for (const tx of transactions) {
+        const items = transactionsByUser.get(tx.user_id) ?? [];
+        items.push(tx);
+        transactionsByUser.set(tx.user_id, items);
+    }
     // We join users with message counts and last activity
     const users = await db.selectFrom('users')
         .selectAll()
@@ -1321,6 +1329,7 @@ export async function getAdminUserList() {
                 ...(u.has_email_login ? ['email' as const] : []),
             ],
             plan,
+            paymentLabel: plan === 'Free' ? null : adminPlanPaymentLabel(u, transactionsByUser.get(u.id) ?? []),
             todoCount: Number(msgCount?.count ?? 0),
             lastActive: lastMsg?.created_at ?? u.created_at,
             registeredAt: u.created_at,
