@@ -45,8 +45,20 @@ try {
   });
   assert(Math.max(...streamLeft)-Math.min(...streamLeft)<1,
    `${platform}: category title, library lock, both record bodies and composer share the left edge: ${streamLeft}`);
+  const restingColor = await inline.evaluate(button => getComputedStyle(button).color);
+  await inline.hover();
+  const hover = await inline.evaluate(button => {
+   const style = getComputedStyle(button);
+   return {background:style.backgroundColor, color:style.color, fontSize:style.fontSize,
+    width:button.offsetWidth, columnWidth:button.parentElement.clientWidth};
+  });
+  assert.equal(hover.background, 'rgba(0, 0, 0, 0)', 'hover does not paint a bar');
+  assert.notEqual(hover.color, restingColor, 'hover emphasizes the label');
+  assert.equal(hover.fontSize, '13px');
+  assert(hover.width < hover.columnWidth, 'hit area follows the label');
   await page.screenshot({path:path.join(out,platform+'-'+(dark?'dark':'light')+'-inline-library.png')});
-  await inline.click();
+  await inline.press('Space');
+  assert.equal(await inline.evaluate(button => getComputedStyle(button).outlineStyle), 'solid');
   assert.equal(await inline.getAttribute('aria-expanded'), 'false');
   assert.equal(await libraryRow.count(), 0);
   assert.equal(await page.locator('[data-message-id="record-0"]').count(), 1);
