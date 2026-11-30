@@ -736,7 +736,7 @@ struct MessageListView: View {
                 Text(name).lineLimit(2).multilineTextAlignment(.leading)
                 Spacer(minLength: 8)
                 if count > 0 { Text("\(count)").monospacedDigit().foregroundStyle(.secondary).fixedSize() }
-                Image(systemName: "checkmark").font(.body.weight(.semibold))
+                Image(systemName: "checkmark").font(.caption.weight(.medium))
                     .foregroundStyle(Color.accentColor).opacity(selected ? 1 : 0)
                     .frame(width: 18).accessibilityHidden(true)
             }
