@@ -768,20 +768,18 @@ struct MessageListView: View {
             HStack(spacing: 5) {
                 Text(name).lineLimit(1).truncationMode(.tail)
                     .frame(maxWidth: toolbarTitleMaximumWidth, alignment: .leading)
-                if count > 0 {
-                    Text("\(count)").font(.caption.weight(.semibold)).monospacedDigit()
-                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                        .foregroundStyle(Color.primary.opacity(0.85)).padding(.horizontal, 6)
-                        .frame(minWidth: min(categoryBadgeDiameter, Self.libraryToolbarBadgeMaximumDiameter),
-                               minHeight: min(categoryBadgeDiameter, Self.libraryToolbarBadgeMaximumDiameter))
-                        .background(badgeColor.opacity(colorScheme == .dark ? 0.24 : 0.14), in: Capsule())
-                        .fixedSize().accessibilityHidden(true)
-                }
+                Text("\(count)").font(.caption.weight(.semibold)).monospacedDigit()
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    .foregroundStyle(Color.primary.opacity(0.85)).padding(.horizontal, 6)
+                    .frame(minWidth: min(categoryBadgeDiameter, Self.libraryToolbarBadgeMaximumDiameter),
+                           minHeight: min(categoryBadgeDiameter, Self.libraryToolbarBadgeMaximumDiameter))
+                    .background(badgeColor.opacity(colorScheme == .dark ? 0.24 : 0.14), in: Capsule())
+                    .fixedSize().accessibilityHidden(true)
                 Image(systemName: "chevron.down").font(.caption2).accessibilityHidden(true)
             }.font(.subheadline.weight(.semibold)).padding(.trailing, 8).frame(minHeight: 44)
                 .fixedSize(horizontal: toolbarTitleMaximumWidth != nil, vertical: false)
         }
-        .accessibilityLabel(count > 0 ? "\(name)、\(libraryCountLabel(count))" : name)
+        .accessibilityLabel("\(name)、\(libraryCountLabel(count))")
         .accessibilityHint(Text("collections.category"))
         .accessibilityIdentifier("collection-category")
         .popover(isPresented: $libraryCategoryPresented) {

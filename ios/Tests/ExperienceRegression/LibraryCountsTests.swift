@@ -35,7 +35,8 @@ final class LibraryCountsTests: XCTestCase {
         let empty = app.buttons["library-category-2"]
         if !empty.isHittable { app.scrollViews.containing(.button, identifier: "library-category-2").firstMatch.swipeUp() }
         empty.tap()
-        XCTAssertEqual(trigger.label, "生活")
+        XCTAssertEqual(trigger.label, "生活、0 条资料")
+        shot("library-counts-\(appearance)\(large ? "-large" : "")-zero-header")
         app.terminate()
     }
 
