@@ -66,7 +66,7 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
     if (error instanceof DOMException && error.name === 'AbortError') return;
     const expired = error instanceof StorageError && error.code === 'attachment_expired';
     if (expired) setAttachmentExpired(true);
-    setActionError(t(expired ? 'storage.expired' : 'storage.action_failed'));
+    setActionError(expired ? 'storage.expired' : 'storage.action_failed');
   };
   const openPreview = (objectUrl: string, previewWindow: Window | null) => {
     if (previewWindow) previewWindow.location.href = objectUrl;
@@ -101,10 +101,10 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
       onTextSaved(await api.updateMessageText(message.id, text, message.updatedAt));
     } catch (error) {
       if (error instanceof MessageEditError) {
-        setActionError(t(error.code === 'message_edit_conflict' ? 'message_task.conflict' : 'message_task.unavailable'));
+        setActionError(error.code === 'message_edit_conflict' ? 'message_task.conflict' : 'message_task.unavailable');
         onUpdate();
       } else {
-        setActionError(t('message_task.failed'));
+        setActionError('message_task.failed');
       }
     } finally {
       taskInFlight.current = false;
@@ -125,7 +125,7 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
     }
     catch (error) {
       if (error instanceof MessageEditError) {
-        setActionError(t(error.code === 'message_edit_conflict' ? 'message_task.conflict' : 'message_task.unavailable'));
+        setActionError(error.code === 'message_edit_conflict' ? 'message_task.conflict' : 'message_task.unavailable');
         onUpdate();
       } else reportError(error);
     }
@@ -159,7 +159,7 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') return;
       if (error instanceof StorageError && error.code === 'attachment_expired') reportError(error);
-      else setActionError(t(message.type === 'image'||recordCopy.kind==='image' ? 'message_bubble.copy_image_failed' : 'message_bubble.copy_failed'));
+      else setActionError(message.type === 'image'||recordCopy.kind==='image' ? 'message_bubble.copy_image_failed' : 'message_bubble.copy_failed');
     } finally { setIsCopying(false); }
   };
 
@@ -291,7 +291,7 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
         const value = action === 'copySelection' ? selection : link;
         if (!value) return;
         try { await copyText(value); setCopied(true); }
-        catch { setActionError(t('message_bubble.copy_failed')); }
+        catch { setActionError('message_bubble.copy_failed'); }
       } else if (action === 'openLink' && link) {
         window.open(link, '_blank', 'noopener,noreferrer');
       } else if (action === 'openAttachment' && attachment) {
@@ -401,7 +401,9 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
       </div>
 
       <span className="copy-announcement" role="status">{copied ? t('message_bubble.copied') : ''}</span>
-      <Toast variant="error" duration={6000} message={actionError} visible={Boolean(actionError)} onClose={() => setActionError('')} />
+      {actionError && <Toast variant="error"
+        duration={actionError === 'message_task.conflict' || actionError === 'message_bubble.copy_image_failed' ? 6000 : undefined}
+        message={t(actionError)} visible onClose={() => setActionError('')} />}
       {browserMenu && <RecordContextMenu state={browserMenu} onClose={() => setBrowserMenu(null)}
         onAction={(action, options) => { void runRecordAction(action, options); }} />}
       {showDeleteModal && (

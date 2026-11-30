@@ -34,7 +34,12 @@ async function fixture(width=1280,height=800,desktop=false){
   if(p==='/me/access-status')return reply({email:'demo@example.invalid',accessStatus:{plan:'unlimited',unlimitedSource:'lifetime',isUnlimited:true,isTrial:false,todayUsed:3,todayLimit:null,storage:{usedBytes:2516582,limitBytes:1073741824,canUploadFiles:true,retentionDays:30}}});
   if(p==='/messages'&&m==='GET'){listRequests++;return reply({messages});}
   if(p==='/message-categories'&&m==='GET')return reply({categories});
-  if(m!=='GET'){const body=route.request().postDataJSON();requests.push({p,m,body});if(p==='/messages'){const c=categories.find(c=>c.id===body.categoryId)||categories[0];const row={...seedRecords[0],...body,id:'new-'+requests.length,categoryName:c.name,categoryId:c.id,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};messages.push(row);return reply(row);}
+  if(m!=='GET'){
+   const request=route.request(),contentType=request.headers()['content-type']??'';
+   const body=contentType.startsWith('multipart/form-data')
+    ? Object.fromEntries(await new Response(request.postDataBuffer(),{headers:{'Content-Type':contentType}}).formData())
+    : request.postDataJSON();
+   requests.push({p,m,body});if(p==='/messages'){const c=categories.find(c=>c.id===body.categoryId)||categories[0];const row={...seedRecords[0],...body,id:'new-'+requests.length,categoryName:c.name,categoryId:c.id,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};messages.push(row);return reply(row);}
    if(p.startsWith('/messages/')){const row=messages.find(x=>x.id===p.split('/')[2]);Object.assign(row,body,{updatedAt:new Date().toISOString()});return reply(row);}
    if(p==='/message-categories/order'){categories=[categories[0],...body.categoryIds.map((id,i)=>({...categories.find(c=>c.id===id),sortOrder:i+1}))];return reply({ok:true});}return reply({});}
   if(p.startsWith('/me/')||p.startsWith('/api/ai/'))return reply({connections:[],operations:[],links:[]});return route.continue();

@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import './Toast.css';
 
@@ -10,14 +10,14 @@ interface Props {
   variant?: 'success' | 'error';
 }
 
-export const Toast: React.FC<Props> = ({ message, visible, onClose, duration = 2000, variant = 'success' }) => {
+export const Toast: React.FC<Props> = ({ message, visible, onClose, variant = 'success', duration = variant === 'success' ? 1500 : 4000 }) => {
   const notice = useRef<HTMLDivElement>(null);
+  const dismiss = useEffectEvent(onClose);
   useEffect(() => {
-    if (visible) {
-      const timer = setTimeout(onClose, duration);
-      return () => clearTimeout(timer);
-    }
-  }, [visible, message, onClose, duration]);
+    if (!visible) return;
+    const timer = setTimeout(() => dismiss(), duration);
+    return () => clearTimeout(timer);
+  }, [visible, message, duration]);
 
   useLayoutEffect(() => {
     if (!visible || !notice.current) return;
@@ -34,17 +34,21 @@ export const Toast: React.FC<Props> = ({ message, visible, onClose, duration = 2
         anchor = header;
       }
       const bounds = header?.getBoundingClientRect();
-      const left = bounds ? bounds.x + bounds.width / 2 : window.innerWidth / 2;
-      node.style.maxWidth = `${Math.max(0, Math.min(560, (bounds?.width ?? window.innerWidth) - 32))}px`;
+      const centerX = window.innerWidth / 2;
       const pill = node.getBoundingClientRect();
       let top = bounds ? bounds.y + bounds.height / 2 : 48;
-      // Long errors cannot share the compact header with its title and controls.
-      const overlaps = bounds && [...(header?.querySelectorAll('.header-actions, .mobile-category-trigger, .settings-close, .modal-close') ?? [])].some(element => {
-        const control = element.getBoundingClientRect();
-        return left + pill.width / 2 + 8 > control.left && left - pill.width / 2 - 8 < control.right;
+      // Use the whole window for x, and drop below the header if its content is in the way.
+      const headerContent = header?.querySelectorAll(
+        '.header-actions, .stream-heading h1, .stream-summary > span, .stream-heading .category-assignment-trigger, ' +
+        '#scratch-header-time:not([hidden]), .settings-title h2, .settings-close, .modal-title, .modal-close'
+      ) ?? [];
+      const overlaps = Array.from(headerContent).some(element => {
+        const item = element.getBoundingClientRect();
+        return item.width > 0 && item.height > 0 &&
+          centerX + pill.width / 2 + 8 > item.left && centerX - pill.width / 2 - 8 < item.right &&
+          top + pill.height / 2 > item.top && top - pill.height / 2 < item.bottom;
       });
       if (bounds && (pill.height > bounds.height - 16 || overlaps)) top = bounds.bottom + 12 + pill.height / 2;
-      node.style.left = `${left}px`;
       node.style.top = `${top}px`;
     }
     resize.observe(node);

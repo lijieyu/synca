@@ -4,7 +4,6 @@ import { UpgradeLink } from './UpdateNotice';
 import { createChangeNotifications } from '../utils/changeNotifications';
 import type { SyncState } from '../api/client';
 import { mergeMessageChanges, messageChangesSince, nextMessageCheckpoint } from '../utils/messageSync';
-import { SyncFeedback } from './SyncFeedback';
 import { activeShortcutDialog, useShortcutCommands, useShortcutPreferences } from '../hooks/useAppShortcuts';
 import { shortcutAria, shortcutLabels } from '../utils/appShortcuts';
 import type { ShortcutCommand } from '../utils/appShortcuts';
@@ -140,8 +139,7 @@ export const MessageListView: React.FC = () => {
   const [collectionCategory, setCollectionCategory] = useState(ALL_CATEGORY_ID);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>(ALL_CATEGORY_ID);
   const [defaultSendCategoryId, setDefaultSendCategoryId] = useState<string | null>(null);
-  const [showToast, setShowToast] = useState(false);
-  const [toastMsg, setToastMsg] = useState('');
+  const [toast, setToast] = useState<{ message: string; variant?: 'error' }>();
   const [showAI, setShowAI] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [showClearModal, setShowClearModal] = useState(false);
@@ -333,14 +331,12 @@ export const MessageListView: React.FC = () => {
   const todoCountByCategoryId = counts.categories;
   const allTodoCount = counts.total;
   const visibleSingleModeCategories = useMemo(() => categories, [categories]);
-  const [syncSequence, setSyncSequence] = useState(0);
   const handleRefresh = async () => {
     if(showScratchpad){window.dispatchEvent(new Event('synca:scratch-refresh'));return;}
     // Keep in-flight category edits/order and concurrent sync responses authoritative.
     if (pendingFetches.current || categoryWritePending.current || categoryDragPending.current) return;
     if (!await fetchData()) return;
-    if (compact) { setToastMsg(t('message_list.sync_success', 'Synced')); setShowToast(true); }
-    else setSyncSequence(value => value + 1);
+    setToast({ message: t('message_list.sync_success', 'Synced') });
   };
 
   const buildCategoryManagerRows = () =>
@@ -622,8 +618,7 @@ export const MessageListView: React.FC = () => {
   }, []);
   const onCollected = useCallback((updated: SyncaMessage) => {
     applySavedText(updated);
-    setToastMsg(t('collections.moved'));
-    setShowToast(true);
+    setToast({ message: t('collections.moved') });
   }, [applySavedText, t]);
   const editMessage = useCallback((message: SyncaMessage) => setEditingMessage({ ...message }), []);
 
@@ -636,12 +631,12 @@ export const MessageListView: React.FC = () => {
     };
     return revealSearchTarget(listRef.current, searchTarget.id, () => {
       release();
-      setToastMsg(t('search.unavailable')); setShowToast(true);
+      setToast({ message: t('search.unavailable'), variant: 'error' });
     }, searchTarget.matchedText, release);
   }, [listRef, recordScroll, searchTarget, t]);
   const selectSearchResult = (id: string, matchedText?: string) => {
     const live = messages.find(message => message.id === id && !message.isDeleted);
-    if (!live) { setToastMsg(t('search.unavailable')); setShowToast(true); return false; }
+    if (!live) { setToast({ message: t('search.unavailable'), variant: 'error' }); return false; }
     setShowScratchpad(false);
     setShowCollections(Boolean(live.collectedAt));
     if (live.collectedAt) setCollectionCategory(ALL_CATEGORY_ID);
@@ -781,8 +776,7 @@ export const MessageListView: React.FC = () => {
         onDelete={() => setCategoryManagerDeleteTarget({ ...menuCategory, clientId: menuCategory.id })} />}
       {compact ? <MobileCategoryDrawer open={drawerOpen} onClose={()=>setDrawerOpen(false)}>{sidebar}</MobileCategoryDrawer> : sidebar}
       <main className="calm-main">
-        <header className={!showCollections && !showScratchpad ? 'header task-stream-header' : 'header'}>
-          {!compact && <SyncFeedback sequence={syncSequence} label={t('message_list.sync_success', 'Synced')}/>}
+        <header className="header">
           <div className={`stream-heading${showCollections && !showScratchpad ? ' collection-heading' : ''}`}>
             <h1 title={heading} aria-label={compact ? heading : undefined}>
               {compact ? <button type="button" className="mobile-category-trigger" onClick={()=>setDrawerOpen(true)} aria-haspopup="dialog" aria-expanded={drawerOpen} aria-label={t('message_category.section_title')+' · '+heading}>
@@ -863,10 +857,10 @@ export const MessageListView: React.FC = () => {
         }} onSaved={updated => {
           setEditingMessage(null);
           applySavedText(updated);
-          setToastMsg(t('message_edit.saved')); setShowToast(true);
+          setToast({ message: t('message_edit.saved') });
         }} />}
 
-      <Toast message={toastMsg} visible={showToast} onClose={() => setShowToast(false)} />
+      {toast && <Toast message={toast.message} variant={toast.variant} visible onClose={() => setToast(undefined)} />}
 
       {showAI && <Modal title={t('ai.connect')} message="" size="large" className="ai-management-modal" scrollBody hideActions onCancel={() => {setShowAI(false); if(settingsSurface?.action==='ai') settingsSurface.finish();}} onConfirm={() => {setShowAI(false); if(settingsSurface?.action==='ai') settingsSurface.finish();}}><AIPage presentation="dialog" /></Modal>}
 

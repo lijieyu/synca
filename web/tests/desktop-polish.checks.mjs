@@ -42,6 +42,28 @@ export async function desktopPolishChecks({fixture,check,assert,out}) {
     const f=await fixture();const p=f.page;try{if(out){await p.locator('.account-entry').click();await p.screenshot({path:out+'/correction-account-menu.png'});await p.keyboard.press('Escape');}for(const key of ['Home','End']){await p.locator('.sidebar-resizer').press(key);await p.locator('.account-entry').click();const m=await p.locator('.account-menu-panel').boundingBox(),r=await p.locator('.desktop-account-row').boundingBox(),c=await p.locator('.account-entry').boundingBox();assert.equal(m.x,c.x);assert.equal(m.width,c.width);assert.equal(r.y-m.y-m.height,8);await p.keyboard.press('Escape');}assert.deepEqual(f.errors,[]);}finally{await f.ctx.close();}
   });
   await check('sync stays centered without shifting header actions',async()=>{
-    const f=await fixture();const p=f.page;try{for(const width of [1280,640]){await p.setViewportSize({width,height:700});const actions=await p.locator('.header-actions').boundingBox();if(width===640)await p.locator('.stream-heading h1').evaluate(el=>el.textContent='这是一个比较长的分类名称');await p.keyboard.press('Meta+r');await p.locator('.sync-feedback[data-visible=true]').waitFor();if(out)await p.screenshot({path:out+'/correction-sync-'+width+'.png'});assert.equal(await p.locator('.sync-feedback').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(24, 117, 44)');const n=await p.locator('.sync-feedback').boundingBox(),h=await p.locator('.calm-main>.header').boundingBox();assert(Math.abs(n.x+n.width/2-h.x-h.width/2)<1);assert(Math.abs(n.y+n.height/2-h.y-h.height/2)<1);assert.deepEqual(await p.locator('.header-actions').boundingBox(),actions);if(width===640){const title=await p.locator('.stream-heading h1').boundingBox();assert(title.x+title.width+8<=n.x,'long title must not overlap sync icon');}await p.locator('.sync-feedback[data-visible=false]').waitFor();}assert.deepEqual(f.errors,[]);}finally{await f.ctx.close();}
+    const f=await fixture(),p=f.page;
+    try {
+      for(const width of [1280,640]) {
+        await p.setViewportSize({width,height:700});
+        const actions=await p.locator('.header-actions').boundingBox();
+        if(width===640)await p.locator('.stream-heading h1').evaluate(el=>el.textContent='这是一个比较长的分类名称');
+        await p.getByRole('button',{name:'同步',exact:true}).click();
+        const toast=p.locator('.app-toast:visible').filter({hasText:'同步成功'});
+        await toast.waitFor();
+        if(out)await p.screenshot({path:out+'/correction-sync-'+width+'.png'});
+        assert.equal(await toast.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(24, 117, 44)');
+        const n=await toast.boundingBox(),h=await p.locator('.calm-main>.header').boundingBox();
+        assert(Math.abs(n.x+n.width/2-width/2)<1);
+        assert.deepEqual(await p.locator('.header-actions').boundingBox(),actions);
+        if(width===1280)assert(Math.abs(n.y+n.height/2-h.y-h.height/2)<1);
+        else {
+          const title=await p.locator('.stream-heading h1').boundingBox();
+          assert(title.x+title.width+8<=n.x || n.y>=h.y+h.height+8,'sync toast must clear a long title');
+        }
+        await toast.waitFor({state:'hidden'});
+      }
+      assert.deepEqual(f.errors,[]);
+    } finally {await f.ctx.close();}
   });
 }
