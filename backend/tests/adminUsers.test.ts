@@ -33,6 +33,17 @@ describe('admin user login methods', () => {
         }
     });
 
+    it('returns the current entitlement amount without exposing the receipt', async () => {
+        const admin = await account(true, false);
+        const purchaseDate = '2026-11-04T00:00:00.000Z';
+        await db.updateTable('users').set({ is_admin: 1, lifetime_purchased_at: purchaseDate, store_product_id: 'lifetime' }).where('id', '=', admin.id).execute();
+        const receipt = `header.${Buffer.from(JSON.stringify({ price: 0, currency: 'CNY' })).toString('base64url')}.signature`;
+        await db.insertInto('iap_transactions').values({ transaction_id: randomUUID(), original_transaction_id: null, user_id: admin.id, product_id: 'lifetime', environment: 'Production', type: 'Non-Consumable', app_account_token: null, purchase_date: purchaseDate, original_purchase_date: purchaseDate, expires_at: null, revocation_date: null, is_upgraded: 0, signed_transaction_info: receipt, created_at: purchaseDate, updated_at: purchaseDate }).execute();
+        const response = await request(app).get('/api/admin/users').set('Authorization', `Bearer ${admin.token}`).expect(200);
+        expect(response.body.users[0].paymentLabel).toBe('免费（CNY 0）');
+        expect(JSON.stringify(response.body)).not.toContain(receipt);
+    });
+
     it('keeps user identities restricted to admins', async () => {
         const user = await account(false, true);
         await request(app).get('/api/admin/users').expect(401);

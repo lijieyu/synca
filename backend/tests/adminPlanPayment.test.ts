@@ -12,8 +12,7 @@ describe('current entitlement transaction amount', () => {
         expect(adminPlanPaymentLabel(user, [tx(0, 'AUD')])).toBe('免费（AUD 0）');
     });
     it('never infers free or list price from missing or malformed receipts', () => {
-        for (const receipt of [tx(undefined), tx(null), tx(-1), tx('98000'), tx(0, null), tx(0, 'bad'), tx(0, 'CNY', { signed_transaction_info: 'invalid' })]) {
-            if (receipt.signed_transaction_info === tx().signed_transaction_info) continue;
+        for (const receipt of [tx(0, 'CNY', { signed_transaction_info: `header.${Buffer.from('{}').toString('base64url')}.signature` }), tx(null), tx(-1), tx('98000'), tx(0, null), tx(0, 'bad'), tx(0, 'CNY', { signed_transaction_info: 'invalid' })]) {
             expect(adminPlanPaymentLabel(user, [receipt])).toBe('金额未知');
         }
         expect(adminPlanPaymentLabel(user, [])).toBe('金额未知');
