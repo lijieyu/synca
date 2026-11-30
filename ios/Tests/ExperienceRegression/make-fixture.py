@@ -60,6 +60,8 @@ shutil.copy(tests/'UpgradePreview.storekit',dst/'UITests/UpgradePreview.storekit
 shutil.copy(tests/'IOSAcceptancePolishTests.swift',dst/'UITests/IOSAcceptancePolishTests.swift')
 if '--library-counts' in sys.argv[2:]:
  shutil.copy(tests/'LibraryCountsTests.swift',dst/'UITests/LibraryCountsTests.swift')
+if '--library-actions' in sys.argv[2:]:
+ shutil.copy(tests/'LibraryActionTests.swift',dst/'UITests/LibraryActionTests.swift')
 if '--compact-images' in sys.argv[2:]:
  shutil.copy(tests/'CompactImageTests.swift',dst/'UITests/CompactImageTests.swift')
  edit('Shared/Views/MarkdownDocumentView.swift',
@@ -97,7 +99,7 @@ if '--appearance' in sys.argv[2:]:
       '.overlay(alignment: .bottomTrailing) { AppearanceProbe(identifier: "qa-settings-scheme") }\n        .tint(.primary)\n        .sheet(isPresented: $feedbackPresented)')
  with (dst/'Shared/Core/SettingsManager.swift').open('a') as f:
   f.write('\nstruct AppearanceProbe: View { @Environment(\\.colorScheme) private var scheme; let identifier: String; var body: some View { Text(scheme == .dark ? "dark" : "light").font(.system(size: 8)).accessibilityIdentifier(identifier).allowsHitTesting(false) } }\n')
-if any(flag in sys.argv[2:] for flag in ('--drawer', '--feed-layout', '--library-counts')):
+if any(flag in sys.argv[2:] for flag in ('--drawer', '--feed-layout', '--library-counts', '--library-actions')):
  # Stable row geometry is exposed only in the isolated test copy.
  edit('Shared/Views/MessageListView.swift',
       'onCompletion: { completePreservingViewport(message, proxy: proxy) })',
