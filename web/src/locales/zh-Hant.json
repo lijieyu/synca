@@ -569,6 +569,7 @@
     "failed": "暫時無法載入連接資訊，請重試。"
   },
   "collections": {
+    "record_count": "{{count}} 筆資料",
     "title": "資料庫",
     "category": "資料庫分類",
     "all": "全部分類",

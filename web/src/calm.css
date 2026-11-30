@@ -396,3 +396,20 @@ body.sidebar-resizing,body.sidebar-resizing * { cursor:col-resize!important; use
 
 /* Share category choice geometry without widening unrelated settings choices. */
 .category-assignment-menu:not(.settings-choice-menu) { width:min(200px,calc(100vw - 16px)); min-width:0; max-width:200px; }
+
+/* Library quantities describe saved records and never reuse pending-task counts. */
+.library-count-badge {
+  flex:none; min-width:22px; padding:2px 6px; box-sizing:border-box;
+  border-radius:999px; font-size:12px; font-weight:600; line-height:18px;
+  font-variant-numeric:tabular-nums; color:var(--text-main);
+  background:color-mix(in srgb, var(--category-accent, var(--text-secondary)) 16%, transparent);
+}
+[data-appearance="dark"] .library-count-badge { background:color-mix(in srgb, var(--category-accent, var(--text-secondary)) 26%, transparent); }
+.category-assignment-menu .library-menu-count { flex:none; font-size:inherit; font-variant-numeric:tabular-nums; color:var(--text-secondary); }
+.category-assignment-menu .library-menu-check { flex:none; width:15px; display:flex; color:var(--accent-color); }
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-appearance="light"]):not([data-appearance="dark"]) .library-count-badge {
+    background:color-mix(in srgb, var(--category-accent, var(--text-secondary)) 26%, transparent);
+  }
+}

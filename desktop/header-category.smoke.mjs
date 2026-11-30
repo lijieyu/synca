@@ -27,14 +27,42 @@ try {
    assert.equal(await page.locator('.calm-main > .header').evaluate(el=>getComputedStyle(el).getPropertyValue('app-region')),'drag','header blank area still drags window');
    assert.equal(await trigger.evaluate(el=>getComputedStyle(el).getPropertyValue('app-region')),'no-drag',platform+' category must be excluded from native window dragging');
   }
+  assert.equal(await trigger.locator('.library-count-badge').textContent(),'1');
+  assert.match(await trigger.getAttribute('aria-label'),/1 saved record|1 条资料|1 筆資料/);
   await trigger.click();await page.getByRole('menu').waitFor();
-  await page.getByRole('menuitemradio').last().click();assert.equal(await trigger.getAttribute('aria-expanded'),'false');
+  assert.deepEqual(await page.locator('.library-menu-count').allTextContents(),['1','','1','']);
+  const columns=await page.locator('.library-menu-count').evaluateAll(els=>els.filter(el=>el.textContent).map(el=>el.getBoundingClientRect().right));
+  assert(Math.max(...columns)-Math.min(...columns)<1,'menu numbers align independently of checkmarks');
+  await page.getByRole('menuitemradio').last().click();
+  assert.equal(await trigger.locator('.library-count-badge').count(),0,'zero category stays selectable without badge');assert.equal(await trigger.getAttribute('aria-expanded'),'false');
   await trigger.press('ArrowDown');await page.getByRole('menu').waitFor();
   await page.screenshot({path:path.join(out,platform+'-'+(dark?'dark':'light')+'.png')});
   await page.keyboard.press('Escape');assert.equal(await trigger.getAttribute('aria-expanded'),'false');
   assert(await trigger.evaluate(el=>el===document.activeElement),'Escape returns focus');
-  await trigger.click();await page.getByRole('menuitemradio').first().click();
+  await trigger.click();await page.getByRole('menuitemradio').filter({hasText:'Work'}).click();
+  assert.equal(await trigger.locator('.library-count-badge').textContent(),'1');
+  assert.match(await trigger.getAttribute('aria-label'),/1 saved record|1 条资料|1 筆資料/);
+  await trigger.click();await page.screenshot({path:path.join(out,platform+'-'+(dark?'dark':'light')+'-counts.png')});await page.getByRole('menuitemradio').first().click();
   console.log('PASS',platform,dark?'dark':'light','click, select, keyboard and drag regions');
  }
+ const trigger=page.locator('.collection-heading .category-assignment-trigger');
+ await trigger.click();await page.getByRole('menuitemradio').filter({hasText:'Work'}).click();
+ await page.locator('.input-bar textarea').fill('Library count mutation acceptance');
+ await page.locator('.send-btn').click();
+ await page.waitForFunction(()=>document.querySelector('.collection-heading .library-count-badge')?.textContent==='2');
+ await trigger.click();assert.deepEqual(await page.locator('.library-menu-count').allTextContents(),['2','','2','']);
+ await page.keyboard.press('Escape');
+ const newRow=page.locator('[data-message-id]').filter({hasText:'Library count mutation acceptance'});
+ await newRow.locator('.category-assignment-trigger').click();await page.getByRole('menuitemradio').filter({hasText:'Ideas'}).click();
+ await page.waitForFunction(()=>document.querySelector('.collection-heading .library-count-badge')?.textContent==='1');
+ await trigger.click();assert.deepEqual(await page.locator('.library-menu-count').allTextContents(),['2','','1','1']);
+ await page.getByRole('menuitemradio').first().click();
+ assert.equal(await trigger.locator('.library-count-badge').textContent(),'2');
+ await page.emulateMedia({colorScheme:'dark'});
+ await page.evaluate(()=>document.documentElement.dataset.appearance='dark');
+ const explicitDark=await trigger.locator('.library-count-badge').evaluate(el=>getComputedStyle(el).backgroundColor);
+ await page.evaluate(()=>document.documentElement.dataset.appearance='system');
+ assert.equal(await trigger.locator('.library-count-badge').evaluate(el=>getComputedStyle(el).backgroundColor),explicitDark,'system dark badge matches explicit dark');
+ console.log('PASS library send and category reassignment update header, per-category and total counts');
  console.log('Screenshots:',out);
 } finally {if(app)await app.close();await server.close();await fs.rm(stage,{recursive:true,force:true});}

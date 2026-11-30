@@ -173,6 +173,26 @@ struct MessageListIndexTests {
         let collectionIndex = MessageListIndex(messages: [collected, message("todo", category: "one")])
         precondition(collectionIndex.ordered.map(\.id) == ["todo"])
         precondition(collectionIndex.todoCount == 1 && collectionIndex.todoCountsByCategory["one"] == 1)
+        var savedDone = message("saved-done", category: "one")
+        savedDone.collectedAt = collected.collectedAt
+        savedDone.isCleared = true
+        var deletedSaved = message("deleted-saved", category: "one")
+        deletedSaved.collectedAt = collected.collectedAt
+        deletedSaved.isDeleted = true
+        var compositionSaved = message("saved-composition", category: "two")
+        compositionSaved.collectedAt = collected.collectedAt
+        compositionSaved.categoryId = "two"
+        compositionSaved.composedImageIds = ["a", "b", "c"]
+        let savedRows = [collected, savedDone, deletedSaved, compositionSaved, message("task", category: "one")]
+        let savedIndex = MessageListIndex(messages: savedRows)
+        precondition(savedIndex.libraryCount == 3 && savedIndex.libraryCountsByCategory == ["one": 2, "two": 1])
+        precondition(savedIndex.todoCount == 1)
+        var movedSaved = collected
+        movedSaved.categoryId = "two"
+        let changedSaved = MessageListIndex(messages: [movedSaved, compositionSaved, deletedSaved])
+        precondition(changedSaved.libraryCount == 2 && changedSaved.libraryCountsByCategory == ["two": 2])
+        precondition(MessageListIndex(messages: []).libraryCount == 0)
+        print("PASS: library counts include completed saved records, count compositions once, exclude deleted/tasks and follow mutations")
         let collectionRoundtrip = try decoder.decode(SyncaMessage.self, from: JSONEncoder().encode(collected))
         precondition(collectionRoundtrip.collectedAt == collected.collectedAt)
         print("PASS: collections survive cache and stay outside task lists and counts")

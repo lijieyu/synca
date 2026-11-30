@@ -37,6 +37,8 @@ if '--compact-images' in sys.argv[2:]:
  compact_ids=['cccccccc-0000-4000-8000-00000000000'+str(i) for i in range(3)]
  compact_assets=[dict(msgs[0],id=id,type='image',textContent=None,imageUrl=f'http://127.0.0.1:54671/image/compact-{i}.png',isFixtureAsset=True,isFixtureCompact=True) for i,id in enumerate(compact_ids)]
  compact_msgs=[dict(msgs[0],id='compact-images',textContent='hi\n\n'+' '.join('![](synca-image:'+id+')' for id in compact_ids),composedImageIds=compact_ids,collectedAt=now)]
+if '--library-counts' in sys.argv[2:]:
+ msgs += [dict(msgs[0], id='saved-'+str(i), textContent='资料库计数验收 '+str(i+1), categoryId='1' if i else '0', categoryName=cats[1 if i else 0]['name'], categoryColor=cats[1 if i else 0]['color'], categoryIsDefault=not bool(i), collectedAt=now, isCleared=i==1) for i in range(13)]
 seed='private init() { categories = try! JSONDecoder().decode([SyncaMessageCategory].self, from: Data(#"'+json.dumps(cats,ensure_ascii=False)+'"#.utf8)); messages = try! JSONDecoder().decode([SyncaMessage].self, from: Data(#"'+json.dumps(msgs,ensure_ascii=False)+'"#.utf8)); hasCompletedInitialLoad = true; unclearedCount = '+str(len(msgs))+'; selectedCategoryId = "__all__" }'
 if '--compact-images' in sys.argv[2:]:
  seed=seed[:-1]+'; if ProcessInfo.processInfo.arguments.contains("-qa-compact-images") { messages = try! JSONDecoder().decode([SyncaMessage].self, from: Data(#"'+json.dumps(compact_msgs,ensure_ascii=False)+'"#.utf8)); unclearedCount = 0; selectedCategoryId = "__collections__" } }'
@@ -57,6 +59,8 @@ p=dst/'project.yml';s=p.read_text().replace('org.haerth.synca','org.haerth.synca
 (dst/'UITests').mkdir();shutil.copy(tests/'PolishTests.swift',dst/'UITests/PolishTests.swift')
 shutil.copy(tests/'UpgradePreview.storekit',dst/'UITests/UpgradePreview.storekit')
 shutil.copy(tests/'IOSAcceptancePolishTests.swift',dst/'UITests/IOSAcceptancePolishTests.swift')
+if '--library-counts' in sys.argv[2:]:
+ shutil.copy(tests/'LibraryCountsTests.swift',dst/'UITests/LibraryCountsTests.swift')
 if '--compact-images' in sys.argv[2:]:
  shutil.copy(tests/'CompactImageTests.swift',dst/'UITests/CompactImageTests.swift')
  edit('Shared/Views/MarkdownDocumentView.swift',

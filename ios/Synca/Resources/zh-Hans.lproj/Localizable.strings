@@ -597,3 +597,5 @@
 "composition.total_size" = "图片总大小不能超过 200 MB。";
 
 "scratch.save_failed" = "暂未保存成功，内容已保留在本机。";
+
+"collections.record_count" = "%d 条资料";

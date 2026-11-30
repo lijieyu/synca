@@ -98,6 +98,11 @@ final class SyncManager: ObservableObject {
         return messageIndex.todoCountsByCategory[categoryId, default: 0]
     }
 
+    func libraryCount(for categoryId: String? = nil) -> Int {
+        guard let categoryId else { return messageIndex.libraryCount }
+        return messageIndex.libraryCountsByCategory[categoryId, default: 0]
+    }
+
     var allCategoryPseudoId: String { "__all__" }
 
     var defaultCategory: SyncaMessageCategory? {

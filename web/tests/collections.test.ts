@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { recordsInArea, taskCounts } from '../src/utils/collections.ts';
+import { recordsInArea, taskCounts, libraryCounts } from '../src/utils/collections.ts';
 import { shouldFollowRecordBottom } from '../src/utils/recordScroll.ts';
 const records=[
  {id:'task',categoryId:'work',isCleared:false},
@@ -32,4 +32,17 @@ test('search reveal takes precedence over the record bottom anchor', () => {
   assert.equal(shouldFollowRecordBottom('scope', true, true), false);
   assert.equal(shouldFollowRecordBottom('send', false, true), false);
   assert.equal(shouldFollowRecordBottom('layout', true, true), false);
+});
+
+
+test('library counts use saved records, independent of completion and visible category', () => {
+ const savedDone={id:'saved-done',categoryId:'work',isCleared:true,collectedAt:'now'};
+ const deleted={...savedDone,id:'deleted',isDeleted:true};
+ const composition={...savedDone,id:'composition',categoryId:'account',composedImageIds:['a','b','c']};
+ const all=[...records,savedDone,deleted,composition];
+ assert.deepEqual(libraryCounts(all),{total:4,categories:{work:2,account:2}});
+ assert.deepEqual(libraryCounts([]),{total:0,categories:{}});
+ const moved=all.map(r=>r.id==='saved'?{...r,categoryId:'account'}:r).filter(r=>r.id!=='saved-done');
+ assert.deepEqual(libraryCounts(moved),{total:3,categories:{account:3}});
+ assert.deepEqual(taskCounts(all),{total:1,categories:{work:1}});
 });

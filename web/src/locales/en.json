@@ -569,6 +569,8 @@
     "failed": "Could not load connection details. Please try again."
   },
   "collections": {
+    "record_count_one": "{{count}} saved record",
+    "record_count_other": "{{count}} saved records",
     "title": "Library",
     "category": "Library category",
     "all": "All categories",
