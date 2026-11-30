@@ -11,12 +11,13 @@ const server=await createServer({configFile:path.resolve('web/tests/markdown-fix
 let app;
 try {
  await server.listen();
- const url=server.resolvedUrls.local[0]+'tests/acceptance-fixture.html';
+ const url=server.resolvedUrls.local[0]+'tests/acceptance-fixture.html?neutralContent=1';
  await fs.writeFile(path.join(stage,'main.cjs'),`const {app,BrowserWindow}=require('electron');app.setPath('userData',${JSON.stringify(path.join(stage,'profile'))});app.whenReady().then(()=>{const w=new BrowserWindow({width:1120,height:800,titleBarStyle:'hiddenInset',webPreferences:{contextIsolation:true,nodeIntegration:false}});w.loadURL(${JSON.stringify(url)});});`);
  app=await _electron.launch({args:[path.join(stage,'main.cjs')]});
  const page=await app.firstWindow();page.setDefaultTimeout(8000);
  await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
  await page.locator('.account-entry').waitFor();
+ await page.evaluate(async()=>{const {default:i18n}=await import('/src/i18n.ts');await i18n.changeLanguage('zh-Hans');});
  const css=await fs.readFile('desktop/ui/window.css','utf8');
  for(const platform of ['mac-window','win-window','web'])for(const dark of [false,true]){
   await page.evaluate(({platform,dark})=>{document.documentElement.classList.remove('mac-window','win-window');if(platform!=='web')document.documentElement.classList.add(platform);document.documentElement.dataset.appearance=dark?'dark':'light';},{platform,dark});
@@ -31,6 +32,18 @@ try {
   assert.match(await trigger.getAttribute('aria-label'),/1 saved record|1 条资料|1 筆資料/);
   await trigger.click();await page.getByRole('menu').waitFor();
   assert.deepEqual(await page.locator('.library-menu-count').allTextContents(),['1','','1','']);
+  const names=await page.locator('.category-assignment-menu .category-menu-label').evaluateAll(els=>els.map(el=>el.getBoundingClientRect().left));
+  assert(Math.max(...names)-Math.min(...names)<1,'all-category and category names align');
+  const menuPadding=await page.getByRole('menu').evaluate(el=>getComputedStyle(el).paddingTop);
+  assert.equal(menuPadding,'8px');
+  const geometry=await page.locator('.category-assignment-menu').evaluate(menu=>{
+   const row=menu.querySelector('button');const icon=row.querySelector('.category-menu-icon');
+   return {inset:icon.getBoundingClientRect().left-menu.getBoundingClientRect().left-menu.clientLeft,
+    iconWidth:icon.getBoundingClientRect().width, overview:!!icon.querySelector('svg'),
+    rightPadding:getComputedStyle(row).paddingRight};
+  });
+  assert.deepEqual(geometry,{inset:20,iconWidth:16,overview:true,rightPadding:'8px'});
+
   const columns=await page.locator('.library-menu-count').evaluateAll(els=>els.filter(el=>el.textContent).map(el=>el.getBoundingClientRect().right));
   assert(Math.max(...columns)-Math.min(...columns)<1,'menu numbers align independently of checkmarks');
   await page.getByRole('menuitemradio').last().click();
@@ -43,8 +56,21 @@ try {
   assert.equal(await trigger.locator('.library-count-badge').textContent(),'1');
   assert.match(await trigger.getAttribute('aria-label'),/1 saved record|1 条资料|1 筆資料/);
   await trigger.click();await page.screenshot({path:path.join(out,platform+'-'+(dark?'dark':'light')+'-counts.png')});await page.getByRole('menuitemradio').first().click();
+  const neutral=async root=>{
+   for(const selector of ['pre','p code','th']){
+    const color=await root.locator(selector).first().evaluate(el=>getComputedStyle(el).backgroundColor);
+    const rgb=color.match(/[\d.]+/g).slice(0,3).map(Number);
+    assert.equal(rgb[0],rgb[1],selector+' uses neutral background');assert.equal(rgb[1],rgb[2]);
+   }
+  };
+  await neutral(page.locator('[data-message-id="library"]'));
+  await page.screenshot({path:path.join(out,platform+'-'+(dark?'dark':'light')+'-content.png')});
+  await page.getByRole('button',{name:'便笺',exact:true}).click();
+  await page.locator('.scratch-editor pre').waitFor();await neutral(page.locator('.scratch-editor'));
+  await page.screenshot({path:path.join(out,platform+'-'+(dark?'dark':'light')+'-note.png')});
   console.log('PASS',platform,dark?'dark':'light','click, select, keyboard and drag regions');
  }
+ await page.getByRole('button',{name:'资料库',exact:true}).click();
  const trigger=page.locator('.collection-heading .category-assignment-trigger');
  await trigger.click();await page.getByRole('menuitemradio').filter({hasText:'Work'}).click();
  await page.locator('.input-bar textarea').fill('Library count mutation acceptance');

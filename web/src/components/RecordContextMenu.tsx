@@ -153,7 +153,7 @@ export function RecordContextMenu({ state, onClose, onAction }: {
       style={subPosition} role="menu" aria-label={category?.label} tabIndex={-1} onPointerEnter={cancelClose}>
       {subItems.map(item => <button key={item.id} type="button" role="menuitemradio" aria-checked={item.checked}
         data-action={item.id} tabIndex={-1} onClick={() => activate(item.id)} title={item.label}>
-        <span className={`category-color-dot color-${item.color ?? 'slate'}`} style={categoryStyle(item.colorHex, item.color ?? 'slate')} aria-hidden="true"/><span>{item.label}</span>{item.checked && <Check size={15} aria-hidden="true" />}
+        <span className="category-menu-icon" aria-hidden="true"><span className={`category-color-dot color-${item.color ?? 'slate'}`} style={categoryStyle(item.colorHex, item.color ?? 'slate')} /></span><span>{item.label}</span>{item.checked && <Check size={15} aria-hidden="true" />}
       </button>)}
     </div>}
   </div>, document.body);

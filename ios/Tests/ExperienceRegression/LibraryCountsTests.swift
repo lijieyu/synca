@@ -17,6 +17,7 @@ final class LibraryCountsTests: XCTestCase {
         let trigger = app.buttons["collection-category"]
         XCTAssertTrue(trigger.waitForExistence(timeout: 5))
         XCTAssertTrue(trigger.label.contains("13 条资料"), trigger.label)
+        shot("library-content-\(appearance)\(large ? "-large" : "")")
         trigger.tap()
         let all = app.buttons["library-category-all"]
         XCTAssertTrue(all.waitForExistence(timeout: 5))

@@ -50,6 +50,13 @@ enum MessageMarkdownRenderer {
                 #endif
             case "inlineCode", "code":
                 next[.font] = MarkdownFont.monospacedSystemFont(ofSize: font.pointSize, weight: .regular)
+                if node.type == "inlineCode" {
+                    #if os(iOS)
+                    next[.backgroundColor] = UIColor.tertiarySystemFill
+                    #else
+                    next[.backgroundColor] = NSColor.quaternaryLabelColor
+                    #endif
+                }
             case "delete": next[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
             case "underline": next[.underlineStyle] = NSUnderlineStyle.single.rawValue
             case "link":

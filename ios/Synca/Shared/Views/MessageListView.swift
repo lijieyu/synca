@@ -729,19 +729,25 @@ struct MessageListView: View {
             libraryCategoryPresented = false
         } label: {
             HStack(spacing: 10) {
-                if let category {
-                    Circle().fill(categoryDisplayColor(category.color, hex: category.colorHex))
-                        .frame(width: 8, height: 8).accessibilityHidden(true)
-                }
+                Group {
+                    if let category {
+                        Circle().fill(categoryDisplayColor(category.color, hex: category.colorHex))
+                            .frame(width: 8, height: 8)
+                    } else {
+                        Image(systemName: "square.grid.2x2")
+                            .font(.system(size: 16)).foregroundStyle(.secondary)
+                    }
+                }.frame(width: 16).accessibilityHidden(true)
                 Text(name).lineLimit(2).multilineTextAlignment(.leading)
                 Spacer(minLength: 8)
                 if count > 0 { Text("\(count)").monospacedDigit().foregroundStyle(.secondary).fixedSize() }
                 Image(systemName: "checkmark").font(.caption.weight(.medium))
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .foregroundStyle(Color.accentColor).opacity(selected ? 1 : 0)
                     .frame(width: 18).accessibilityHidden(true)
             }
             .font(.body).foregroundStyle(.primary)
-            .padding(.horizontal, 12).padding(.vertical, 8)
+            .padding(.leading, 24).padding(.trailing, 20).padding(.vertical, 8)
             .frame(minHeight: libraryCategoryRowHeight).contentShape(Rectangle())
         }.buttonStyle(.plain)
             .accessibilityLabel(count > 0 ? "\(name)、\(libraryCountLabel(count))" : name)
@@ -750,7 +756,7 @@ struct MessageListView: View {
     }
 
     private var libraryCategoryMenuHeight: CGFloat {
-        min(360, CGFloat(syncManager.categories.count + 1) * libraryCategoryRowHeight + 8)
+        min(360, CGFloat(syncManager.categories.count + 1) * libraryCategoryRowHeight + 24)
     }
 
     private var libraryCategoryMenu: some View {
@@ -783,7 +789,7 @@ struct MessageListView: View {
                 VStack(spacing: 0) {
                     libraryCategoryRow(nil)
                     ForEach(syncManager.categories) { libraryCategoryRow($0) }
-                }.padding(4)
+                }.padding(.vertical, 12)
             }
             .frame(width: 280, height: libraryCategoryMenuHeight)
             .modifier(CompactCategoryPopover(height: libraryCategoryMenuHeight))
