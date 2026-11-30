@@ -39,7 +39,8 @@ export const Toast: React.FC<Props> = ({ message, visible, onClose, duration = 2
       let top = bounds ? bounds.y + bounds.height / 2 : 48;
       // Use the whole window for x, and drop below the header if its content is in the way.
       const headerContent = header?.querySelectorAll(
-        '.header-actions, .stream-heading > :not([hidden]), .settings-title h2, .settings-close, .modal-title, .modal-close'
+        '.header-actions, .stream-heading h1, .stream-summary > span, .stream-heading .category-assignment-trigger, ' +
+        '#scratch-header-time:not([hidden]), .settings-title h2, .settings-close, .modal-title, .modal-close'
       ) ?? [];
       const overlaps = Array.from(headerContent).some(element => {
         const item = element.getBoundingClientRect();

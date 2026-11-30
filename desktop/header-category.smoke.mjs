@@ -75,6 +75,17 @@ try {
   assert.equal(await inline.count(), 0);
   await page.getByRole('button',{name:/^(资料库|Library)$/}).click();
   const trigger=page.locator('.collection-heading .category-assignment-trigger');
+  const header=page.locator('.calm-main > .header');
+  const syncToast=page.locator('.app-toast:visible').filter({hasText:'同步成功'});
+  await header.getByRole('button',{name:'同步',exact:true}).click();
+  await syncToast.waitFor();
+  const toastBounds=await syncToast.boundingBox(),headerBounds=await header.boundingBox();
+  const viewport=page.viewportSize();
+  assert(Math.abs(toastBounds.x+toastBounds.width/2-viewport.width/2)<1,'library toast is centered across the window');
+  assert(Math.abs(toastBounds.y+toastBounds.height/2-headerBounds.y-headerBounds.height/2)<1,
+   `${platform}: library sync toast must stay on the header centerline`);
+  await page.screenshot({path:path.join(out,platform+'-'+(dark?'dark':'light')+'-library-toast.png')});
+  await syncToast.waitFor({state:'hidden'});
   if(platform!=='web'){
    assert.equal(await page.locator('.calm-main > .header').evaluate(el=>getComputedStyle(el).getPropertyValue('app-region')),'drag','header blank area still drags window');
    assert.equal(await trigger.evaluate(el=>getComputedStyle(el).getPropertyValue('app-region')),'no-drag',platform+' category must be excluded from native window dragging');
