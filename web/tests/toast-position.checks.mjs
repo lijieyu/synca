@@ -15,6 +15,20 @@ export async function toastPositionChecks({fixture,check,assert,out}) {
    assert.equal(await toast.count(),1);
    await p.clock.runFor(60);
    await toast.waitFor({state:'hidden'});
+   for (const [message, duration, expected] of [
+    ['Could not save', undefined, 4000],
+    ['Copy your draft somewhere safe and retry', 5000, 5000],
+    ['Storage is full. Remove unused attachments and retry.', 6000, 6000]
+   ]) {
+    await p.evaluate(async({message,duration})=>
+     (await import('/tests/toast-fixture.tsx')).showToast(message,'error',{duration}),{message,duration});
+    const error=p.getByRole('alert').filter({hasText:message});
+    await error.waitFor();
+    await p.clock.runFor(expected-10);
+    assert.equal(await error.count(),1);
+    await p.clock.runFor(60);
+    await error.waitFor({state:'hidden'});
+   }
    assert.deepEqual(f.errors,[]);
   } finally {await f.ctx.close();}
  });

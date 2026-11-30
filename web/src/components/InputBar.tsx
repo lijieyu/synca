@@ -57,8 +57,7 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
   const activeScope = useRef<string|null>(isActive ? scope : null);
   React.useLayoutEffect(()=>{ activeScope.current=isActive ? scope : null; },[scope,isActive]);
   const [isSending, setIsSending] = useState(false);
-  const [toastMsg, setToastMsg] = useState('');
-  const [showToast, setShowToast] = useState(false);
+  const [toastErrorKey, setToastErrorKey] = useState<string>();
   const [limitReason, setLimitReason] = useState<'upload' | 'quota' | null>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const documentInputRef = useRef<HTMLInputElement>(null);
@@ -118,7 +117,7 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
     }
   };
 
-  const showError = (key:string) => { setToastMsg(t(key)); setShowToast(true); };
+  const showError = (key:string) => { setToastErrorKey(key); };
 
   const handleSendText = async (retry?: ImageSubmission) => {
     if (sending.current || (!retry && (!hasContent || overLimit || tooManyImages))) return;
@@ -373,7 +372,8 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
 
       {tooManyImages && <p className="message-input-limit" role="status">{t('storage.image_selection_limit')}</p>}
 
-      <Toast variant="error" duration={6000} message={toastMsg} visible={showToast} onClose={() => setShowToast(false)} />
+      {toastErrorKey && <Toast variant="error" duration={toastErrorKey === 'storage.full' ? 6000 : undefined}
+        message={t(toastErrorKey)} visible onClose={() => setToastErrorKey(undefined)} />}
 
       {limitReason && <PlanDialog reason={limitReason} onClose={() => setLimitReason(null)} />}
 

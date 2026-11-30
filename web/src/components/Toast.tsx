@@ -10,7 +10,7 @@ interface Props {
   variant?: 'success' | 'error';
 }
 
-export const Toast: React.FC<Props> = ({ message, visible, onClose, variant = 'success', duration = variant === 'success' ? 1500 : 2000 }) => {
+export const Toast: React.FC<Props> = ({ message, visible, onClose, variant = 'success', duration = variant === 'success' ? 1500 : 4000 }) => {
   const notice = useRef<HTMLDivElement>(null);
   const dismiss = useEffectEvent(onClose);
   useEffect(() => {
