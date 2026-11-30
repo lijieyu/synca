@@ -1307,13 +1307,47 @@ struct MessageListView: View {
         return syncManager.selectedCategoryId
     }
 
+    private func libraryMessages(in categoryId: String?) -> [SyncaMessage] {
+        syncManager.messages.filter {
+            $0.collectedAt != nil && !$0.isDeleted && (categoryId == nil || $0.categoryId == categoryId)
+        }.sorted { ($0.collectedAt ?? "", $0.id) < ($1.collectedAt ?? "", $1.id) }
+    }
+
     private var filteredMessages: [SyncaMessage] {
-        if syncManager.showingCollections {
-            return syncManager.messages.filter {
-                $0.collectedAt != nil && !$0.isDeleted && (syncManager.collectionCategoryId == nil || $0.categoryId == syncManager.collectionCategoryId)
-            }.sorted { ($0.collectedAt ?? "", $0.id) < ($1.collectedAt ?? "", $1.id) }
-        }
+        if syncManager.showingCollections { return libraryMessages(in: syncManager.collectionCategoryId) }
         return syncManager.messages(for: selectedFilterCategoryId)
+    }
+
+    @State private var collapsedLibraryCategories: Set<String> = []
+
+    private func inlineLibraryHeader(categoryId: String, count: Int, expanded: Bool) -> some View {
+        Button {
+            interruptSearchPositioning()
+            scrollTask?.cancel()
+            shouldScrollToBottomAfterInitialLoad = false
+            shouldScrollToBottomAfterSend = false
+            #if os(iOS)
+            followsFeedBottom = false
+            feedViewport.stopFollowing()
+            #endif
+            if expanded { collapsedLibraryCategories.insert(categoryId) }
+            else { collapsedLibraryCategories.remove(categoryId) }
+        } label: {
+            HStack(spacing: 8) {
+                Image("LibraryLock").resizable().scaledToFit().frame(width: 16, height: 16)
+                Text("collections.title")
+                Text(count, format: .number).monospacedDigit().foregroundStyle(.secondary)
+                Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("collections.title"))
+        .accessibilityValue(Text(libraryCountLabel(count)) + Text(" · ")
+            + Text(expanded ? LocalizedStringKey("collections.section_expanded") : LocalizedStringKey("collections.section_collapsed")))
+        .accessibilityIdentifier("inline-library-toggle")
     }
 
     private var allTodoCount: Int {
@@ -1472,20 +1506,29 @@ struct MessageListView: View {
 
     @ViewBuilder
     private var messageList: some View {
-        let completed = filteredMessages.filter { $0.isCleared }
-        let uncompleted = filteredMessages.filter { !$0.isCleared }
+        let messages = filteredMessages
+        let completed = messages.filter { $0.isCleared }
+        let uncompleted = messages.filter { !$0.isCleared }
+        let inlineCategory = syncManager.showingCollections ? nil : selectedFilterCategoryId
+        let inlineLibrary = inlineCategory.map { libraryMessages(in: $0) } ?? []
+        let expanded = inlineCategory.map { !collapsedLibraryCategories.contains($0) } ?? false
+        let visibleMessages = syncManager.showingCollections ? messages
+            : (expanded ? inlineLibrary : []) + completed + uncompleted
 
         if !syncManager.hasCompletedInitialLoad {
             ProgressView("message_list.loading")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if completed.isEmpty && uncompleted.isEmpty {
+        } else if messages.isEmpty && inlineLibrary.isEmpty {
             emptyStateView
         } else {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 12) {
+                        if let inlineCategory, !inlineLibrary.isEmpty {
+                            inlineLibraryHeader(categoryId: inlineCategory, count: inlineLibrary.count, expanded: expanded)
+                        }
                         // One identity domain keeps image/text state while completion moves a row.
-                        ForEach(syncManager.showingCollections ? filteredMessages : completed + uncompleted, id: \.listRowID) { message in
+                        ForEach(visibleMessages, id: \.listRowID) { message in
                             if !syncManager.showingCollections && message.id == uncompleted.first?.id {
                                 HStack {
                                     Text("message_list.todo_section", bundle: .main)

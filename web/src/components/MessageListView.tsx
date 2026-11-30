@@ -11,7 +11,7 @@ import type { ShortcutCommand } from '../utils/appShortcuts';
 import { MobileCategoryDrawer } from './MobileCategoryDrawer';
 import { SettingsSurface } from './SettingsSurface';
 import { recordsInArea, taskCounts, libraryCounts } from '../utils/collections';
-import { Check, PanelLeft, X, Tags, LockKeyhole, NotebookPen } from 'lucide-react';
+import { Check, PanelLeft, X, Tags, LockKeyhole, NotebookPen, ChevronDown } from 'lucide-react';
 import { categoryEditPatch } from '../utils/categoryEdit';
 import { AppLoading } from './AppLoading';
 import { CategoryContextMenu, type CategoryMenuAnchor } from './CategoryContextMenu';
@@ -306,13 +306,28 @@ export const MessageListView: React.FC = () => {
   const activeSendCategoryId = showCollections ? (collectionCategory === ALL_CATEGORY_ID ? defaultCategory?.id : collectionCategory) : selectedScopeIsAll ? effectiveDefaultSendCategoryId : selectedCategoryId;
   const composerScope = showCollections ? `collection:${collectionCategory}` : selectedCategoryId;
   const listScope = showScratchpad ? null : JSON.stringify([token, composerScope]);
-  const { listRef, contentRef, recordScroll } = useRecordBottom(listScope, sendScrollRequest, Boolean(searchTarget));
+  const { listRef, contentRef, recordScroll, stopFollowingBottom } = useRecordBottom(listScope, sendScrollRequest, Boolean(searchTarget));
   const activeList = useRef({ listScope, searchSequence, showSearch });
   useLayoutEffect(() => { activeList.current = { listScope, searchSequence, showSearch }; });
 
   const filteredMessages = useMemo(() => recordsInArea(messages, showCollections,
     (showCollections ? collectionCategory : selectedCategoryId) === ALL_CATEGORY_ID ? undefined : (showCollections ? collectionCategory : selectedCategoryId)),
     [messages, showCollections, collectionCategory, selectedCategoryId]);
+  const [collapsedLibraryCategories, setCollapsedLibraryCategories] = useState<ReadonlySet<string>>(() => new Set());
+  const inlineLibraryCategory = !showScratchpad && !showCollections ? selectedCategory?.id : undefined;
+  const inlineLibrary = useMemo(() => inlineLibraryCategory
+    ? recordsInArea(messages, true, inlineLibraryCategory) : [], [messages, inlineLibraryCategory]);
+  const inlineLibraryExpanded = !!inlineLibraryCategory && !collapsedLibraryCategories.has(inlineLibraryCategory);
+  const toggleInlineLibrary = () => {
+    if (!inlineLibraryCategory) return;
+    stopFollowingBottom();
+    setCollapsedLibraryCategories(previous => {
+      const next = new Set(previous);
+      if (next.has(inlineLibraryCategory)) next.delete(inlineLibraryCategory);
+      else next.add(inlineLibraryCategory);
+      return next;
+    });
+  };
   const collectionCounts = useMemo(() => libraryCounts(messages), [messages]);
   const counts = useMemo(() => taskCounts(messages), [messages]);
   const todoCountByCategoryId = counts.categories;
@@ -642,7 +657,7 @@ export const MessageListView: React.FC = () => {
 
   const completed = filteredMessages.filter((message) => message.isCleared && !message.isDeleted);
   const pending = filteredMessages.filter((message) => !message.isCleared);
-  const lastMessageId = showCollections ? filteredMessages.at(-1)?.id : pending.at(-1)?.id ?? completed.at(-1)?.id;
+  const lastMessageId = showCollections ? filteredMessages.at(-1)?.id : pending.at(-1)?.id ?? completed.at(-1)?.id ?? inlineLibrary.at(-1)?.id;
   const renderMessage = (message: SyncaMessage) => (
     <MessageBubble key={message.id} showsSeparator={message.id !== lastMessageId} message={message}
       categories={categories} onEdit={editMessage} onTextSaved={applySavedText} onCollected={onCollected}
@@ -798,12 +813,28 @@ export const MessageListView: React.FC = () => {
           <div className="message-list" ref={listRef} onScroll={recordScroll} tabIndex={-1} role="region" aria-label={heading}>
             {isLoading && messages.length === 0 && <AppLoading overlay />}
             <div className="message-list-content" ref={contentRef}>
-            {!isLoading && filteredMessages.length === 0 && (
+            {!isLoading && filteredMessages.length === 0 && inlineLibrary.length === 0 && (
               showCollections ? <div className="empty-state"><LockKeyhole size={48} aria-hidden="true"/><h2>{t('collections.empty')}</h2><p>{t('collections.empty_detail')}</p></div> : <EmptyMessageState />
             )}
 
             {showCollections ? filteredMessages.map(renderMessage) : (
               <>
+                {inlineLibrary.length > 0 && (
+                  <section aria-label={t('collections.title')}>
+                    <button type="button" className="inline-library-toggle" aria-expanded={inlineLibraryExpanded}
+                      aria-controls="inline-library-records"
+                      aria-label={`${t('collections.title')} · ${t('collections.record_count', { count: inlineLibrary.length })}`}
+                      onClick={toggleInlineLibrary}>
+                      <LockKeyhole size={16} aria-hidden="true" />
+                      <span>{t('collections.title')}</span>
+                      <span className="inline-library-count" aria-hidden="true">{inlineLibrary.length}</span>
+                      <ChevronDown size={14} className="inline-library-chevron" aria-hidden="true" />
+                    </button>
+                    <div id="inline-library-records" hidden={!inlineLibraryExpanded}>
+                      {inlineLibraryExpanded && inlineLibrary.map(renderMessage)}
+                    </div>
+                  </section>
+                )}
                 {completed.map(renderMessage)}
 
                 {pending.length > 0 && (

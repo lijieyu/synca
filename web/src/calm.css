@@ -417,3 +417,25 @@ body.sidebar-resizing,body.sidebar-resizing * { cursor:col-resize!important; use
 .category-assignment-menu .category-color-dot { flex:none; width:8px; height:8px; }
 .category-assignment-menu:not(.settings-choice-menu) button { padding-inline-start:12px; }
 .category-menu-icon { flex:0 0 16px; width:16px; display:grid; place-items:center; color:var(--text-secondary); }
+
+.inline-library-toggle {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  width:100%;
+  min-height:44px;
+  padding:6px 8px;
+  border:0;
+  border-radius:6px;
+  background:transparent;
+  color:var(--text-main);
+  font:inherit;
+  text-align:start;
+  cursor:pointer;
+}
+.inline-library-toggle:hover,
+.inline-library-toggle:focus-visible { background:var(--border-color); }
+.inline-library-count,
+.inline-library-chevron { color:var(--text-secondary); }
+.inline-library-count { font-variant-numeric:tabular-nums; }
+.inline-library-toggle[aria-expanded="true"] .inline-library-chevron { transform:rotate(180deg); }

@@ -59,5 +59,6 @@ export function useRecordBottom(scope: string | null, sendRequest: number, revea
     };
   }, [scope]);
 
-  return { listRef, contentRef, recordScroll };
+  const stopFollowingBottom = useCallback(() => { atBottom.current = false; }, []);
+  return { listRef, contentRef, recordScroll, stopFollowingBottom };
 }

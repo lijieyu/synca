@@ -25,10 +25,6 @@ if '--images' in sys.argv[2:]:
  msgs=[dict(id=str(i),userId='visual-fixture',type='image',imageUrl='http://127.0.0.1:54671/image/'+str(i)+'.png',categoryId='1',categoryName='工作',categoryColor='sky',categoryIsDefault=False,isCleared=False,isDeleted=False,sourceDevice='iPhone',createdAt=now,updatedAt=now) for i in range(6)]
 if '--drawer' in sys.argv[2:]:
  msgs=[dict(msgs[0], id=str(i), textContent=f'Gesture record {i:02d}\nA stable record for verifying horizontal and vertical movement.', categoryId='0') for i in range(50)]
- # Stable row geometry is exposed only in the isolated test copy.
- edit('Shared/Views/MessageListView.swift',
-      'onCompletion: { completePreservingViewport(message, proxy: proxy) })',
-      'onCompletion: { completePreservingViewport(message, proxy: proxy) }).accessibilityElement(children: .contain).accessibilityIdentifier("qa-record-" + message.id)')
 if '--parity' in sys.argv[2:]:
  asset_ids=['11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222']
  assets=[dict(msgs[0],id=id,type='image',textContent=None,imageUrl=f'http://127.0.0.1:54671/image/{i}.png',isFixtureAsset=True) for i,id in enumerate(asset_ids)]
@@ -101,10 +97,13 @@ if '--appearance' in sys.argv[2:]:
       '.overlay(alignment: .bottomTrailing) { AppearanceProbe(identifier: "qa-settings-scheme") }\n        .tint(.primary)\n        .sheet(isPresented: $feedbackPresented)')
  with (dst/'Shared/Core/SettingsManager.swift').open('a') as f:
   f.write('\nstruct AppearanceProbe: View { @Environment(\\.colorScheme) private var scheme; let identifier: String; var body: some View { Text(scheme == .dark ? "dark" : "light").font(.system(size: 8)).accessibilityIdentifier(identifier).allowsHitTesting(false) } }\n')
+if any(flag in sys.argv[2:] for flag in ('--drawer', '--feed-layout', '--library-counts')):
+ # Stable row geometry is exposed only in the isolated test copy.
+ edit('Shared/Views/MessageListView.swift',
+      'onCompletion: { completePreservingViewport(message, proxy: proxy) })',
+      'onCompletion: { completePreservingViewport(message, proxy: proxy) }).accessibilityElement(children: .contain).accessibilityIdentifier("qa-record-" + message.id)')
 if '--feed-layout' in sys.argv[2:]:
  shutil.copy(tests/'FeedLayoutTests.swift',dst/'UITests/FeedLayoutTests.swift')
- if '--drawer' not in sys.argv[2:]:
-  edit('Shared/Views/MessageListView.swift', 'onCompletion: { completePreservingViewport(message, proxy: proxy) })', 'onCompletion: { completePreservingViewport(message, proxy: proxy) }).accessibilityElement(children: .contain).accessibilityIdentifier("qa-record-" + message.id)')
  edit('Shared/Views/MessageListView.swift', 'struct MessageListView: View {', 'struct MessageListView: View {\n    @State private var qaLateHeight: CGFloat = 0')
  edit('Shared/Views/MessageListView.swift', '                        Color.clear\n                            .frame(height: 1 + completionBottomSpace)', '                        if ProcessInfo.processInfo.arguments.contains("-qa-late-layout") {\n                            Color.clear.frame(height: qaLateHeight).onAppear {\n                                DispatchQueue.main.asyncAfter(deadline: .now() + 4) { qaLateHeight = 600 }\n                            }\n                            Text("End of feed").font(.system(size: 2)).accessibilityIdentifier("qa-feed-end")\n                        }\n                        Color.clear\n                            .frame(height: 1 + completionBottomSpace)')
 

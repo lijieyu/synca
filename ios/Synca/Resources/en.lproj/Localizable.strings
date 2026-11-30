@@ -599,3 +599,6 @@
 "scratch.save_failed" = "Could not save yet. Your content is kept on this device.";
 
 "collections.record_count" = "Saved records: %d";
+
+"collections.section_expanded" = "Expanded";
+"collections.section_collapsed" = "Collapsed";

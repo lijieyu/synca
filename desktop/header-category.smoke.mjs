@@ -22,6 +22,31 @@ try {
  for(const platform of ['mac-window','win-window','web'])for(const dark of [false,true]){
   await page.evaluate(({platform,dark})=>{document.documentElement.classList.remove('mac-window','win-window');if(platform!=='web')document.documentElement.classList.add(platform);document.documentElement.dataset.appearance=dark?'dark':'light';},{platform,dark});
   if(!await page.locator('#native-window-style').count())await page.addStyleTag({content:css}).then(s=>s.evaluate(el=>el.id='native-window-style'));
+  const inline = page.locator('.inline-library-toggle');
+  await page.locator('.category-chip').filter({hasText:'Work'}).click();
+  await page.waitForFunction(() => {
+   const feed = document.querySelector('.message-list');
+   return feed.scrollHeight - feed.scrollTop - feed.clientHeight < 5;
+  });
+  const libraryRow = page.locator('#inline-library-records [data-message-id="library"]');
+  assert.equal(await libraryRow.locator('.message-copy').count(), 1, 'reuse the library row actions');
+  assert.equal(await libraryRow.getByRole('button',{name:/^(标记完成|取消完成)$/}).count(), 0);
+  assert.match(await page.locator('.stream-summary').textContent(), /18 条待处理/);
+  await page.locator('.message-list').hover();
+  await page.mouse.wheel(0, -5000);
+  await inline.waitFor();
+  assert.equal(await inline.getAttribute('aria-expanded'), 'true');
+  await page.screenshot({path:path.join(out,platform+'-'+(dark?'dark':'light')+'-inline-library.png')});
+  await inline.click();
+  assert.equal(await inline.getAttribute('aria-expanded'), 'false');
+  assert.equal(await libraryRow.count(), 0);
+  assert.equal(await page.locator('[data-message-id="record-0"]').count(), 1);
+  await inline.click();
+  assert.equal(await libraryRow.count(), 1);
+  await page.locator('.category-chip').filter({hasText:'Ideas'}).click();
+  assert.equal(await inline.count(), 0);
+  await page.locator('.category-all').click();
+  assert.equal(await inline.count(), 0);
   await page.getByRole('button',{name:/^(资料库|Library)$/}).click();
   const trigger=page.locator('.collection-heading .category-assignment-trigger');
   if(platform!=='web'){
