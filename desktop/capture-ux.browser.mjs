@@ -15,6 +15,7 @@ try {
    window.capture={load:async()=>window.payload,onPrepare:fn=>window.prepareCapture=fn,onReset:fn=>window.resetCapture=fn,ready:()=>{},cancel:()=>window.cancelled=true,finish:async value=>{window.finishCount=(window.finishCount||0)+1;window.finished=value;return {cancelled:true};}};
   },platform);
   await page.goto(pathToFileURL(path.resolve('desktop/app/capture/index.html')).href);await page.locator('body[data-ready=true]').waitFor();
+  assert.equal(await page.locator('#hint').isVisible(),false,'capture starts without a top instruction banner');
   // A click with hand tremor must not flash a tiny region before window selection.
   await page.mouse.move(300,250);await page.mouse.down();await page.mouse.move(302,251);
   await page.evaluate(()=>new Promise(requestAnimationFrame));

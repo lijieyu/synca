@@ -10,6 +10,11 @@
 }
 .mac-window .calm-main .header-actions { app-region: no-drag; }
 
+/* The library filter sits beside the title, outside the trailing action group. */
+:is(.mac-window, .win-window) .calm-main .header .category-assignment-trigger {
+  app-region: no-drag;
+}
+
 /* An empty strip also provides a drag target on login and settings screens. */
 .mac-window body:not(:has([role="dialog"]))::before {
   content: '';
