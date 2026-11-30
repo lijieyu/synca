@@ -37,9 +37,9 @@ export const Toast: React.FC<Props> = ({ message, visible, onClose, variant = 's
       const centerX = window.innerWidth / 2;
       const pill = node.getBoundingClientRect();
       let top = bounds ? bounds.y + bounds.height / 2 : 48;
-      // Use the whole window for x, and drop below the header if its content is in the way.
+      // A toast may float over the counts. Keep titles and controls clear.
       const headerContent = header?.querySelectorAll(
-        '.header-actions, .stream-heading h1, .stream-summary > span, .stream-heading .category-assignment-trigger, ' +
+        '.header-actions, .stream-heading h1, .stream-heading .category-assignment-trigger, ' +
         '#scratch-header-time:not([hidden]), .settings-title h2, .settings-close, .modal-title, .modal-close'
       ) ?? [];
       const overlaps = Array.from(headerContent).some(element => {

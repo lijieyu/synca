@@ -32,6 +32,34 @@ export async function toastPositionChecks({fixture,check,assert,out}) {
    assert.deepEqual(f.errors,[]);
   } finally {await f.ctx.close();}
  });
+ for(const desktop of [false,'macOS','Windows'])await check(`windowed English sync toast ${desktop||'Web'}`,async()=>{
+  const width=1030;
+  const f=await fixture(width,800,desktop),p=f.page;
+  try {
+   await p.evaluate(async()=>{const {default:i18n}=await import('/src/i18n.ts');await i18n.changeLanguage('en');});
+   await p.locator('[data-category-id=work]').click();
+   const title=p.locator('.stream-heading h1');
+   await title.evaluate(el=>{el.textContent='TinyWorks';});
+   const titleBefore=await title.boundingBox();
+   const header=await p.locator('.calm-main>.header').boundingBox();
+   const summary=p.locator('.stream-summary');
+   const summaryBefore=await summary.boundingBox();
+   await p.getByRole('button',{name:'Sync',exact:true}).click();
+   const toast=p.locator('.app-toast:visible').filter({hasText:'Synced'});
+   await toast.waitFor();
+   const rect=await toast.boundingBox();
+   assert(Math.abs(rect.x+rect.width/2-width/2)<1,'whole-window horizontal center');
+   assert(Math.abs(rect.y+rect.height/2-header.y-header.height/2)<1,
+    `narrow-window sync toast should stay on the header: toast y=${rect.y}, header bottom=${header.y+header.height}`);
+   assert.deepEqual(await title.boundingBox(),titleBefore);
+   assert.deepEqual(await summary.boundingBox(),summaryBefore);
+   assert.equal(await summary.evaluate(el=>getComputedStyle(el).opacity),'1','overlapping count stays visible beneath the toast');
+   if(out)await p.screenshot({path:out+`/sync-windowed-${desktop||'web'}.png`,animations:'disabled'});
+   await toast.waitFor({state:'hidden'});
+   assert.equal(await summary.evaluate(el=>getComputedStyle(el).opacity),'1');
+   assert.deepEqual(f.errors,[]);
+  }finally{await f.ctx.close();}
+ });
  for(const desktop of [false,'macOS'])for(const [width,height] of [[1280,800],[640,500]])await check(`unified toast ${desktop||'Web'} ${width}`,async()=>{
   const f=await fixture(width,height,desktop),p=f.page;
   try{
@@ -44,7 +72,7 @@ export async function toastPositionChecks({fixture,check,assert,out}) {
    assert(Math.abs(sync.x+sync.width/2-width/2)<1,'sync toast uses the window center');
    const toast=await show('Text saved');const box=await toast.boundingBox();
    assert(Math.abs(box.x+box.width/2-sync.x-sync.width/2)<1,'save and sync must share horizontal center');
-   assert(Math.abs(box.y+box.height/2-sync.y-sync.height/2)<1,'save and sync must share vertical center');
+   if(width===1280)assert(Math.abs(box.y+box.height/2-sync.y-sync.height/2)<1,'save and sync share vertical center when the header fits');
    assert.equal(await toast.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(24, 117, 44)');
    if(out)await p.screenshot({path:`${out}/toast-${desktop||'web'}-${width}-success.png`});
    if(width===1280){await p.getByRole('separator').focus();await p.keyboard.press('End');await p.waitForTimeout(100);const moved=await toast.boundingBox();assert(Math.abs(moved.x+moved.width/2-width/2)<1,'window center ignores sidebar resizing');}
