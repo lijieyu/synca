@@ -4,7 +4,6 @@ import { UpgradeLink } from './UpdateNotice';
 import { createChangeNotifications } from '../utils/changeNotifications';
 import type { SyncState } from '../api/client';
 import { mergeMessageChanges, messageChangesSince, nextMessageCheckpoint } from '../utils/messageSync';
-import { SyncFeedback } from './SyncFeedback';
 import { activeShortcutDialog, useShortcutCommands, useShortcutPreferences } from '../hooks/useAppShortcuts';
 import { shortcutAria, shortcutLabels } from '../utils/appShortcuts';
 import type { ShortcutCommand } from '../utils/appShortcuts';
@@ -333,14 +332,13 @@ export const MessageListView: React.FC = () => {
   const todoCountByCategoryId = counts.categories;
   const allTodoCount = counts.total;
   const visibleSingleModeCategories = useMemo(() => categories, [categories]);
-  const [syncSequence, setSyncSequence] = useState(0);
   const handleRefresh = async () => {
     if(showScratchpad){window.dispatchEvent(new Event('synca:scratch-refresh'));return;}
     // Keep in-flight category edits/order and concurrent sync responses authoritative.
     if (pendingFetches.current || categoryWritePending.current || categoryDragPending.current) return;
     if (!await fetchData()) return;
-    if (compact) { setToastMsg(t('message_list.sync_success', 'Synced')); setShowToast(true); }
-    else setSyncSequence(value => value + 1);
+    setToastMsg(t('message_list.sync_success', 'Synced'));
+    setShowToast(true);
   };
 
   const buildCategoryManagerRows = () =>
@@ -781,8 +779,7 @@ export const MessageListView: React.FC = () => {
         onDelete={() => setCategoryManagerDeleteTarget({ ...menuCategory, clientId: menuCategory.id })} />}
       {compact ? <MobileCategoryDrawer open={drawerOpen} onClose={()=>setDrawerOpen(false)}>{sidebar}</MobileCategoryDrawer> : sidebar}
       <main className="calm-main">
-        <header className={!showCollections && !showScratchpad ? 'header task-stream-header' : 'header'}>
-          {!compact && <SyncFeedback sequence={syncSequence} label={t('message_list.sync_success', 'Synced')}/>}
+        <header className="header">
           <div className={`stream-heading${showCollections && !showScratchpad ? ' collection-heading' : ''}`}>
             <h1 title={heading} aria-label={compact ? heading : undefined}>
               {compact ? <button type="button" className="mobile-category-trigger" onClick={()=>setDrawerOpen(true)} aria-haspopup="dialog" aria-expanded={drawerOpen} aria-label={t('message_category.section_title')+' · '+heading}>

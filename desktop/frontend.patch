@@ -6,8 +6,8 @@
  import type { SyncState } from '../api/client';
 +import { saveMessageSnapshot } from '../desktop/snapshot';
  import { mergeMessageChanges, messageChangesSince, nextMessageCheckpoint } from '../utils/messageSync';
- import { SyncFeedback } from './SyncFeedback';
  import { activeShortcutDialog, useShortcutCommands, useShortcutPreferences } from '../hooks/useAppShortcuts';
+ import { shortcutAria, shortcutLabels } from '../utils/appShortcuts';
 @@ -164,6 +165,10 @@
    const fetchRevision = useRef(0);
    const messageCheckpoint = useRef<string | null>(null);

@@ -38,13 +38,18 @@ try {
   await inline.waitFor();
   assert.equal(await inline.getAttribute('aria-expanded'), 'true');
   const streamLeft = await page.evaluate(() => {
-   const selectors = ['.stream-heading h1', '.inline-library-toggle > svg:first-child',
+   const selectors = ['.inline-library-toggle > svg:first-child',
     '#inline-library-records .message-content', '[data-message-id="record-0"] .message-content',
     '.calm-main .input-bar'];
    return selectors.map(selector => document.querySelector(selector).getBoundingClientRect().left);
   });
   assert(Math.max(...streamLeft)-Math.min(...streamLeft)<1,
-   `${platform}: category title, library lock, both record bodies and composer share the left edge: ${streamLeft}`);
+   `${platform}: library lock, both record bodies and composer share the left edge: ${streamLeft}`);
+  const titleInset = await page.locator('.stream-heading h1').evaluate(title => {
+   const header = title.closest('header');
+   return title.getBoundingClientRect().left - header.getBoundingClientRect().left;
+  });
+  assert([28,32].includes(titleInset), 'category title uses the original header inset');
   const restingColor = await inline.evaluate(button => getComputedStyle(button).color);
   await inline.hover();
   const hover = await inline.evaluate(button => {

@@ -441,7 +441,6 @@ body.sidebar-resizing,body.sidebar-resizing * { cursor:col-resize!important; use
   .inline-library-toggle:is(:hover, :focus-visible) { background:var(--border-color); }
 }
 @media (min-width:640px) {
-  .calm-shell .calm-main > .header.task-stream-header { padding-inline-start:var(--stream-inline-inset); }
   .inline-library-toggle {
     width:fit-content;
     gap:6px;

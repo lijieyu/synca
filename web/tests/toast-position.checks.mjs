@@ -4,19 +4,23 @@ export async function toastPositionChecks({fixture,check,assert,out}) {
   try{
    if(desktop)await p.evaluate(()=>document.documentElement.setAttribute('data-appearance','dark'));
    const show=async(message,variant='success')=>{await p.evaluate(async({message,variant})=>(await import('/tests/toast-fixture.tsx')).showToast(message,variant),{message,variant});await p.getByText(message,{exact:true}).waitFor();await p.waitForTimeout(350);return p.getByText(message,{exact:true});};
-   await p.keyboard.press('Meta+r');const sync=await p.locator('.sync-feedback').boundingBox();
+   await p.getByRole('button',{name:'同步',exact:true}).click();
+   const syncToast=p.locator('.app-toast:visible').filter({hasText:'同步成功'});
+   await syncToast.waitFor();
+   const sync=await syncToast.boundingBox();
+   assert(Math.abs(sync.x+sync.width/2-width/2)<1,'sync toast uses the window center');
    const toast=await show('Text saved');const box=await toast.boundingBox();
    assert(Math.abs(box.x+box.width/2-sync.x-sync.width/2)<1,'save and sync must share horizontal center');
    assert(Math.abs(box.y+box.height/2-sync.y-sync.height/2)<1,'save and sync must share vertical center');
    assert.equal(await toast.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(24, 117, 44)');
    if(out)await p.screenshot({path:`${out}/toast-${desktop||'web'}-${width}-success.png`});
-   if(width===1280){await p.getByRole('separator').focus();await p.keyboard.press('End');await p.waitForTimeout(100);const moved=await toast.boundingBox(),header=await p.locator('.calm-main>.header').boundingBox();assert(Math.abs(moved.x+moved.width/2-header.x-header.width/2)<1,'toast must follow sidebar resizing');}
+   if(width===1280){await p.getByRole('separator').focus();await p.keyboard.press('End');await p.waitForTimeout(100);const moved=await toast.boundingBox();assert(Math.abs(moved.x+moved.width/2-width/2)<1,'window center ignores sidebar resizing');}
    const error=await show('Could not copy. Check clipboard permissions, or open the image and save it.','error');const e=await error.boundingBox(),h=await p.locator('.calm-main>.header').boundingBox();
    assert.equal(await error.getAttribute('role'),'alert');assert.equal(await error.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(180, 35, 24)');
-   assert(Math.abs(e.x+e.width/2-h.x-h.width/2)<1);assert(e.x>=h.x+8&&e.x+e.width<=h.x+h.width-8);assert(e.y+e.height<h.y+h.height-4||e.y>=h.y+h.height+8,'toast must not straddle header divider');
+   assert(Math.abs(e.x+e.width/2-width/2)<1);assert(e.x>=16&&e.x+e.width<=width-16);assert(e.y+e.height<h.y+h.height-4||e.y>=h.y+h.height+8,'toast must not straddle header divider');
    const actions=await p.locator('.header-actions').boundingBox();assert(e.y>=actions.y+actions.height||e.x+e.width<=actions.x,'error must not cover header controls');
    if(out)await p.screenshot({path:`${out}/toast-${desktop||'web'}-${width}-error.png`});
-   await p.locator('.account-entry').click();await p.getByRole('menuitem',{name:/^(设置|Settings|設定)$/}).click();await show('Saved');const settings=await p.locator('.settings-title').boundingBox(),notice=await p.getByText('Saved',{exact:true}).boundingBox();assert(Math.abs(notice.x+notice.width/2-settings.x-settings.width/2)<1,'settings toast follows active pane');
+   await p.locator('.account-entry').click();await p.getByRole('menuitem',{name:/^(设置|Settings|設定)$/}).click();await show('Saved');const notice=await p.getByText('Saved',{exact:true}).boundingBox();assert(Math.abs(notice.x+notice.width/2-width/2)<1,'settings toast also uses the window center');
    assert.deepEqual(f.errors,[]);
   }finally{await f.ctx.close();}
  });
