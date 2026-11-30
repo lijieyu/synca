@@ -37,6 +37,8 @@ struct MessageMarkdownTests {
         precondition(attr(.strikethroughStyle, "strike") as? Int == NSUnderlineStyle.single.rawValue)
         precondition(attr(.underlineStyle, "under") as? Int == NSUnderlineStyle.single.rawValue)
         precondition((attr(.font, "mono") as! NSFont).isFixedPitch)
+        precondition(attr(.backgroundColor, "mono") is NSColor)
+        precondition(attr(.backgroundColor, "bold") == nil)
         precondition(attr(.link, "site") != nil)
         for source in ["`![](synca-image:01234567-0123-0123-0123-012345678901)`", "```\n![](synca-image:01234567-0123-0123-0123-012345678901)\n```"] {
             precondition(parser.parse(source).children.flatMap(\.descendants).allSatisfy { $0.ownedImageID == nil })

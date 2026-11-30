@@ -1,14 +1,17 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src synca-note:; frame-src 'none'; form-action 'none'; base-uri 'none'">
 <style>
-:root{color-scheme:light dark;font:-apple-system-body;color:CanvasText;background:Canvas}*{box-sizing:border-box}
+:root{--markdown-surface:#f2f2f2;color-scheme:light dark;font:-apple-system-body;color:CanvasText;background:Canvas}*{box-sizing:border-box}
+@media(prefers-color-scheme:dark){:root{--markdown-surface:#303030}}
+:root[style*="color-scheme: light"]{--markdown-surface:#f2f2f2}:root[style*="color-scheme: dark"]{--markdown-surface:#303030}
 body{margin:0}.tiptap{min-height:100vh;outline:none;padding:8px 16px 32px;line-height:normal;overflow-wrap:anywhere;caret-color:AccentColor}
 .tiptap:has(>p:only-child>br:only-child)::before{content:attr(data-placeholder);position:absolute;white-space:pre-line;color:GrayText;pointer-events:none;padding-top:.5em}.tiptap:focus::before{display:none}
 p,ul,ol,blockquote,pre,table{margin:.5em 0}
 /* Match MessageMarkdownRenderer's six heading scales and native font leading. */
 .tiptap :is(h1,h2,h3,h4,h5,h6){line-height:normal;font-weight:600;margin:13px 0 10px}
 h1{font-size:1.55em}h2{font-size:1.4em}h3{font-size:1.25em}h4{font-size:1.15em}h5{font-size:1.075em}h6{font-size:1em}
-pre{white-space:pre-wrap;background:color-mix(in srgb,GrayText 12%,transparent);padding:10px;border-radius:8px}
+code{background:var(--markdown-surface);border-radius:4px;padding:.08em .25em}pre code{background:transparent;padding:0}th{background:var(--markdown-surface)}
+pre{white-space:pre-wrap;background:var(--markdown-surface);padding:10px;border-radius:8px}
 blockquote{border-inline-start:3px solid GrayText;padding-inline-start:.8em;margin-inline:0}
 table{border-collapse:collapse;width:100%;table-layout:fixed}td,th{border:1px solid GrayText;padding:4px}td p,th p{margin:0}.task-list-item{display:flex;align-items:baseline;gap:.5em}.task-list-item input{font:inherit;flex-shrink:0;width:1.2em;height:1.2em}
 .markdown-image-row{display:flex;flex-wrap:wrap;align-items:start;gap:6px;margin:12px 0}.image-tile{position:relative;width:clamp(100px,31%,200px);min-width:0}.image-tile:only-child{width:min(72%,320px)}

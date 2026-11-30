@@ -16,9 +16,17 @@ try{
  await page.goto('https://note.test/SyncaNote.html');
  const ids=['e873dec7-a966-4f4b-8e43-000000000001','e873dec7-a966-4f4b-8e43-000000000002'];
  const row=ids.map(id=>'![](synca-image:'+id+')').join(' ');
- const source=['# Heading','- [ ] todo','```js\nconst n = 1\n```','| A | B |\n|---|---|\n| apple | apple |',row,'<script>window.injected=true</script>','End'].join('\n\n');
+ const source=['# Heading','Inline `demo-value`','- [ ] todo','```js\nconst n = 1\n```','| A | B |\n|---|---|\n| apple | apple |',row,'<script>window.injected=true</script>','End'].join('\n\n');
  await page.evaluate(source=>window.startNote({source,session:'test',labels:{editor:'Note',left:'left',right:'right',remove:'remove',actions:'actions',image:'preview',task:'toggle',drag:'move',copy:'copy'}}),source);
  const events=async()=>page.evaluate(()=>window.events);
+ for(const scheme of ['light','dark']){
+  await page.evaluate(scheme=>document.documentElement.style.colorScheme=scheme,scheme);
+  for(const selector of ['pre','p code','th']){
+   const actual=await page.locator(selector).first().evaluate(el=>getComputedStyle(el).backgroundColor);
+   assert.equal(actual,scheme==='dark'?'rgb(48, 48, 48)':'rgb(242, 242, 242)');
+  }
+ }
+ await page.evaluate(()=>document.documentElement.style.colorScheme='light');
  assert.equal((await events()).filter(e=>e.type==='edit').length,0);
  for(const selector of ['h1','pre code','table','.task-list-item','[data-image-row]'])assert.ok(await page.locator(selector).count(),selector);
  assert.equal(await page.locator('.picture img').first().getAttribute('src'),'synca-note://asset/'+ids[0]);

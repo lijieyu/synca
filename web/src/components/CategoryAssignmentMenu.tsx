@@ -87,7 +87,7 @@ export function CategoryAssignmentMenu({ categories, categoryId, allCategoryId, 
     }}>
       {options.map(option => <button type="button" key={option.id} title={option.label} aria-label={counts ? accessibleLabel(option) : undefined} role="menuitemradio" aria-checked={option.id === categoryId} tabIndex={-1} disabled={disabled}
         onClick={() => { close(); onChange(option.id); }}>
-        {option.category && categoryDot(option.category)}<span>{option.label}</span>
+        {option.category ? categoryDot(option.category) : <span className="category-color-dot category-dot-placeholder" aria-hidden="true" />}<span>{option.label}</span>
         {counts && <small className="library-menu-count" aria-hidden="true">{countFor(option.id) > 0 ? countFor(option.id) : ''}</small>}
         {counts ? <i className="library-menu-check" aria-hidden="true">{option.id === categoryId && <Check size={15} />}</i> : option.id === categoryId && <Check size={15} aria-hidden="true" />}
       </button>)}

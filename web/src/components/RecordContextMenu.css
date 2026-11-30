@@ -44,5 +44,6 @@
   background: color-mix(in srgb, var(--text-main) 9%, transparent);
 }
 
-.record-context-submenu { width:min(200px,calc((100vw - 24px) / 2)); }
+.record-context-submenu { width:min(200px,calc((100vw - 24px) / 2)); padding:8px; }
+.record-context-submenu button { padding-inline:8px; }
 .record-context-menu button > .category-color-dot { flex:none; width:8px; height:8px; }

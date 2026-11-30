@@ -39,7 +39,10 @@ if '--compact-images' in sys.argv[2:]:
  compact_msgs=[dict(msgs[0],id='compact-images',textContent='hi\n\n'+' '.join('![](synca-image:'+id+')' for id in compact_ids),composedImageIds=compact_ids,collectedAt=now)]
 if '--library-counts' in sys.argv[2:]:
  msgs += [dict(msgs[0], id='saved-'+str(i), textContent='资料库计数验收 '+str(i+1), categoryId='1' if i else '0', categoryName=cats[1 if i else 0]['name'], categoryColor=cats[1 if i else 0]['color'], categoryIsDefault=not bool(i), collectedAt=now, isCleared=i==1) for i in range(13)]
-seed='private init() { categories = try! JSONDecoder().decode([SyncaMessageCategory].self, from: Data(#"'+json.dumps(cats,ensure_ascii=False)+'"#.utf8)); messages = try! JSONDecoder().decode([SyncaMessage].self, from: Data(#"'+json.dumps(msgs,ensure_ascii=False)+'"#.utf8)); hasCompletedInitialLoad = true; unclearedCount = '+str(len(msgs))+'; selectedCategoryId = "__all__" }'
+if '--menu-polish' in sys.argv[2:]:
+ cats += [dict(cats[2],id=str(i),name=name,color=color) for i,(name,color) in enumerate([('久念','rose'),('小店','mint'),('TinyWorks','amber')],start=len(cats))]
+ next(m for m in msgs if m['id']=='saved-9')['textContent']='## 项目配置\n\n行内示例：`demo-value`，保持清晰可读。\n\n```text\nSYNCA_ENV=demo\nSYNC_INTERVAL=60\n```\n\n| 项目 | 状态 |\n| --- | --- |\n| 多端同步 | 已启用 |\n| 本地缓存 | 已启用 |'
+seed='private init() { categories = try! JSONDecoder().decode([SyncaMessageCategory].self, from: Data(#"'+json.dumps(cats,ensure_ascii=False)+'"#.utf8)); messages = try! JSONDecoder().decode([SyncaMessage].self, from: Data(#"'+json.dumps(msgs,ensure_ascii=False).replace('#',r'\u0023')+'"#.utf8)); hasCompletedInitialLoad = true; unclearedCount = '+str(len(msgs))+'; selectedCategoryId = "__all__" }'
 if '--compact-images' in sys.argv[2:]:
  seed=seed[:-1]+'; if ProcessInfo.processInfo.arguments.contains("-qa-compact-images") { messages = try! JSONDecoder().decode([SyncaMessage].self, from: Data(#"'+json.dumps(compact_msgs,ensure_ascii=False)+'"#.utf8)); unclearedCount = 0; selectedCategoryId = "__collections__" } }'
 if '--feed-layout' in sys.argv[2:]:
