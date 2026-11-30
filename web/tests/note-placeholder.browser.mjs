@@ -47,6 +47,36 @@ try{
    await editor.pressSequentially(shortcut);assert.equal(await editor.locator(selector).count(),1,shortcut);
    assert.ok(!/记下想法/.test(await rootHint()),shortcut+' should keep structural feedback');await clear();
   }
+  for(const shortcut of ['- ','1. ','- [ ] ','> ']){
+   await clear();await editor.pressSequentially(shortcut+'内容');
+   await editor.press('Backspace');await editor.press('Backspace');
+   assert.ok(!/记下想法/.test(await rootHint()),'Keep empty formatted blocks distinct from a blank note');
+   await editor.press('Backspace');
+   const emptyBlocks=await editor.evaluate(el=>el.editor.getJSON());
+   assert.ok(emptyBlocks.content.length>1,'Trailing paragraph reproduces the multi-paragraph empty note');
+   assert.ok(emptyBlocks.content.every(node=>node.type==='paragraph'&&!node.content?.length));
+   await page.screenshot({path:output+`/${dark?'dark':'light'}-cleared-${shortcut.startsWith('1')?'ordered':shortcut.startsWith('>')?'quote':shortcut.includes('[')?'task':'bullet'}.png`});
+   assert.match(await rootHint(),/记下想法/,'Deleting and exiting '+shortcut+' must restore the note hint');
+   await editor.press('Meta+z');assert.ok(!/记下想法/.test(await rootHint()),'Undo restores the original format/content');
+   await editor.press('Shift+Meta+z');assert.match(await rootHint(),/记下想法/,'Redo restores the empty-note hint');
+   await editor.press('Enter');assert.match(await rootHint(),/记下想法/,'Several blank paragraphs still form a blank note');
+   const beforeSwitch=await editor.evaluate(el=>({doc:el.editor.getJSON(),selection:el.editor.state.selection.from}));
+   assert.ok(beforeSwitch.selection>1,'Reproduce a caret on a later blank line');
+   await page.getByRole('button',{name:'资料库',exact:true}).click();
+   await page.getByRole('button',{name:'便笺',exact:true}).click();
+   await page.waitForFunction(()=>document.activeElement?.classList.contains('scratch-editor'));
+   assert.equal(await editor.evaluate(el=>el.editor.state.selection.from),1,'Returning to a blank note places the caret on its first line');
+   assert.deepEqual(await editor.evaluate(el=>el.editor.getJSON()),beforeSwitch.doc,'Refocusing must preserve the document');
+   await editor.pressSequentially('继续输入');assert.equal(await rootHint(),'none');
+   await editor.press('ArrowLeft');
+   await page.waitForFunction(()=>document.querySelector('.scratch-editor').editor.state.selection.from===4);
+   const contentSelection=await editor.evaluate(el=>el.editor.state.selection.from);
+   await page.getByRole('button',{name:'资料库',exact:true}).click();
+   await page.getByRole('button',{name:'便笺',exact:true}).click();
+   await page.waitForFunction(()=>document.activeElement?.classList.contains('scratch-editor'));
+   assert.equal(await editor.evaluate(el=>el.editor.state.selection.from),contentSelection,'Nonblank notes retain their selection');
+  }
+  await clear();
   await editor.pressSequentially('## ');
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('fixture.r3.cloud:acceptance-editor-r3')).content.includes('##'));
   const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('fixture.r3.cloud:acceptance-editor-r3')).content);

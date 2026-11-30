@@ -17,7 +17,7 @@ import {useTranslation} from 'react-i18next';
 import {GripVertical,Trash2} from 'lucide-react';
 import {deleteOwnedImage} from '../utils/editorImageActions';
 import {closeHistory} from '@tiptap/pm/history';
-import {NotePlaceholder} from '../markdown/notePlaceholder';
+import {NotePlaceholder,isBlankNote} from '../markdown/notePlaceholder';
 
 export interface MarkdownEditorHandle {chooseImages:()=>void;setSearch:(text:string)=>boolean;moveSearch:(delta:number)=>void;clearSearch:()=>void}
 interface Props {
@@ -258,6 +258,9 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
    if(document.querySelector('[role="dialog"],.settings-veil'))return;
    const focused=document.activeElement;
    if(focused instanceof HTMLElement&&!editor.view.dom.contains(focused)&&focused.matches('input,textarea,[contenteditable="true"]'))return;
+   if(isBlankNote(editor.state.doc)){
+    editor.view.dispatch(editor.state.tr.setSelection(TextSelection.atStart(editor.state.doc)).setMeta('addToHistory',false));
+   }
    editor.view.focus();
   });
   return()=>cancelAnimationFrame(frame);
