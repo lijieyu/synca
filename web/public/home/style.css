@@ -630,22 +630,3 @@
 .platform-actions .button{min-height:50px;padding:12px 16px;white-space:nowrap;gap:10px}
 @media(max-width:1100px){.platform-actions{grid-template-columns:repeat(2,minmax(0,1fr));max-width:680px}}
 @media(max-width:760px){.platform-actions{grid-template-columns:1fr;max-width:340px}}
-/* Download choices stay inside the Windows control, without moving the page. */
-.windows-download{position:relative;min-width:0;text-align:left}
-.windows-download summary{width:100%;list-style:none;cursor:pointer}
-.windows-download summary::-webkit-details-marker{display:none}
-.windows-download summary:focus-visible{outline:3px solid var(--accent);outline-offset:4px}
-.download-chevron{display:block;flex:none;width:16px;height:16px}
-.windows-panel{position:absolute;z-index:10;top:calc(100% + 8px);left:0;width:max(100%,300px);max-width:calc(100vw - 32px);padding:8px;background:var(--paper);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 36px #0002;color:var(--ink)}
-.windows-choice{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px;border-radius:8px;min-height:66px}
-.windows-choice:hover,.windows-choice:focus-visible{background:var(--wash);color:var(--ink)}
-.windows-choice strong{display:block;font-size:15px;font-weight:600;line-height:1.5}
-.windows-choice small{display:block;font-size:12px;line-height:1.5;color:var(--muted);margin-top:2px}
-.windows-help{border-top:1px solid var(--line);margin:6px 4px 0;padding:10px 8px 4px;font-size:12px;line-height:1.6;color:var(--muted)}
-.windows-help p{margin:0 0 4px}
-.windows-help a{display:flex;align-items:center;gap:6px;width:fit-content;min-height:36px;margin-left:auto;text-decoration:underline;text-underline-offset:3px}
-@media(max-width:760px){.windows-panel{width:100%;max-height:min(360px,70vh);overflow-y:auto}}
-
-.windows-portable{width:min(300px,100%);margin:12px auto 0;text-align:center;color:var(--muted);font-size:13px}
-.windows-portable summary{display:inline-flex;width:auto;min-height:36px;align-items:center;gap:6px}
-.windows-portable .windows-panel{text-align:left}
