@@ -154,5 +154,23 @@ try {
  await page.evaluate(()=>document.documentElement.dataset.appearance='system');
  assert.equal(await trigger.locator('.library-count-badge').evaluate(el=>getComputedStyle(el).backgroundColor),explicitDark,'system dark badge matches explicit dark');
  console.log('PASS library send and category reassignment update header, per-category and total counts');
+ await page.setViewportSize({width:1030,height:800});
+ await page.evaluate(async()=>{
+  const {default:i18n}=await import('/src/i18n.ts');
+  await i18n.changeLanguage('en');
+  document.documentElement.classList.add('mac-window');
+  document.documentElement.dataset.appearance='dark';
+ });
+ await page.locator('[data-category-id=work]').click();
+ const narrowHeader=page.locator('.calm-main>.header');
+ await narrowHeader.locator('h1').evaluate(el=>{el.textContent='TinyWorks';});
+ await narrowHeader.getByRole('button',{name:'Sync',exact:true}).click();
+ const narrowToast=page.locator('.app-toast:visible').filter({hasText:'Synced'});
+ await narrowToast.waitFor();
+ const notice=await narrowToast.boundingBox(),bar=await narrowHeader.boundingBox();
+ assert(Math.abs(notice.x+notice.width/2-515)<1 && Math.abs(notice.y+notice.height/2-bar.y-bar.height/2)<1,
+  'windowed Electron sync stays centered on the header');
+ await page.screenshot({path:path.join(out,'mac-window-dark-english-sync.png'),animations:'disabled'});
+ console.log('PASS windowed Electron English sync toast placement');
  console.log('Screenshots:',out);
 } finally {if(app)await app.close();await server.close();await fs.rm(stage,{recursive:true,force:true});}
