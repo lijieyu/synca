@@ -1,7 +1,8 @@
 import SwiftUI
 import PhotosUI
 
-struct ScratchpadView: View {
+struct ScratchpadView<TrailingActions: View>: View {
+    private let trailingActions: TrailingActions
     @StateObject private var store: ScratchpadStore
     private let searchQuery: String
     private let searchRequest: UUID?
@@ -27,11 +28,12 @@ struct ScratchpadView: View {
     @State private var deleteCopy: String?
     @State private var deleteImage: String?
     @Environment(\.scenePhase) private var scenePhase
-    init(account: String, searchQuery: String = "", searchRequest: UUID? = nil, onDismissSearch: @escaping () -> Void = {}) {
+    init(account: String, searchQuery: String = "", searchRequest: UUID? = nil, onDismissSearch: @escaping () -> Void = {}, @ViewBuilder trailingActions: () -> TrailingActions) {
         _store = StateObject(wrappedValue: ScratchpadStore.shared(account: account))
         self.searchQuery = searchQuery
         self.searchRequest = searchRequest
         self.onDismissSearch = onDismissSearch
+        self.trailingActions = trailingActions()
     }
     var body: some View {
         VStack(spacing: 0) {
@@ -147,9 +149,6 @@ struct ScratchpadView: View {
     @ToolbarContentBuilder private var noteToolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
             VStack(spacing: 0) {
-                if let raw = store.draft.updatedAt, let date = (try? Date(raw, strategy: .iso8601.time(includingFractionalSeconds: true))) ?? (try? Date(raw, strategy: .iso8601)) {
-                    Text(date, format: .dateTime.month().day().hour().minute()).font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("scratch-save-status")
-                }
                 if let notice = manualFeedback { Text(notice).font(.caption2).lineLimit(1) }
                 else if let error = store.error {
                     Button { showStatusError = true } label: {
@@ -158,7 +157,7 @@ struct ScratchpadView: View {
                 }
             }
         }
-        ToolbarItem(placement: .topBarTrailing) {
+        ToolbarItemGroup(placement: .topBarTrailing) {
             Button {
                 Task {
                     guard let position = await commands.bookmark() else { store.error = String(syncaLocalized: "scratch.editor_error"); return }
@@ -169,7 +168,8 @@ struct ScratchpadView: View {
                 if store.insertingImages { ProgressView().controlSize(.small) }
                 else { Image(systemName:"photo.badge.plus") }
             }.disabled(store.insertingImages || store.remote != nil)
-             .accessibilityLabel(Text("scratch.image"))
+             .accessibilityLabel(Text("scratch.image")).accessibilityIdentifier("note-add-image")
+            trailingActions
         }
     }
     #endif

@@ -23,6 +23,7 @@ function harness(t, options = {}) {
   const home = 'https://synca.example'
   const page = Object.assign(new EventEmitter(), {
     getURL: () => home+'/',
+    isLoadingMainFrame: () => true,
     mainFrame:{url: home+'/'},
     send: name => sent.push(name),
     isDestroyed: () => false,

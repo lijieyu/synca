@@ -22,6 +22,14 @@ The historical isolated proof records real email delivery and synthetic-code red
 
 Without either verified flag, `build-mas-preflight.mjs` produces a strictly offline structural artifact. Never submit or launch it in place of an existing user installation.
 
+## Keep local screenshot testing separate from TestFlight
+
+Keep `/Applications/Synca.app` (`org.haerth.synca`) on Apple's distributed TestFlight/App Store signature. Do not replace or re-sign it with an Apple Development or ad-hoc package for local screenshot verification, even when the bundle ID and version match. macOS screen recording consent also checks the signing requirement; matching names and identifiers do not preserve consent across those identities.
+
+Use `npm run build:mac:preview` for local capture UI/native checks. It already has a separate application name, bundle ID (`cn.haerth.synca.electron.preview`) and data profile. Test release-only sandbox behavior with the actual distributed build; a locally signed substitute does not prove TF permission behavior. Preserve the existing production app, profile and permission entry when testing a preview. There is no repository install/replace script that needs to copy local builds over `/Applications/Synca.app`.
+
+On 2026-11-30, the mini's normal system log showed the installed TF 118 process denied because an existing screen-recording grant required the previous Apple Development signature. `codesign --verify --deep --strict /Applications/Synca.app` passed; this was an old consent identity, not a damaged current signature. For an already affected machine, quit Synca and use **System Settings → Privacy & Security → Screen & System Audio Recording** to remove the old Synca entry and add the current app from Applications, enable it and reopen. This changes only that permission entry, not app data. Do not reset TCC globally, edit its database or repeatedly retry capture as a permission repair.
+
 ## Export compliance declaration
 
 The owner confirmed no France distribution and authorized persisting the reviewed declaration on 2026-11-24. For Mac 1.2.0 (87), App Store Connect was answered truthfully: standard encryption outside Apple's OS (Electron/Chromium/BoringSSL), and no distribution in France. Apple recorded `usesNonExemptEncryption=false`. This means exemption from documentation in the reviewed scope, not absence of encryption.

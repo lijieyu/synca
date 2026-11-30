@@ -93,7 +93,7 @@ struct MessageListView: View {
     @State private var followsFeedBottom = true
     @ScaledMetric(relativeTo: .caption) private var categoryBadgeDiameter: CGFloat = 22
     @State private var drawerOpen = false
-    @State private var drawerTranslation: CGFloat = 0
+    @State private var drawerMotion = PhoneDrawerMotion()
     @State private var drawerWidth: CGFloat = 324
     @GestureState private var drawerGestureActive = false
     @State private var showIOSSettings = false
@@ -331,11 +331,11 @@ struct MessageListView: View {
             // A cancelled drag has no onEnded. Restore the resting position, too.
             DispatchQueue.main.async {
                 guard !drawerGestureActive else { return }
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { drawerTranslation = 0 }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { drawerMotion.translation = 0 }
                 categorySwipeIsHorizontal = nil
             }
         }
-        .onChange(of: horizontalSize) { _ in drawerOpen = false; drawerTranslation = 0 }
+        .onChange(of: horizontalSize) { _ in drawerOpen = false; drawerMotion.translation = 0 }
         .onAppear { switchComposer(to: composerKey) }
         .onChange(of: composerKey) { switchComposer(to: $0) }
         .onChange(of: api.currentUserId) { _ in
@@ -680,8 +680,27 @@ struct MessageListView: View {
 
     @ViewBuilder private var singleMessageContent: some View {
         if syncManager.showingScratchpad {
-            ScratchpadView(account: APIClient.shared.currentUserId ?? "signed-in", searchQuery: noteSearchQuery, searchRequest: noteSearchRequest, onDismissSearch: { noteSearchQuery = ""; noteSearchRequest = nil }).id(APIClient.shared.currentUserId)
+            ScratchpadView(account: APIClient.shared.currentUserId ?? "signed-in", searchQuery: noteSearchQuery, searchRequest: noteSearchRequest, onDismissSearch: { noteSearchQuery = ""; noteSearchRequest = nil }) {
+                #if os(iOS)
+                workspaceActionButtons
+                #else
+                EmptyView()
+                #endif
+            }.id(APIClient.shared.currentUserId)
+                #if os(iOS)
+                .environment(\.sidebarEdgePan, noteSidebarPan)
+                #endif
         } else { messageContent }
+    }
+
+    // Leave room for the sidebar target, count badge and trailing actions on compact phones.
+    private static let phoneToolbarTitleMaximumWidth: CGFloat = 84
+    private var toolbarTitleMaximumWidth: CGFloat? {
+        #if os(iOS)
+        phoneLayout ? Self.phoneToolbarTitleMaximumWidth : nil
+        #else
+        nil
+        #endif
     }
 
     private var libraryCategoryMenu: some View {
@@ -693,17 +712,20 @@ struct MessageListView: View {
                 Button { syncManager.selectLibraryCategory(category.id) } label: {
                     Label {
                         Text(category.isDefault ? String(syncaLocalized: "message_category.default_badge") : category.name)
-                    } icon: { Image(systemName: "circle.fill").foregroundStyle(categoryDisplayColor(category.color, hex: category.colorHex)) }
+                    } icon: { CategoryColorDot(color: category.color, hex: category.colorHex).image }
                 }
             }
         } label: {
             HStack(spacing: 5) {
-                if let category = syncManager.categories.first(where: { $0.id == syncManager.collectionCategoryId }) {
-                    Circle().fill(categoryDisplayColor(category.color, hex: category.colorHex)).frame(width: 8, height: 8)
-                    Text(category.isDefault ? String(syncaLocalized: "message_category.default_badge") : category.name).lineLimit(1)
-                } else { Text("collections.title").lineLimit(1) }
+                Group {
+                    if let category = syncManager.categories.first(where: { $0.id == syncManager.collectionCategoryId }) {
+                        Text(category.isDefault ? String(syncaLocalized: "message_category.default_badge") : category.name)
+                    } else { Text("collections.title") }
+                }.lineLimit(1).truncationMode(.tail)
+                    .frame(maxWidth: toolbarTitleMaximumWidth, alignment: .leading)
                 Image(systemName: "chevron.down").font(.caption2)
-            }.font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+            }.font(.subheadline.weight(.semibold)).padding(.trailing, 8).frame(minHeight: 44)
+                .fixedSize(horizontal: toolbarTitleMaximumWidth != nil, vertical: false)
         }.accessibilityLabel(Text("collections.category")).accessibilityIdentifier("collection-category")
     }
 
@@ -724,7 +746,7 @@ struct MessageListView: View {
                         }
                         guard phoneLayout, categorySwipeIsHorizontal == true,
                               value.startLocation.x < 32, value.translation.width > 0 else { return }
-                        drawerTranslation = min(drawerWidth, value.translation.width)
+                        drawerMotion.translation = min(drawerWidth, value.translation.width)
                     }
                     .onEnded { value in
                         defer { categorySwipeIsHorizontal = nil }
@@ -978,33 +1000,44 @@ struct MessageListView: View {
     #if os(iOS)
     @ToolbarContentBuilder
     private var actionToolbarItems: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) { searchButton }
-        ToolbarItem(placement: .topBarTrailing) {
-            refreshButton.accessibilityLabel(Text("message_list.sync")).accessibilityIdentifier("phone-sync")
+        if !syncManager.showingScratchpad {
+            ToolbarItemGroup(placement: .topBarTrailing) { workspaceActionButtons }
         }
-        ToolbarItem(placement: .topBarTrailing) {
-            if !syncManager.showingCollections && !syncManager.showingScratchpad { clearAllButton.accessibilityIdentifier("phone-clear") }
+    }
+
+    @ViewBuilder private var workspaceActionButtons: some View {
+        searchButton
+        refreshButton.accessibilityLabel(Text("message_list.sync")).accessibilityIdentifier("phone-sync")
+        if !syncManager.showingCollections && !syncManager.showingScratchpad {
+            clearAllButton.accessibilityIdentifier("phone-clear")
         }
-        if !phoneLayout { ToolbarItem(placement: .topBarTrailing) {
+        if !phoneLayout {
             Button { showIOSSettings = true } label: { Image(systemName: "person.crop.circle") }
                 .accessibilityLabel(Text("settings.title"))
                 .keyboardShortcut(",", modifiers: .command)
-        } }
+        }
+    }
+
+    private var sidebarToolbarGlyph: some View {
+        Image(systemName: "sidebar.left")
+            .font(.system(size: 18, weight: .regular)).foregroundStyle(.secondary)
+            .frame(width: 44, height: 44)
     }
 
     @ToolbarContentBuilder
     private var titleToolbarItem: some ToolbarContent {
         if phoneLayout {
             ToolbarItem(placement: .topBarLeading) {
-                HStack(spacing: 4) {
+                HStack(spacing: 0) {
                 Button { toggleDrawer(true) } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "sidebar.left")
-                            .font(.system(size: 18, weight: .regular)).foregroundStyle(.secondary)
+                    HStack(spacing: 0) {
+                        sidebarToolbarGlyph
+                        HStack(spacing: 8) {
                         if !syncManager.showingCollections {
                             Text(selectedCategoryTitle)
                                 .font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                                 .lineLimit(1).truncationMode(.tail)
+                                .frame(maxWidth: toolbarTitleMaximumWidth, alignment: .leading)
                         }
                         if !syncManager.showingCollections && !syncManager.showingScratchpad { Text("\(todoCount(for: selectedFilterCategoryId))")
                             .font(.caption.weight(.semibold)).monospacedDigit()
@@ -1014,13 +1047,17 @@ struct MessageListView: View {
                             .background(categoryBadgeColor.opacity(colorScheme == .dark ? 0.24 : 0.14), in: Capsule())
                             .fixedSize().accessibilityHidden(true) }
                     }
-                    .frame(maxWidth: 154, minHeight: 44, alignment: .leading)
-
+                        .padding(.trailing, syncManager.showingCollections ? 0 : 8)
+                    }
+                    .frame(minHeight: 44)
+                    .fixedSize(horizontal: true, vertical: false)
                 }
+                .buttonStyle(.plain)
+                .labelStyle(.titleAndIcon)
                 .accessibilityIdentifier("phone-categories")
                 .accessibilityLabel(syncManager.showingCollections || syncManager.showingScratchpad ? Text(selectedCategoryTitle) : Text(selectedCategoryTitle) + Text("、") + Text(String(format: String(syncaLocalized: "message_list.pending_count"), todoCount(for: selectedFilterCategoryId))))
                 .accessibilityHint(Text("message_category.section_title"))
-                if syncManager.showingCollections { libraryCategoryMenu }
+                if syncManager.showingCollections { libraryCategoryMenu.buttonStyle(.plain) }
                 }
             }
         } else if !syncManager.showingScratchpad {
@@ -1043,15 +1080,22 @@ struct MessageListView: View {
     }
 
     /// UIKit arbitrates this edge drag before the feed's vertical pan can begin.
+    private var noteSidebarPan: SidebarEdgePanHandler? {
+        guard phoneLayout && !drawerOpen else { return nil }
+        return { state, translation, velocity in
+            handleDrawerEdgePan(state, translation, velocity)
+        }
+    }
+
     private func handleDrawerEdgePan(_ state: UIGestureRecognizer.State, _ translation: CGFloat, _ velocity: CGFloat) {
         switch state {
         case .began, .changed:
-            drawerTranslation = min(drawerWidth, max(0, translation))
+            drawerMotion.translation = min(drawerWidth, max(0, translation))
         case .ended:
-            let projectedTranslation = translation + velocity * DrawerEdgePan.projectionDuration
+            let projectedTranslation = translation + velocity * SidebarEdgePan.projectionDuration
             toggleDrawer(projectedTranslation > drawerWidth * 0.4)
         case .cancelled, .failed:
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { drawerTranslation = 0 }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { drawerMotion.translation = 0 }
         default:
             break
         }
@@ -1061,7 +1105,7 @@ struct MessageListView: View {
         if open { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
         withAnimation(reduceMotion ? nil : .interactiveSpring(response: 0.28, dampingFraction: 0.92)) {
             drawerOpen = open
-            drawerTranslation = 0
+            drawerMotion.translation = 0
         }
     }
 
@@ -1073,7 +1117,13 @@ struct MessageListView: View {
         } label: {
             HStack(spacing: 10) {
                 if let color { Circle().fill(color).frame(width: 9, height: 9) }
-                else { Image(systemName: id == syncManager.scratchpadPseudoId ? "square.and.pencil" : id == syncManager.collectionsPseudoId ? "lock" : "square.grid.2x2") }
+                else {
+                    Group {
+                        if id == syncManager.collectionsPseudoId {
+                            Image("LibraryLock").resizable().scaledToFit().frame(width: 20, height: 20)
+                        } else { Image(systemName: id == syncManager.scratchpadPseudoId ? "square.and.pencil" : "square.grid.2x2") }
+                    }.frame(width: 24).accessibilityHidden(true)
+                }
                 Text(title).lineLimit(2)
                 Spacer()
                 if count > 0 {
@@ -1090,11 +1140,7 @@ struct MessageListView: View {
     private var phoneDrawer: some View {
         GeometryReader { proxy in
             let width = min(324, proxy.size.width * 0.82)
-            let offset = min(0, max(-width, (drawerOpen ? 0 : -width) + drawerTranslation))
-            let progress = 1 + offset / width
-            ZStack(alignment: .leading) {
-                Color.black.opacity(0.30 * progress).ignoresSafeArea()
-                    .onTapGesture { toggleDrawer(false) }.accessibilityHidden(true)
+            PhoneDrawerLayer(motion: drawerMotion, open: drawerOpen, width: width, dismiss: { toggleDrawer(false) }) {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 10) {
                         Image("LoginLogo").resizable().scaledToFit()
@@ -1135,17 +1181,11 @@ struct MessageListView: View {
                             Text(api.currentUserEmail ?? String(syncaLocalized: "account.and_plan"))
                                 .font(.subheadline.weight(.medium)).lineLimit(1).truncationMode(.middle)
                             Spacer(minLength: 8)
-                            Image(systemName: "gearshape").font(.system(size: 19)).foregroundStyle(.secondary)
-                                .accessibilityHidden(true)
                         }.padding(.horizontal, drawerContentInset)
                          .frame(minHeight: 44).contentShape(Rectangle())
                     }.accessibilityIdentifier("drawer-settings").keyboardShortcut(",", modifiers:.command)
                      .accessibilityLabel(Text("settings.title") + Text("、" + (api.currentUserEmail ?? String(syncaLocalized: "account.and_plan"))))
                     if let status = accessManager.status {
-                        IOSPlanShortcut(status: status,
-                            onUpgrade: { toggleDrawer(false); showIOSUpgrade = true },
-                            onAccount: { toggleDrawer(false); showAccountInfo = true })
-                            .padding(.horizontal, drawerContentInset)
                         DailyQuotaView(status: status).padding(.horizontal, drawerContentInset)
                             .accessibilityIdentifier("drawer-daily-quota")
                     }
@@ -1154,7 +1194,6 @@ struct MessageListView: View {
                 .frame(width: width)
                 .frame(maxHeight:.infinity)
                 .background(Color(uiColor:.secondarySystemBackground).ignoresSafeArea())
-                .offset(x: offset)
                 .accessibilityAction(.escape) { toggleDrawer(false) }
                 .accessibilityElement(children: .contain)
             }
@@ -1165,7 +1204,7 @@ struct MessageListView: View {
                             categorySwipeIsHorizontal = abs(value.translation.width) > abs(value.translation.height) * 1.5
                         }
                         guard categorySwipeIsHorizontal == true else { return }
-                        drawerTranslation = min(0, max(-width, value.translation.width))
+                        drawerMotion.translation = min(0, max(-width, value.translation.width))
                     }
                     .onEnded { value in
                         defer { categorySwipeIsHorizontal = nil }
@@ -1644,9 +1683,10 @@ struct MessageListView: View {
     @ViewBuilder
     private var emptyStateView: some View {
         VStack(spacing: 16) {
-            Image(systemName: syncManager.showingCollections ? "lock" : "lightbulb.fill")
-                .font(.system(size: 60))
-                .foregroundStyle(.secondary)
+            Group {
+                if syncManager.showingCollections { Image("LibraryLock").resizable().scaledToFit().frame(width: 60, height: 60) }
+                else { Image(systemName: "lightbulb.fill").font(.system(size: 60)) }
+            }.foregroundStyle(.secondary)
 
             Text(syncManager.showingCollections ? String(syncaLocalized: "collections.title") : "Synca")
                 .font(.system(size: 24, weight: .semibold))
@@ -4084,10 +4124,25 @@ private struct RecordViewportFrames: PreferenceKey {
     weak var scrollView: UIScrollView?
     var stopFollowing: () -> Void = {}
 }
-private enum DrawerEdgePan {
-    static let activationWidth: CGFloat = 32
-    static let horizontalBias: CGFloat = 1.5
-    static let projectionDuration: CGFloat = 0.2
+// The parent holds this reference without observing per-frame updates. Only the
+// lightweight drawer layer redraws while dragging, not the library/feed/editor.
+private final class PhoneDrawerMotion: ObservableObject {
+    @Published var translation: CGFloat = 0
+}
+private struct PhoneDrawerLayer<Content: View>: View {
+    @ObservedObject var motion: PhoneDrawerMotion
+    let open: Bool
+    let width: CGFloat
+    let dismiss: () -> Void
+    @ViewBuilder var content: () -> Content
+    var body: some View {
+        let offset = min(0, max(-width, (open ? 0 : -width) + motion.translation))
+        ZStack(alignment: .leading) {
+            Color.black.opacity(0.30 * (1 + offset / width)).ignoresSafeArea()
+                .onTapGesture(perform: dismiss).accessibilityHidden(true)
+            content().offset(x: offset)
+        }
+    }
 }
 
 private struct FeedViewportReader: UIViewRepresentable {
@@ -4100,12 +4155,12 @@ private struct FeedViewportReader: UIViewRepresentable {
     func updateUIView(_ uiView: Probe, context: Context) {
         uiView.onEdgePan = onEdgePan
         uiView.followsBottom = followsBottom
-        if uiView.edgePan.isEnabled != edgePanEnabled { uiView.edgePan.isEnabled = edgePanEnabled }
+        uiView.edgePanEnabled = edgePanEnabled
         uiView.resolve()
     }
     static func dismantleUIView(_ uiView: Probe, coordinator: ()) { uiView.detach() }
 
-    final class Probe: UIView, UIGestureRecognizerDelegate {
+    final class Probe: UIView {
         let reference: FeedViewportReference
         private weak var attachedScrollView: UIScrollView?
         var followsBottom = false { didSet { if followsBottom { scheduleBottomAlignment() } } }
@@ -4114,13 +4169,8 @@ private struct FeedViewportReader: UIViewRepresentable {
         private var insetObservation: NSKeyValueObservation?
         private var alignmentScheduled = false
         var onEdgePan: ((UIGestureRecognizer.State, CGFloat, CGFloat) -> Void)?
-        lazy var edgePan: UIPanGestureRecognizer = {
-            let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
-            pan.delegate = self
-            pan.maximumNumberOfTouches = 1
-            pan.isEnabled = false
-            return pan
-        }()
+        private var edgePan: SidebarEdgePan?
+        var edgePanEnabled = false { didSet { edgePan?.isEnabled = edgePanEnabled } }
         init(reference: FeedViewportReference) {
             self.reference = reference
             super.init(frame: .zero)
@@ -4143,10 +4193,10 @@ private struct FeedViewportReader: UIViewRepresentable {
                         boundsObservation = scrollView.observe(\.bounds) { [weak self] _, _ in self?.scheduleBottomAlignment() }
                         insetObservation = scrollView.observe(\.adjustedContentInset) { [weak self] _, _ in self?.scheduleBottomAlignment() }
                         scrollView.panGestureRecognizer.addTarget(self, action: #selector(scrollPan(_:)))
-                        scrollView.addGestureRecognizer(edgePan)
-                        // A vertical edge drag fails our recognizer immediately. A horizontal
-                        // one owns the entire gesture, so the feed never moves underneath it.
-                        scrollView.panGestureRecognizer.require(toFail: edgePan)
+                        edgePan = SidebarEdgePan(scrollView: scrollView) { [weak self] state, translation, velocity in
+                            self?.onEdgePan?(state, translation, velocity)
+                        }
+                        edgePan?.isEnabled = edgePanEnabled
                     }
                     scheduleBottomAlignment()
                     return
@@ -4177,23 +4227,10 @@ private struct FeedViewportReader: UIViewRepresentable {
         func detach() {
             sizeObservation = nil; boundsObservation = nil; insetObservation = nil
             attachedScrollView?.panGestureRecognizer.removeTarget(self, action: #selector(scrollPan(_:)))
-            attachedScrollView?.removeGestureRecognizer(edgePan)
+            edgePan?.detach(); edgePan = nil
             attachedScrollView = nil
         }
-        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            guard let scrollView = attachedScrollView else { return false }
-            let x = touch.location(in: scrollView).x - scrollView.bounds.minX
-            return x >= 0 && x < DrawerEdgePan.activationWidth
-        }
-        override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            guard let scrollView = attachedScrollView else { return false }
-            let translation = edgePan.translation(in: scrollView)
-            return translation.x > 0 && translation.x > abs(translation.y) * DrawerEdgePan.horizontalBias
-        }
-        @objc private func handlePan(_ pan: UIPanGestureRecognizer) {
-            guard let scrollView = attachedScrollView else { return }
-            onEdgePan?(pan.state, pan.translation(in: scrollView).x, pan.velocity(in: scrollView).x)
-        }
+
     }
 }
 #endif

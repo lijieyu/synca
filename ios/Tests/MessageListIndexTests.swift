@@ -41,8 +41,47 @@ struct MessageListIndexTests {
         precondition(!RecordComposition.canAppendBytes(Int.max, to: Int.max))
     }
 
+    static func testCompactImageRows() {
+        let ratios: [CGFloat] = [4 / 3, 0.46, 0.75]
+        let widths = RecordComposition.imagePreviewWidths(aspectRatios: ratios, compactMultiImage: true)
+        let sameRow = RecordComposition.imagePreviewRows(aspectRatios: ratios, available: 338, compactMultiImage: true)
+        precondition(sameRow.count == 1 && sameRow[0].count == 3, "Prefer one row when every image remains at least 56 pt wide")
+        let sameRowHeights = zip(sameRow[0], ratios).map { $0 / $1 }
+        precondition(sameRow[0].allSatisfy { $0 >= 56 })
+        precondition(sameRowHeights.allSatisfy { abs($0 - 126.6055) < 0.01 }, "Mixed ratios must shrink together into one row")
+        let rows = RecordComposition.imagePreviewRows(aspectRatios: ratios, available: 300, compactMultiImage: true)
+        precondition(rows.map(\.count) == [2, 1], "Wrap before the tall image would fall below 56 pt")
+        precondition(rows.flatMap { $0 } == widths, "Mixed images must keep their order and natural preview widths when they fit")
+        var index = 0
+        let heights = rows.map { row in
+            row.map { width -> CGFloat in
+                defer { index += 1 }
+                return width / ratios[index]
+            }.max() ?? 0
+        }
+        precondition(heights.reduce(8, +) <= 328.001, "Mixed image previews must stay compact without cropping")
+        for available: CGFloat in [40, 70, 100, 180, 300, 338, 500] {
+            let packed = RecordComposition.imagePreviewRows(aspectRatios: ratios, available: available, compactMultiImage: true)
+            precondition(packed.flatMap { $0 }.count == ratios.count)
+            precondition(packed.allSatisfy { $0.reduce(0, +) + CGFloat($0.count - 1) * 8 <= available + 0.001 })
+            for (width, ratio) in zip(packed.flatMap { $0 }, ratios) {
+                precondition(width <= 220 && width / ratio <= 160.001,
+                             "Narrow layouts must shrink previews while preserving original image ratios")
+                precondition(width >= min(available, 56), "Wrap instead of shrinking an image below the readability threshold")
+            }
+        }
+        precondition(RecordComposition.imagePreviewWidths(aspectRatios: [0.75], compactMultiImage: true) == [165],
+                     "Single-image previews must keep their existing size")
+        precondition(RecordComposition.imagePreviewWidths(aspectRatios: ratios, compactMultiImage: false) == [260, 101.2, 165],
+                     "Desktop sizing must remain unchanged")
+        precondition(RecordComposition.imagePreviewRows(aspectRatios: ratios, available: 338, compactMultiImage: false) == [[260], [101.2, 165]])
+        precondition(RecordComposition.imagePreviewRows(aspectRatios: [0.75], available: 338, compactMultiImage: true) == [[165]])
+        print("PASS: compact mixed images share one row at 338 pt and wrap below 56 pt per image; narrow, single-image and desktop sizing protected")
+    }
+
     static func main() async throws {
         try testCompositionDraft()
+        testCompactImageRows()
         let assetID = UUID().uuidString.lowercased()
         let suffix = "![](synca-image:\(assetID))"
         precondition(RecordComposition.split("Unclosed `\n\n" + suffix, ids: [assetID])?.caption == "Unclosed `")

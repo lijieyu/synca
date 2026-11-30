@@ -127,7 +127,7 @@ struct MessageBubbleView: View {
                     #endif
                     if message.collectedAt == nil {
                         Button { Task { await SyncManager.shared.collectMessage(message) } } label: {
-                            Image(systemName: "lock").frame(width: actionTargetSize, height: actionTargetSize)
+                            Image("LibraryLock").resizable().scaledToFit().frame(width: 18, height: 18).frame(width: actionTargetSize, height: actionTargetSize)
                         }.buttonStyle(.plain).foregroundStyle(.secondary)
                          .disabled(message.isAttachmentExpired)
                          .accessibilityLabel(Text("collections.move"))
@@ -419,7 +419,7 @@ struct MessageBubbleView: View {
         #else
         if message.collectedAt == nil {
             Button { Task { await SyncManager.shared.collectMessage(message) } } label: {
-                Label("collections.move", systemImage: "lock")
+                Label("collections.move", image: "LibraryLock")
             }.disabled(message.isAttachmentExpired)
         }
         if message.type == .text {

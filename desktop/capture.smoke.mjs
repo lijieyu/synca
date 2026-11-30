@@ -19,6 +19,12 @@ async function addAnnotations(page){
 async function closeWith(page,action){await action();await page.locator('body[data-ready=false]').waitFor({state:'attached'});assert.equal(await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().find(w=>/capture\/index.html/.test(w.webContents.getURL()))?.isVisible()),false);}
 try{
  app=await _electron.launch({args:[entry]});app.process().stderr.on('data',value=>process.stderr.write(value));const main=await app.firstWindow();await main.waitForLoadState('load');await app.evaluate(async()=>{for(let i=0;i<100&&!globalThis.capture;i++)await new Promise(r=>setTimeout(r,50));if(!globalThis.capture)throw Error("Capture fixture did not initialize");});
+ if(process.platform==='darwin'){
+  const warm=app.windows().find(page=>/capture\/index.html/.test(page.url()))||await app.waitForEvent('window',{predicate:page=>page!==main});
+  await warm.waitForLoadState('load');
+  assert.equal(await app.evaluate(()=>globalThis.sourceRequests),0,'warming UI must not capture the screen');
+  assert.equal(await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().find(w=>/capture\/index.html/.test(w.webContents.getURL()))?.isVisible()),false,'warming UI must remain hidden');
+ }
  await main.evaluate(()=>localStorage.setItem('synca.language','zh-Hans'));const dockBefore=await app.evaluate(({app})=>process.platform==='darwin'?app.dock.isVisible():null);let overlay=await start();if(process.platform==='darwin')assert.equal(await app.evaluate(()=>globalThis.nativeConfigured),1,'native animation disabled before first capture');assert.equal(await app.evaluate(({app})=>process.platform==='darwin'?app.dock.isVisible():null),dockBefore,'opening capture must not transform the application or hide its Dock icon');await overlay.screenshot({path:path.join(out,'capture-hover.png')});await closeWith(overlay,()=>overlay.keyboard.press('Escape'));assert.equal(await app.evaluate(()=>globalThis.result),null);
  overlay=await start();await overlay.mouse.move(120,210);await overlay.mouse.down();await overlay.mouse.move(700,500,{steps:10});await overlay.mouse.up();
  await overlay.locator('#annotate').click();await overlay.mouse.move(180,290);await overlay.mouse.down();await overlay.mouse.move(520,390,{steps:8});await overlay.mouse.up();

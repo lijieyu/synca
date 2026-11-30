@@ -96,7 +96,7 @@ test('native capture initialization failure reports an error and destroys the un
  const ipcMain=Object.assign(new EventEmitter(),{handle:()=>{}});
  const main=Object.assign(new EventEmitter(),{webContents:{},isDestroyed:()=>false});
  const electron={app,ipcMain,globalShortcut:{register:()=>true,unregister:()=>{}},BrowserWindow:class{destroy(){destroyed=true;}},systemPreferences:{getMediaAccessStatus:()=> 'denied'},dialog:{showMessageBox:async(_window,options)=>{reports++;reportOptions=options;return {response:1};}}};
- const box={module:{exports:{}},__dirname:root,URL,console:{warn:()=>{}},setTimeout,clearTimeout,process:{platform:'darwin'},require:id=>id==='electron'?electron:id.startsWith('./')?require(path.join(root,id)):require(id)};
+ const box={module:{exports:{}},__dirname:root,URL,console:{warn:()=>{},info:()=>{}},setTimeout,clearTimeout,process:{platform:'darwin'},require:id=>id==='electron'?electron:id.startsWith('./')?require(path.join(root,id)):require(id)};
  vm.runInNewContext(fs.readFileSync(path.join(root,'main.cjs'),'utf8'),box);
  const capture=box.module.exports.installCapture(main,{home:'https://synca.example'},{displays:()=>[{id:1,bounds:{x:0,y:0,width:100,height:100}}],cursor:()=>({x:10,y:10}),configureWindow:()=>{throw Error('Native bridge unavailable');}});
  await capture.start();assert.equal(destroyed,true);assert.equal(reports,1,'initialization errors must not disappear silently');
@@ -116,7 +116,7 @@ test('Mac overlay consumes native frames without a cached permission query, and 
  }
  const main=Object.assign(new EventEmitter(),{webContents:{executeJavaScript:async()=> 'en'},isDestroyed:()=>false});
  const electron={app,ipcMain,BrowserWindow:Overlay,globalShortcut:{register:()=>true,unregister:()=>{}},systemPreferences:{getMediaAccessStatus:()=>assert.fail('cached permission must not reject a live native result')},desktopCapturer:{getSources:()=>assert.fail('Mac14 must use native capture')},dialog:{showMessageBox:async(_window,options)=>{reports.push(options);return{response:1};}}};
- const box={module:{exports:{}},__dirname:root,URL,console:{warn:()=>{}},setTimeout,clearTimeout,process:{platform:'darwin',resourcesPath:directory},require:id=>id==='electron'?electron:id.endsWith('synca-screen-capture.node')?native:id.startsWith('./')?require(path.join(root,id)):require(id)};
+ const box={module:{exports:{}},__dirname:root,URL,console:{warn:()=>{},info:()=>{}},setTimeout,clearTimeout,process:{platform:'darwin',resourcesPath:directory},require:id=>id==='electron'?electron:id.endsWith('synca-screen-capture.node')?native:id.startsWith('./')?require(path.join(root,id)):require(id)};
  vm.runInNewContext(fs.readFileSync(path.join(root,'main.cjs'),'utf8'),box);
  const capture=box.module.exports.installCapture(main,{home:'https://synca.example'},{displays:()=>[{id:1,bounds:{x:0,y:0,width:100,height:60},size:{width:100,height:60},scaleFactor:2}],cursor:()=>({x:10,y:10}),configureWindow:()=>{}});
  await capture.start();assert.equal(shown,1);assert.equal(calls,1);assert.equal(reports.length,0);assert.equal(payloads[0].png,'data:image/png;base64,'+Buffer.from('native-image').toString('base64'));
@@ -126,4 +126,30 @@ test('Mac overlay consumes native frames without a cached permission query, and 
  const failureCapture=box.module.exports.installCapture(second,{home:'https://synca.example'},{displays:()=>[{id:1,bounds:{x:0,y:0,width:100,height:60},size:{width:100,height:60},scaleFactor:2}],cursor:()=>({x:10,y:10}),configureWindow:()=>{}});
  nextError=Object.assign(Error('user declined'),{code:'SCREEN_PERMISSION_REQUIRED'});await failureCapture.start();assert.equal(reports.at(-1).buttons[0],'Open System Settings');assert.equal(shown,1);
  nextError=Object.assign(Error('temporary failure'),{code:'SCREEN_CAPTURE_FAILED'});await failureCapture.start();assert.equal(reports.at(-1).message,'Could not start capture. Please try again.');assert.equal(shown,1);
+});
+
+test('Mac prepares hidden overlays after workspace load without capturing or requesting permission',async t=>{
+ const vm=require('node:vm'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{EventEmitter}=require('node:events');
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'synca-capture-warm-test-'));t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
+ const root=path.join(__dirname,'app/capture'),windows=[];
+ const app=Object.assign(new EventEmitter(),{getPath:()=>directory,getLocale:()=> 'en'});
+ const ipcMain=Object.assign(new EventEmitter(),{handle(){},removeHandler(){}});
+ class Overlay extends EventEmitter{
+  constructor(options){super();assert.equal(options.show,false);assert.equal(options.type,'panel');this.destroyed=false;windows.push(this);this.webContents=Object.assign(new EventEmitter(),{setWindowOpenHandler(){}});}
+  isDestroyed(){return this.destroyed;}setAlwaysOnTop(){}setMenu(){}loadFile(){this.loaded=true;return Promise.resolve();}destroy(){this.destroyed=true;}
+  showInactive(){assert.fail('preparation must stay invisible');}focus(){assert.fail('preparation must not take focus');}
+ }
+ const page=Object.assign(new EventEmitter(),{getURL:()=>'',isLoadingMainFrame:()=>false});
+ const main=Object.assign(new EventEmitter(),{webContents:page,isDestroyed:()=>false});
+ const electron={app,ipcMain,BrowserWindow:Overlay,globalShortcut:{register:()=>true,unregister(){}},dialog:{showMessageBox:()=>assert.fail('preparation must not prompt')}};
+ const box={module:{exports:{}},__dirname:root,URL,setTimeout,clearTimeout,console,process:{platform:'darwin',resourcesPath:directory},require:id=>id==='electron'?electron:id.endsWith('synca-screen-capture.node')?assert.fail('preparation must not load capture or probe permission'):id.startsWith('./')?require(path.join(root,id)):require(id)};
+ vm.runInNewContext(fs.readFileSync(path.join(root,'main.cjs'),'utf8'),box);
+ box.module.exports.installCapture(main,{home:'https://synca.example'},{displays:()=>[{id:1,bounds:{x:0,y:0,width:100,height:60}}],configureWindow(){}});
+ assert.equal(windows.length,0,'wait until the workspace has loaded');
+ page.emit('did-finish-load');await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(windows.length,1);assert.equal(windows[0].loaded,true);
+ page.emit('did-finish-load');assert.equal(windows.length,1,'workspace reload must not allocate another pool');
+ Object.defineProperty(main,'webContents',{get(){throw Error('Object has been destroyed');}});
+ main.emit('closed');assert.equal(windows[0].destroyed,true,'dispose the idle overlay even after its owner is destroyed');
+ page.emit('did-finish-load');assert.equal(windows.length,1,'never prepare after disposal');
 });

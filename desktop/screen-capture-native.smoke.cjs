@@ -57,7 +57,9 @@ print(String(data: try JSONSerialization.data(withJSONObject: result), encoding:
    assert.equal(crop.height,Math.round(80*display.height/display.logicalHeight));
   }
   if(elapsed>=50)assert.ok(ticks>0,'Capture blocked the JavaScript event loop');
-  results.push({elapsed,ticks,windows:result.windows.length,screens:result.screens.map(({displayId,width,height,png})=>({displayId,width,height,bytes:png.length}))});
+  for(const phase of ['lookupMs','captureMs','encodeMs'])assert.ok(Number.isFinite(result.timings[phase])&&result.timings[phase]>=0,'Invalid native phase timing: '+phase);
+  assert.ok(Object.values(result.timings).reduce((sum,value)=>sum+value,0)<=elapsed+10,'Native phase timing exceeds the measured operation');
+  results.push({elapsed,ticks,timings:result.timings,windows:result.windows.length,screens:result.screens.map(({displayId,width,height,png})=>({displayId,width,height,bytes:png.length}))});
  }
  console.log(JSON.stringify({nativeScreenshots:true,expected,results}));
 }
