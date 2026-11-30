@@ -1335,11 +1335,12 @@ struct MessageListView: View {
         } label: {
             HStack(spacing: 8) {
                 Image("LibraryLock").resizable().scaledToFit().frame(width: 16, height: 16)
-                Text("collections.title")
+                Text("collections.title").fontWeight(.semibold)
                 Text(count, format: .number).monospacedDigit().foregroundStyle(.secondary)
                 Image(systemName: expanded ? "chevron.up" : "chevron.down")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            .font(.subheadline)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
         }
