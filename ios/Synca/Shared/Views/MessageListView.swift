@@ -703,30 +703,91 @@ struct MessageListView: View {
         #endif
     }
 
-    private var libraryCategoryMenu: some View {
-        Menu {
-            Button { syncManager.selectLibraryCategory(nil) } label: {
-                Label("collections.all", systemImage: syncManager.collectionCategoryId == nil ? "checkmark" : "tray")
-            }
-            ForEach(syncManager.categories) { category in
-                Button { syncManager.selectLibraryCategory(category.id) } label: {
-                    Label {
-                        Text(category.isDefault ? String(syncaLocalized: "message_category.default_badge") : category.name)
-                    } icon: { CategoryColorDot(color: category.color, hex: category.colorHex).image }
-                }
-            }
+    @State private var libraryCategoryPresented = false
+    @ScaledMetric(relativeTo: .body) private var libraryCategoryRowHeight: CGFloat = 48
+
+    private static let libraryToolbarBadgeMaximumDiameter: CGFloat = 28
+
+    private var selectedLibraryCategory: SyncaMessageCategory? {
+        syncManager.categories.first { $0.id == syncManager.collectionCategoryId }
+    }
+
+    private func libraryCategoryName(_ category: SyncaMessageCategory) -> String {
+        category.isDefault ? String(syncaLocalized: "message_category.default_badge") : category.name
+    }
+
+    private func libraryCountLabel(_ count: Int) -> String {
+        String(format: String(syncaLocalized: "collections.record_count"), count)
+    }
+
+    private func libraryCategoryRow(_ category: SyncaMessageCategory?) -> some View {
+        let name = category.map(libraryCategoryName) ?? String(syncaLocalized: "collections.all")
+        let count = syncManager.libraryCount(for: category?.id)
+        let selected = syncManager.collectionCategoryId == category?.id
+        return Button {
+            syncManager.selectLibraryCategory(category?.id)
+            libraryCategoryPresented = false
         } label: {
+            HStack(spacing: 10) {
+                if let category {
+                    Circle().fill(categoryDisplayColor(category.color, hex: category.colorHex))
+                        .frame(width: 8, height: 8).accessibilityHidden(true)
+                }
+                Text(name).lineLimit(2).multilineTextAlignment(.leading)
+                Spacer(minLength: 8)
+                if count > 0 { Text("\(count)").monospacedDigit().foregroundStyle(.secondary).fixedSize() }
+                Image(systemName: "checkmark").font(.caption.weight(.medium))
+                    .foregroundStyle(Color.accentColor).opacity(selected ? 1 : 0)
+                    .frame(width: 18).accessibilityHidden(true)
+            }
+            .font(.body).foregroundStyle(.primary)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .frame(minHeight: libraryCategoryRowHeight).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+            .accessibilityLabel(count > 0 ? "\(name)、\(libraryCountLabel(count))" : name)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityIdentifier("library-category-\(category?.id ?? "all")")
+    }
+
+    private var libraryCategoryMenuHeight: CGFloat {
+        min(360, CGFloat(syncManager.categories.count + 1) * libraryCategoryRowHeight + 8)
+    }
+
+    private var libraryCategoryMenu: some View {
+        let category = selectedLibraryCategory
+        let name = category.map(libraryCategoryName) ?? String(syncaLocalized: "collections.title")
+        let count = syncManager.libraryCount(for: syncManager.collectionCategoryId)
+        let badgeColor = category.map { categoryDisplayColor($0.color, hex: $0.colorHex) } ?? Color.secondary
+        return Button { libraryCategoryPresented.toggle() } label: {
             HStack(spacing: 5) {
-                Group {
-                    if let category = syncManager.categories.first(where: { $0.id == syncManager.collectionCategoryId }) {
-                        Text(category.isDefault ? String(syncaLocalized: "message_category.default_badge") : category.name)
-                    } else { Text("collections.title") }
-                }.lineLimit(1).truncationMode(.tail)
+                Text(name).lineLimit(1).truncationMode(.tail)
                     .frame(maxWidth: toolbarTitleMaximumWidth, alignment: .leading)
-                Image(systemName: "chevron.down").font(.caption2)
+                if count > 0 {
+                    Text("\(count)").font(.caption.weight(.semibold)).monospacedDigit()
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                        .foregroundStyle(Color.primary.opacity(0.85)).padding(.horizontal, 6)
+                        .frame(minWidth: min(categoryBadgeDiameter, Self.libraryToolbarBadgeMaximumDiameter),
+                               minHeight: min(categoryBadgeDiameter, Self.libraryToolbarBadgeMaximumDiameter))
+                        .background(badgeColor.opacity(colorScheme == .dark ? 0.24 : 0.14), in: Capsule())
+                        .fixedSize().accessibilityHidden(true)
+                }
+                Image(systemName: "chevron.down").font(.caption2).accessibilityHidden(true)
             }.font(.subheadline.weight(.semibold)).padding(.trailing, 8).frame(minHeight: 44)
                 .fixedSize(horizontal: toolbarTitleMaximumWidth != nil, vertical: false)
-        }.accessibilityLabel(Text("collections.category")).accessibilityIdentifier("collection-category")
+        }
+        .accessibilityLabel(count > 0 ? "\(name)、\(libraryCountLabel(count))" : name)
+        .accessibilityHint(Text("collections.category"))
+        .accessibilityIdentifier("collection-category")
+        .popover(isPresented: $libraryCategoryPresented) {
+            ScrollView {
+                VStack(spacing: 0) {
+                    libraryCategoryRow(nil)
+                    ForEach(syncManager.categories) { libraryCategoryRow($0) }
+                }.padding(4)
+            }
+            .frame(width: 280, height: libraryCategoryMenuHeight)
+            .modifier(CompactCategoryPopover(height: libraryCategoryMenuHeight))
+        }
     }
 
     private var messageContent: some View {
@@ -3701,10 +3762,11 @@ private struct InlineCategoryRow: View {
 }
 
 private struct CompactCategoryPopover: ViewModifier {
+    var height: CGFloat = 220
     @ViewBuilder func body(content: Content) -> some View {
         #if os(iOS)
         if #available(iOS 16.4, *) { content.presentationCompactAdaptation(.popover) }
-        else { content.presentationDetents([.height(220)]) }
+        else { content.presentationDetents([.height(height)]) }
         #else
         content
         #endif

@@ -273,6 +273,8 @@ struct MessageListIndex {
     let byCategory: [String: [SyncaMessage]]
     let todoCount: Int
     let todoCountsByCategory: [String: Int]
+    let libraryCount: Int
+    let libraryCountsByCategory: [String: Int]
 
     init(messages: [SyncaMessage]) {
         ordered = messages.filter { $0.collectedAt == nil && !$0.isDeleted }.sorted {
@@ -290,6 +292,14 @@ struct MessageListIndex {
             }
             if !message.isCleared { total += 1 }
         }
+        var savedTotal = 0
+        var savedCounts: [String: Int] = [:]
+        for message in messages where message.collectedAt != nil && !message.isDeleted {
+            savedTotal += 1
+            if let categoryId = message.categoryId { savedCounts[categoryId, default: 0] += 1 }
+        }
+        libraryCount = savedTotal
+        libraryCountsByCategory = savedCounts
         byCategory = buckets
         todoCountsByCategory = counts
         todoCount = total

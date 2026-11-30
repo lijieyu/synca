@@ -569,6 +569,7 @@
     "failed": "暂时无法加载连接信息，请重试。"
   },
   "collections": {
+    "record_count": "{{count}} 条资料",
     "title": "资料库",
     "category": "资料库分类",
     "all": "全部分类",

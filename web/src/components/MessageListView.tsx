@@ -10,7 +10,7 @@ import { shortcutAria, shortcutLabels } from '../utils/appShortcuts';
 import type { ShortcutCommand } from '../utils/appShortcuts';
 import { MobileCategoryDrawer } from './MobileCategoryDrawer';
 import { SettingsSurface } from './SettingsSurface';
-import { recordsInArea, taskCounts } from '../utils/collections';
+import { recordsInArea, taskCounts, libraryCounts } from '../utils/collections';
 import { Check, PanelLeft, X, Tags, LockKeyhole, NotebookPen } from 'lucide-react';
 import { categoryEditPatch } from '../utils/categoryEdit';
 import { AppLoading } from './AppLoading';
@@ -313,6 +313,7 @@ export const MessageListView: React.FC = () => {
   const filteredMessages = useMemo(() => recordsInArea(messages, showCollections,
     (showCollections ? collectionCategory : selectedCategoryId) === ALL_CATEGORY_ID ? undefined : (showCollections ? collectionCategory : selectedCategoryId)),
     [messages, showCollections, collectionCategory, selectedCategoryId]);
+  const collectionCounts = useMemo(() => libraryCounts(messages), [messages]);
   const counts = useMemo(() => taskCounts(messages), [messages]);
   const todoCountByCategoryId = counts.categories;
   const allTodoCount = counts.total;
@@ -775,7 +776,7 @@ export const MessageListView: React.FC = () => {
             </h1>
             <span id="scratch-header-time" hidden={!showScratchpad}/>
             {!showScratchpad && (showCollections ? (
-              <CategoryAssignmentMenu categories={categories} categoryId={collectionCategory} allCategoryId={ALL_CATEGORY_ID}
+              <CategoryAssignmentMenu categories={categories} categoryId={collectionCategory} allCategoryId={ALL_CATEGORY_ID} counts={collectionCounts}
                 onChange={id => { setCollectionCategory(id); setSearchTarget(null); }} />
             ) : (
               <p className="stream-summary">

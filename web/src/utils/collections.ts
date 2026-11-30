@@ -8,3 +8,14 @@ export function taskCounts(records: readonly RecordArea[]) {
  for(const record of records){if(record.isDeleted || record.collectedAt || record.isCleared)continue;total++;if(record.categoryId)categories[record.categoryId]=(categories[record.categoryId]??0)+1;}
  return {total,categories};
 }
+
+/** Counts the full synced library, not the filtered or mounted list. */
+export function libraryCounts(records: readonly RecordArea[]) {
+ const categories: Record<string, number> = {}; let total = 0;
+ for (const record of records) {
+  if (record.isDeleted || !record.collectedAt) continue;
+  total++;
+  if (record.categoryId) categories[record.categoryId] = (categories[record.categoryId] ?? 0) + 1;
+ }
+ return { total, categories };
+}
