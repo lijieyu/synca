@@ -599,3 +599,6 @@
 "scratch.save_failed" = "暫未儲存成功，內容已保留在本機。";
 
 "collections.record_count" = "%d 筆資料";
+
+"collections.section_expanded" = "已展開";
+"collections.section_collapsed" = "已收合";

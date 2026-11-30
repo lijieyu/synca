@@ -39,6 +39,39 @@ final class LibraryCountsTests: XCTestCase {
         app.terminate()
     }
 
+    @MainActor
+    func testLibraryAndTasksShareCategoryFeed() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-appLanguage", "zh-Hans"]
+        app.launch()
+        let drawer = app.buttons["phone-categories"]
+        XCTAssertTrue(drawer.waitForExistence(timeout: 15))
+        let toggle = app.buttons["inline-library-toggle"]
+        XCTAssertFalse(toggle.exists, "All is a tasks-only view")
+        drawer.tap()
+        app.buttons["drawer-category-0"].tap()
+
+        let saved = app.otherElements["qa-record-saved-0"]
+        let task = app.otherElements["qa-record-0"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertTrue(saved.isHittable)
+        XCTAssertTrue(task.isHittable)
+        XCTAssertLessThan(saved.frame.minY, task.frame.minY)
+        XCTAssertTrue((toggle.value as? String)?.contains("1 条资料") == true)
+        shot("inline-library-expanded")
+
+        toggle.tap()
+        XCTAssertFalse(saved.exists)
+        XCTAssertTrue(task.isHittable)
+        shot("inline-library-collapsed")
+        toggle.tap()
+        XCTAssertTrue(saved.waitForExistence(timeout: 5))
+
+        drawer.tap()
+        app.buttons["drawer-category-2"].tap()
+        XCTAssertFalse(toggle.exists, "A category without saved records has no disclosure")
+    }
+
     func testLight() { checkCounts(appearance: "light") }
     func testDark() { checkCounts(appearance: "dark") }
     func testLargeText() { checkCounts(appearance: "dark", large: true) }

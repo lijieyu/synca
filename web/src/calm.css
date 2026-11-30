@@ -27,16 +27,16 @@
 .calm-sidebar .category-chip::before { content:''; width:8px; height:8px; flex:0 0 8px; border-radius:50%; background:var(--category-accent); }
 .calm-sidebar .category-todo-badge { margin-left:auto; background:transparent; color:var(--text-secondary); }
 .calm-sidebar .category-add-btn { width:auto; height:auto; min-height:44px; justify-content:flex-start; padding:10px 12px; gap:8px; border:0; background:transparent; color:var(--text-secondary); margin-top:8px; }
-.calm-main { --stream-max-width:880px; min-width:0; flex:1; display:flex; flex-direction:column; }
+.calm-main { --stream-max-width:880px; --stream-inline-inset:max(28px, calc((100% - var(--stream-max-width)) / 2)); min-width:0; flex:1; display:flex; flex-direction:column; }
 .calm-shell .calm-main > .header { min-height:96px; height:auto; flex:none; flex-wrap:nowrap; gap:12px; padding:20px 28px; background:var(--bg-color); }
 .stream-heading { display:flex; align-items:center; flex-wrap:wrap; gap:2px 12px; min-width:0; flex:1; }
 .calm-main .header-actions { flex:none; gap:4px; }
 .stream-heading h1 { min-width:0; max-width:100%; font-size:23px; font-weight:650; letter-spacing:-.5px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .stream-summary { display:flex; flex-wrap:wrap; gap:2px 5px; max-width:100%; margin:0; font-size:12px; color:var(--text-secondary); }
-.calm-main .message-list { min-height:0; overscroll-behavior:contain; padding:12px max(28px, calc((100% - var(--stream-max-width)) / 2)); gap:0; }
+.calm-main .message-list { min-height:0; overscroll-behavior:contain; padding:12px var(--stream-inline-inset); gap:0; }
 .calm-main .message-bubble { padding:22px 0; border:0; border-bottom:1px solid var(--border-color); border-radius:0; background:transparent; box-shadow:none; gap:11px; }
 .calm-main .message-content, .calm-main .scratch-editor { line-height:1.65; font-size:14px; }
-.calm-main .input-bar { margin:12px max(28px, calc((100% - var(--stream-max-width)) / 2)) 24px; border:1px solid var(--border-color); border-radius:14px; background:var(--panel-bg-color); box-shadow:0 3px 18px #20203005; }
+.calm-main .input-bar { margin:12px var(--stream-inline-inset) 24px; border:1px solid var(--border-color); border-radius:14px; background:var(--panel-bg-color); box-shadow:0 3px 18px #20203005; }
 .calm-main .header-btn { min-width:44px; min-height:44px; }
 .calm-main .header-btn:disabled { opacity:.35; cursor:default; }
 .calm-shell button:focus-visible,.calm-shell select:focus-visible { outline:2px solid var(--accent-color); outline-offset:2px; }
@@ -417,3 +417,42 @@ body.sidebar-resizing,body.sidebar-resizing * { cursor:col-resize!important; use
 .category-assignment-menu .category-color-dot { flex:none; width:8px; height:8px; }
 .category-assignment-menu:not(.settings-choice-menu) button { padding-inline-start:12px; }
 .category-menu-icon { flex:0 0 16px; width:16px; display:grid; place-items:center; color:var(--text-secondary); }
+
+.inline-library-toggle {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  width:100%;
+  min-height:44px;
+  padding:6px 8px;
+  border:0;
+  border-radius:6px;
+  background:transparent;
+  color:var(--text-main);
+  font:inherit;
+  text-align:start;
+  cursor:pointer;
+}
+.inline-library-count,
+.inline-library-chevron { color:var(--text-secondary); }
+.inline-library-count { font-variant-numeric:tabular-nums; }
+.inline-library-toggle[aria-expanded="true"] .inline-library-chevron { transform:rotate(180deg); }
+@media (width < 640px) {
+  .inline-library-toggle:is(:hover, :focus-visible) { background:var(--border-color); }
+}
+@media (min-width:640px) {
+  .calm-shell .calm-main > .header.task-stream-header { padding-inline-start:var(--stream-inline-inset); }
+  .inline-library-toggle {
+    width:fit-content;
+    gap:6px;
+    padding-inline-start:0;
+    color:var(--text-secondary);
+    font-size:13px;
+    font-weight:600;
+  }
+  .inline-library-toggle > svg:first-child { width:14px; height:14px; }
+  .inline-library-chevron { width:12px; height:12px; }
+  .inline-library-count { font-size:12px; font-weight:400; }
+  .inline-library-toggle:is(:hover, :focus-visible) { color:var(--text-main); }
+  .inline-library-toggle:is(:hover, :focus-visible) .inline-library-chevron { color:inherit; }
+}

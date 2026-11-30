@@ -20,8 +20,54 @@ try {
  await page.evaluate(async()=>{const {default:i18n}=await import('/src/i18n.ts');await i18n.changeLanguage('zh-Hans');});
  const css=await fs.readFile('desktop/ui/window.css','utf8');
  for(const platform of ['mac-window','win-window','web'])for(const dark of [false,true]){
+  await page.setViewportSize({width:dark ? 1120 : 1440,height:800});
   await page.evaluate(({platform,dark})=>{document.documentElement.classList.remove('mac-window','win-window');if(platform!=='web')document.documentElement.classList.add(platform);document.documentElement.dataset.appearance=dark?'dark':'light';},{platform,dark});
   if(!await page.locator('#native-window-style').count())await page.addStyleTag({content:css}).then(s=>s.evaluate(el=>el.id='native-window-style'));
+  const inline = page.locator('.inline-library-toggle');
+  await page.locator('.category-chip').filter({hasText:'Work'}).click();
+  await page.waitForFunction(() => {
+   const feed = document.querySelector('.message-list');
+   return feed.scrollHeight - feed.scrollTop - feed.clientHeight < 5;
+  });
+  const libraryRow = page.locator('#inline-library-records [data-message-id="library"]');
+  assert.equal(await libraryRow.locator('.message-copy').count(), 1, 'reuse the library row actions');
+  assert.equal(await libraryRow.getByRole('button',{name:/^(标记完成|取消完成)$/}).count(), 0);
+  assert.match(await page.locator('.stream-summary').textContent(), /18 条待处理/);
+  await page.locator('.message-list').hover();
+  await page.mouse.wheel(0, -5000);
+  await inline.waitFor();
+  assert.equal(await inline.getAttribute('aria-expanded'), 'true');
+  const streamLeft = await page.evaluate(() => {
+   const selectors = ['.stream-heading h1', '.inline-library-toggle > svg:first-child',
+    '#inline-library-records .message-content', '[data-message-id="record-0"] .message-content',
+    '.calm-main .input-bar'];
+   return selectors.map(selector => document.querySelector(selector).getBoundingClientRect().left);
+  });
+  assert(Math.max(...streamLeft)-Math.min(...streamLeft)<1,
+   `${platform}: category title, library lock, both record bodies and composer share the left edge: ${streamLeft}`);
+  const restingColor = await inline.evaluate(button => getComputedStyle(button).color);
+  await inline.hover();
+  const hover = await inline.evaluate(button => {
+   const style = getComputedStyle(button);
+   return {background:style.backgroundColor, color:style.color, fontSize:style.fontSize,
+    width:button.offsetWidth, columnWidth:button.parentElement.clientWidth};
+  });
+  assert.equal(hover.background, 'rgba(0, 0, 0, 0)', 'hover does not paint a bar');
+  assert.notEqual(hover.color, restingColor, 'hover emphasizes the label');
+  assert.equal(hover.fontSize, '13px');
+  assert(hover.width < hover.columnWidth, 'hit area follows the label');
+  await page.screenshot({path:path.join(out,platform+'-'+(dark?'dark':'light')+'-inline-library.png')});
+  await inline.press('Space');
+  assert.equal(await inline.evaluate(button => getComputedStyle(button).outlineStyle), 'solid');
+  assert.equal(await inline.getAttribute('aria-expanded'), 'false');
+  assert.equal(await libraryRow.count(), 0);
+  assert.equal(await page.locator('[data-message-id="record-0"]').count(), 1);
+  await inline.click();
+  assert.equal(await libraryRow.count(), 1);
+  await page.locator('.category-chip').filter({hasText:'Ideas'}).click();
+  assert.equal(await inline.count(), 0);
+  await page.locator('.category-all').click();
+  assert.equal(await inline.count(), 0);
   await page.getByRole('button',{name:/^(资料库|Library)$/}).click();
   const trigger=page.locator('.collection-heading .category-assignment-trigger');
   if(platform!=='web'){

@@ -599,3 +599,6 @@
 "scratch.save_failed" = "暂未保存成功，内容已保留在本机。";
 
 "collections.record_count" = "%d 条资料";
+
+"collections.section_expanded" = "已展开";
+"collections.section_collapsed" = "已收起";
