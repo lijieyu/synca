@@ -729,12 +729,15 @@ struct MessageListView: View {
             libraryCategoryPresented = false
         } label: {
             HStack(spacing: 10) {
-                if let category {
-                    Circle().fill(categoryDisplayColor(category.color, hex: category.colorHex))
-                        .frame(width: 8, height: 8).accessibilityHidden(true)
-                } else {
-                    Color.clear.frame(width: 8, height: 8).accessibilityHidden(true)
-                }
+                Group {
+                    if let category {
+                        Circle().fill(categoryDisplayColor(category.color, hex: category.colorHex))
+                            .frame(width: 8, height: 8)
+                    } else {
+                        Image(systemName: "square.grid.2x2")
+                            .font(.system(size: 16)).foregroundStyle(.secondary)
+                    }
+                }.frame(width: 16).accessibilityHidden(true)
                 Text(name).lineLimit(2).multilineTextAlignment(.leading)
                 Spacer(minLength: 8)
                 if count > 0 { Text("\(count)").monospacedDigit().foregroundStyle(.secondary).fixedSize() }
@@ -744,7 +747,7 @@ struct MessageListView: View {
                     .frame(width: 18).accessibilityHidden(true)
             }
             .font(.body).foregroundStyle(.primary)
-            .padding(.horizontal, 20).padding(.vertical, 8)
+            .padding(.leading, 24).padding(.trailing, 20).padding(.vertical, 8)
             .frame(minHeight: libraryCategoryRowHeight).contentShape(Rectangle())
         }.buttonStyle(.plain)
             .accessibilityLabel(count > 0 ? "\(name)、\(libraryCountLabel(count))" : name)

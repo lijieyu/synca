@@ -12,3 +12,11 @@
 - [x] Separate Web record/note code and table surfaces from selection. Keep native gray surfaces and align the native note/inline-code treatment.
 - [x] Verify actual Electron Mac/Windows/Web styles in both themes; capture neutral record and note samples. Reuse one existing iPhone simulator for both themes and large text, then shut it down.
 - [x] Inspect screenshots, build affected code, local commit and Preview-only deployment. No TF or production deployment.
+
+## Approved follow-up: overview icon and wider leading inset
+
+- Replace the empty all-category slot with the existing neutral four-square overview symbol.
+- Use a fixed 16px/pt icon slot, with 8px/pt category dots centered inside.
+- Desktop effective leading inset: 20px; iOS: 24pt. Preserve trailing count/check spacing.
+- Apply the desktop alignment to record category submenus as well.
+- Verify light/dark, keyboard/count behavior, native large text; commit locally and deploy Preview only.

@@ -187,7 +187,7 @@
 .category-color-dot { width:8px; height:8px; flex:0 0 8px; border-radius:50%; background:var(--category-accent,var(--text-secondary)); }
 .category-assignment-menu { font-size:12px; position:fixed; box-sizing:border-box; width:max-content; min-width:min(140px,calc(100vw - 16px)); max-width:min(180px,calc(100vw - 16px)); max-height:min(420px, calc(100dvh - 16px)); overflow:auto; z-index:40; padding:8px; border:1px solid var(--border-color); border-radius:10px; background:var(--card-bg-color); box-shadow:0 8px 24px #0002; }
 .category-assignment-menu button { display:flex; align-items:center; gap:8px; width:100%; min-height:36px; padding:8px; border:0; border-radius:6px; background:transparent; color:var(--text-main); font:inherit; text-align:left; cursor:pointer; }
-.category-assignment-menu button > span:not(.category-color-dot) { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.category-assignment-menu button > span:not(.category-color-dot):not(.category-menu-icon) { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .category-assignment-menu button > svg { flex-shrink:0; color:var(--accent-color); }
 .category-assignment-menu button:is(:hover,:focus-visible) { background:var(--selection-bg); }
 
@@ -415,4 +415,5 @@ body.sidebar-resizing,body.sidebar-resizing * { cursor:col-resize!important; use
 }
 
 .category-assignment-menu .category-color-dot { flex:none; width:8px; height:8px; }
-.category-assignment-menu .category-dot-placeholder { visibility:hidden; }
+.category-assignment-menu:not(.settings-choice-menu) button { padding-inline-start:12px; }
+.category-menu-icon { flex:0 0 16px; width:16px; display:grid; place-items:center; color:var(--text-secondary); }

@@ -32,10 +32,18 @@ try {
   assert.match(await trigger.getAttribute('aria-label'),/1 saved record|1 条资料|1 筆資料/);
   await trigger.click();await page.getByRole('menu').waitFor();
   assert.deepEqual(await page.locator('.library-menu-count').allTextContents(),['1','','1','']);
-  const names=await page.locator('.category-assignment-menu button > span:not(.category-color-dot)').evaluateAll(els=>els.map(el=>el.getBoundingClientRect().left));
+  const names=await page.locator('.category-assignment-menu .category-menu-label').evaluateAll(els=>els.map(el=>el.getBoundingClientRect().left));
   assert(Math.max(...names)-Math.min(...names)<1,'all-category and category names align');
   const menuPadding=await page.getByRole('menu').evaluate(el=>getComputedStyle(el).paddingTop);
   assert.equal(menuPadding,'8px');
+  const geometry=await page.locator('.category-assignment-menu').evaluate(menu=>{
+   const row=menu.querySelector('button');const icon=row.querySelector('.category-menu-icon');
+   return {inset:icon.getBoundingClientRect().left-menu.getBoundingClientRect().left-menu.clientLeft,
+    iconWidth:icon.getBoundingClientRect().width, overview:!!icon.querySelector('svg'),
+    rightPadding:getComputedStyle(row).paddingRight};
+  });
+  assert.deepEqual(geometry,{inset:20,iconWidth:16,overview:true,rightPadding:'8px'});
+
   const columns=await page.locator('.library-menu-count').evaluateAll(els=>els.filter(el=>el.textContent).map(el=>el.getBoundingClientRect().right));
   assert(Math.max(...columns)-Math.min(...columns)<1,'menu numbers align independently of checkmarks');
   await page.getByRole('menuitemradio').last().click();
