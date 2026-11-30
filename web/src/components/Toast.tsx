@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import './Toast.css';
 
@@ -10,14 +10,14 @@ interface Props {
   variant?: 'success' | 'error';
 }
 
-export const Toast: React.FC<Props> = ({ message, visible, onClose, duration = 2000, variant = 'success' }) => {
+export const Toast: React.FC<Props> = ({ message, visible, onClose, variant = 'success', duration = variant === 'success' ? 1500 : 2000 }) => {
   const notice = useRef<HTMLDivElement>(null);
+  const dismiss = useEffectEvent(onClose);
   useEffect(() => {
-    if (visible) {
-      const timer = setTimeout(onClose, duration);
-      return () => clearTimeout(timer);
-    }
-  }, [visible, message, onClose, duration]);
+    if (!visible) return;
+    const timer = setTimeout(() => dismiss(), duration);
+    return () => clearTimeout(timer);
+  }, [visible, message, duration]);
 
   useLayoutEffect(() => {
     if (!visible || !notice.current) return;

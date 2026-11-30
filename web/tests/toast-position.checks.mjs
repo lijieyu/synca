@@ -1,4 +1,23 @@
 export async function toastPositionChecks({fixture,check,assert,out}) {
+ await check('toast timer survives a changed close callback',async()=>{
+  const f=await fixture(),p=f.page;
+  try {
+   const now=Date.now();
+   await p.clock.install({time:now});
+   await p.clock.pauseAt(now+1000);
+   const show=()=>p.evaluate(async()=>(await import('/tests/toast-fixture.tsx')).showToast('Saved','success',{}));
+   await show();
+   const toast=p.locator('.app-toast:visible').filter({hasText:'Saved'});
+   await toast.waitFor();
+   await p.clock.runFor(1100);
+   await show(); // Same message and component, newly allocated onClose.
+   await p.clock.runFor(390);
+   assert.equal(await toast.count(),1);
+   await p.clock.runFor(60);
+   await toast.waitFor({state:'hidden'});
+   assert.deepEqual(f.errors,[]);
+  } finally {await f.ctx.close();}
+ });
  for(const desktop of [false,'macOS'])for(const [width,height] of [[1280,800],[640,500]])await check(`unified toast ${desktop||'Web'} ${width}`,async()=>{
   const f=await fixture(width,height,desktop),p=f.page;
   try{
