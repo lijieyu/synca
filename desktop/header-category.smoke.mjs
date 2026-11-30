@@ -93,7 +93,9 @@ try {
   const columns=await page.locator('.library-menu-count').evaluateAll(els=>els.filter(el=>el.textContent).map(el=>el.getBoundingClientRect().right));
   assert(Math.max(...columns)-Math.min(...columns)<1,'menu numbers align independently of checkmarks');
   await page.getByRole('menuitemradio').last().click();
-  assert.equal(await trigger.locator('.library-count-badge').count(),0,'zero category stays selectable without badge');assert.equal(await trigger.getAttribute('aria-expanded'),'false');
+  assert.equal(await trigger.locator('.library-count-badge').textContent(),'0','selected empty category shows zero');
+  assert.match(await trigger.getAttribute('aria-label'),/0 saved records|0 条资料|0 筆資料/);
+  assert.equal(await trigger.getAttribute('aria-expanded'),'false');
   await trigger.press('ArrowDown');await page.getByRole('menu').waitFor();
   await page.screenshot({path:path.join(out,platform+'-'+(dark?'dark':'light')+'.png')});
   await page.keyboard.press('Escape');assert.equal(await trigger.getAttribute('aria-expanded'),'false');

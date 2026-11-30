@@ -40,9 +40,9 @@ export function CategoryAssignmentMenu({ categories, categoryId, allCategoryId, 
     categories.map(category => ({ id: category.id, label: label(category), category }));
   if (allCategoryId) options.unshift({ id: allCategoryId, label: t('collections.all') });
   const countFor = (id: string) => counts ? (id === allCategoryId ? counts.total : counts.categories[id] ?? 0) : 0;
-  const accessibleLabel = (option: typeof options[number]) => {
+  const accessibleLabel = (option: typeof options[number], showZero = false) => {
     const count = countFor(option.id);
-    return count > 0 ? `${option.label} · ${t('collections.record_count', { count })}` : option.label;
+    return counts && (showZero || count > 0) ? `${option.label} · ${t('collections.record_count', { count })}` : option.label;
   };
   const selected = options.find(option => option.id === categoryId);
   const menuLabel = t(allCategoryId ? 'collections.category' : 'storage.message_category');
@@ -66,12 +66,12 @@ export function CategoryAssignmentMenu({ categories, categoryId, allCategoryId, 
   return <div className="category-assignment" ref={root} onBlur={event => {
     if (!event.currentTarget.contains(event.relatedTarget) && !menu.current?.contains(event.relatedTarget)) setOpen(false);
   }}>
-    <button type="button" ref={trigger} className="category-assignment-trigger" disabled={disabled} aria-label={selected ? `${menuLabel} · ${accessibleLabel(selected)}` : menuLabel}
+    <button type="button" ref={trigger} className="category-assignment-trigger" disabled={disabled} aria-label={selected ? `${menuLabel} · ${accessibleLabel(selected, true)}` : menuLabel}
       title={selected?.label}
       aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined} onClick={() => setOpen(!open)}
       onKeyDown={event => { if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setOpen(true); } }}>
       {selected?.category && categoryDot(selected.category)}{selected && <span>{selected.label}</span>}
-      {selected && countFor(selected.id) > 0 && <b className="library-count-badge" style={selected.category ? categoryStyle(selected.category.colorHex, selected.category.color) : undefined} aria-hidden="true">{countFor(selected.id)}</b>}<ChevronDown size={12} aria-hidden="true" />
+      {selected && counts && <b className="library-count-badge" style={selected.category ? categoryStyle(selected.category.colorHex, selected.category.color) : undefined} aria-hidden="true">{countFor(selected.id)}</b>}<ChevronDown size={12} aria-hidden="true" />
     </button>
     {open && createPortal(<div ref={menu} style={position} className="category-assignment-menu" id={menuId} role="menu" aria-label={menuLabel} data-library-counts={counts ? true : undefined} onKeyDown={event => {
       const nodes = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role=menuitemradio]')];
