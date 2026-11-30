@@ -127,7 +127,9 @@ struct MessageBubbleView: View {
                     #endif
                     if message.collectedAt == nil {
                         Button { Task { await SyncManager.shared.collectMessage(message) } } label: {
-                            Image("LibraryLock").resizable().scaledToFit().frame(width: 18, height: 18).frame(width: actionTargetSize, height: actionTargetSize)
+                            Image("LibraryLock").resizable().scaledToFit().frame(width: 18, height: 18)
+                                .frame(width: actionTargetSize, height: actionTargetSize)
+                                .contentShape(Rectangle())
                         }.buttonStyle(.plain).foregroundStyle(.secondary)
                          .disabled(message.isAttachmentExpired)
                          .accessibilityLabel(Text("collections.move"))
@@ -146,6 +148,9 @@ struct MessageBubbleView: View {
         .contentShape(Rectangle())
         #endif
         .contextMenu { messageContextMenu }
+        #if os(iOS)
+        .menuOrder(.fixed)
+        #endif
         .alert("image_preview.save_failed", isPresented: Binding(
             get: { photoSaveError != nil }, set: { if !$0 { photoSaveError = nil } }
         )) {
@@ -417,11 +422,6 @@ struct MessageBubbleView: View {
             }
         }
         #else
-        if message.collectedAt == nil {
-            Button { Task { await SyncManager.shared.collectMessage(message) } } label: {
-                Label("collections.move", image: "LibraryLock")
-            }.disabled(message.isAttachmentExpired)
-        }
         if message.type == .text {
             if message.canEditText, let onEdit {
                 Button(action: onEdit) { Label("message_edit.title", image: "EditOutline") }
@@ -431,6 +431,7 @@ struct MessageBubbleView: View {
             } label: {
                 Label("common.copy", image: "CopyOutline")
             }.disabled(!canCopyRecord)
+            moveToLibraryMenuItem
             
             Divider()
             
@@ -451,6 +452,7 @@ struct MessageBubbleView: View {
             } label: {
                 Label("common.save", image: "DownloadOutline")
             }
+            moveToLibraryMenuItem
 
             #if os(macOS)
             Button { self.openWithPreview(url: url) } label: { Label("message_bubble.open_with_preview", systemImage: "eye") }
@@ -475,6 +477,7 @@ struct MessageBubbleView: View {
             } label: {
                 Label("common.save", image: "DownloadOutline")
             }
+            moveToLibraryMenuItem
 
             #if os(macOS)
             Button {
@@ -501,9 +504,23 @@ struct MessageBubbleView: View {
             Button { showDeleteConfirm = true } label: {
                 Label("common.delete", image: "DeleteOutline")
             }
+            moveToLibraryMenuItem
+        } else {
+            moveToLibraryMenuItem
         }
         #endif
     }
+
+    #if os(iOS)
+    @ViewBuilder
+    private var moveToLibraryMenuItem: some View {
+        if message.collectedAt == nil {
+            Button { Task { await SyncManager.shared.collectMessage(message) } } label: {
+                Label("collections.move", image: "LibraryLock")
+            }.disabled(message.isAttachmentExpired)
+        }
+    }
+    #endif
     
     #if os(macOS)
     @ViewBuilder

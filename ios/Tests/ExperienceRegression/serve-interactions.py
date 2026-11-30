@@ -1,4 +1,4 @@
-"""Loopback-only category writes and image completion for the isolated UI fixture."""
+"""Loopback-only category writes and record actions for the isolated UI fixture."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import json, sys, struct, zlib, time
@@ -36,5 +36,12 @@ class Handler(BaseHTTPRequestHandler):
         if len(parts)==3 and parts[0]=='messages' and parts[2]=='completion' and parts[1] in records:
             record=dict(records[parts[1]],isCleared=data['isCleared'],updatedAt='2026-11-24T09:00:00.000Z')
             records[parts[1]]=record; self.send(200,record)
+        elif len(parts)==3 and parts[0]=='messages' and parts[2]=='collect' and parts[1] in records:
+            record=records[parts[1]]
+            if data.get('expectedUpdatedAt') != record['updatedAt']:
+                self.send(409,{'error':'message_version_conflict'}); return
+            collected_at='2026-11-24T09:00:00.000Z'
+            updated=dict(record,collectedAt=collected_at,updatedAt=collected_at)
+            self.send(200,updated)
         else: self.send(404,{'error':'fixture_not_implemented'})
 ThreadingHTTPServer(('127.0.0.1',54671),Handler).serve_forever()
