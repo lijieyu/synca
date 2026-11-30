@@ -781,7 +781,7 @@ export const MessageListView: React.FC = () => {
         onDelete={() => setCategoryManagerDeleteTarget({ ...menuCategory, clientId: menuCategory.id })} />}
       {compact ? <MobileCategoryDrawer open={drawerOpen} onClose={()=>setDrawerOpen(false)}>{sidebar}</MobileCategoryDrawer> : sidebar}
       <main className="calm-main">
-        <header className="header">
+        <header className={!showCollections && !showScratchpad ? 'header task-stream-header' : 'header'}>
           {!compact && <SyncFeedback sequence={syncSequence} label={t('message_list.sync_success', 'Synced')}/>}
           <div className={`stream-heading${showCollections && !showScratchpad ? ' collection-heading' : ''}`}>
             <h1 title={heading} aria-label={compact ? heading : undefined}>

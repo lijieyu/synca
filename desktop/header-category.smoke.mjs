@@ -20,6 +20,7 @@ try {
  await page.evaluate(async()=>{const {default:i18n}=await import('/src/i18n.ts');await i18n.changeLanguage('zh-Hans');});
  const css=await fs.readFile('desktop/ui/window.css','utf8');
  for(const platform of ['mac-window','win-window','web'])for(const dark of [false,true]){
+  await page.setViewportSize({width:dark ? 1120 : 1440,height:800});
   await page.evaluate(({platform,dark})=>{document.documentElement.classList.remove('mac-window','win-window');if(platform!=='web')document.documentElement.classList.add(platform);document.documentElement.dataset.appearance=dark?'dark':'light';},{platform,dark});
   if(!await page.locator('#native-window-style').count())await page.addStyleTag({content:css}).then(s=>s.evaluate(el=>el.id='native-window-style'));
   const inline = page.locator('.inline-library-toggle');
@@ -36,6 +37,14 @@ try {
   await page.mouse.wheel(0, -5000);
   await inline.waitFor();
   assert.equal(await inline.getAttribute('aria-expanded'), 'true');
+  const streamLeft = await page.evaluate(() => {
+   const selectors = ['.stream-heading h1', '.inline-library-toggle > svg:first-child',
+    '#inline-library-records .message-content', '[data-message-id="record-0"] .message-content',
+    '.calm-main .input-bar'];
+   return selectors.map(selector => document.querySelector(selector).getBoundingClientRect().left);
+  });
+  assert(Math.max(...streamLeft)-Math.min(...streamLeft)<1,
+   `${platform}: category title, library lock, both record bodies and composer share the left edge: ${streamLeft}`);
   await page.screenshot({path:path.join(out,platform+'-'+(dark?'dark':'light')+'-inline-library.png')});
   await inline.click();
   assert.equal(await inline.getAttribute('aria-expanded'), 'false');
