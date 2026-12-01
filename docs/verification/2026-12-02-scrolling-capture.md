@@ -45,5 +45,30 @@ User reports immediate `Move back to the selected window to continue` after star
 - Native `resume` only activates/warps to the selection when event posting is allowed. With posting denied, the pointer can remain on the toolbar outside the selection. `ScrollSession.step` previously tested `valid` first and replaced the actual permission failure with the target warning indefinitely.
 - Regression added for `allowed:false, valid:false`, including recovery of manual capture once the pointer returns. Failed before the fix, passes afterwards. 18 scrolling tests and six toolbar/browser scaling cases pass.
 - Replaced the long-capture toolbar glyph with rounded page outline/text strokes and an external downward arrow.
-- Apple documents that posting mouse/keyboard events to another app with CGEventPost is incompatible with App Sandbox: https://developer.apple.com/library/archive/documentation/Security/Conceptual/AppSandboxDesignGuide/DesigningYourSandbox/DesigningYourSandbox.html . Current helper inherits the MAS app sandbox. Do not suggest that enabling Accessibility alone makes this MAS implementation support automatic scrolling.
-- Product decision requested: Mac MAS manual scrolling with automatic stitching, Windows automatic; alternatively evaluate separate Mac distribution. The diagnostic fix does NOT make signed MAS automatic scrolling work. No replacement/TF/production release of this fix yet.
+- Superseded interpretation: the archived sandbox guide was previously used to infer event posting was categorically unavailable in MAS. This inference was incorrect: Apple DTS explicitly confirms a sandbox-compatible PostEvent privilege in https://developer.apple.com/forums/thread/789896 (June/October 2025). See the research addendum below. The denial above establishes missing access, not platform impossibility.
+- Automatic scrolling remains the required Mac product behavior. The diagnostic fix alone does NOT make signed MAS automatic scrolling work. No replacement/TF/production release of this fix yet.
+
+## Automatic scrolling feasibility correction (2026-12-02)
+
+### Primary evidence and identified implementation gap
+
+- Apple DTS thread 789896 explicitly distinguishes PostEvent from full Accessibility. CGEvent.post is sandbox-compatible with its own permission, shown under Accessibility in System Settings. The engineer specifies CGPreflightPostEventAccess and CGRequestPostEventAccess for checking/requesting it. Full AXUIElement access is a different capability.
+- Current `desktop/native/scroll-input.m` only calls CGPreflightPostEventAccess. When false it prevents resume and event posting, and never calls CGRequestPostEventAccess. Therefore the system's implicit first-event permission prompt cannot occur either. Opening System Settings alone is not an implemented permission-request flow.
+- Public source corroboration: Murmur commit `6ae112f8ecd0f37f93b1002eeeee1c753601383f`, `Sources/Murmur/TextPaster.swift`, explicitly checks/requests PostEvent then posts events; `Murmur.entitlements` enables app-sandbox and `build-mas.sh` uses these entitlements. This is source evidence, not proof of successful Store review or scroll-wheel execution.
+- Automatic wheel examples: OpenSS commit `d0a427af12cfeedc6e3533a37e621bb04cfcfd44`, `Sources/OpenSS/Capture.swift`; SnapScreen commit `045a81e9fe4f6b3734afc6398413c933151d5d67`, `Sources/cduyzhShot/ScrollCapture/ScrollCaptureManager.swift`. Both generate pixel wheel CGEvents, wait for rendering, capture and stitch. Do not copy their AX permission gates or infer MAS compatibility from standalone builds.
+
+### Selected route and verification gate
+
+1. Keep automatic scrolling inside the signed Synca MAS app. Explicitly request PostEvent on user initiation; do not request at application launch or repeatedly in the capture loop.
+2. Separate permission acquisition from the timed capture helper protocol. System permission interaction can exceed the helper's two-second timeout. Resume only after rechecking access; recreate the helper if necessary and retain clear permission/target diagnoses.
+3. Compare the current inherited helper with a main-process native bridge under the same stable app identity, using actual signed sandbox builds. Do not assume subprocess permission identity or switching event taps fixes anything.
+4. Require visible movement in a real browser, plus a stitched exported image with continuous row markers; test pause, early finish, permission refusal/recovery, restart, and switching windows. Existing nonsandbox fixtures do not satisfy this gate.
+5. Keep manual takeover optional. An external helper/distribution is a contingency only if the supported in-app route fails verified tests; it is not needed based on current evidence.
+
+### Competitor artifact boundary
+
+- Official ShotScreen download redirects to `https://git.plet.i234.me/Nick/shotscreen/releases/download/v2.0.15/ShotScreen-2.0.15.dmg`.
+- Downloaded DMG SHA-256: `0b028e827b20430f31a2dc246454cb298adeb7688ba9cdf85af287ff8b01ac76`; version 2.0.15, identifier com.shotscreen.app. Mounted read-only; not installed or executed.
+- Ordinary `nm -u` reports CGEventCreateScrollWheelEvent2, CGEventPost, CGEventPostToPid and AX imports. Imports alone do not establish which path scrolling uses. This direct-distribution artifact cannot establish the MAS package's entitlements or behavior.
+- REA CLI `inspect-macho` completed successfully: evidence `ev_445e7434208568a11247c2856f00077b013ee146318652186070777a5bd04816`, executable SHA-256 `6f8d214f0631e0e914b4db1f77cdc11271c1eb5293c33cafe75d35244e65ad22`, arm64, minimum macOS 13.0. Retained output `/tmp/synca-scroll-research/rea-macho.json`. This is static inspection, not decompiled control-flow or runtime evidence.
+- Official product pages advertise automatic scrolling and a sandboxed Store edition: https://shotscreen.app/scrolling-screenshot-mac and https://shotscreen.app/download . These are vendor claims, not our runtime verification.
