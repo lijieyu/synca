@@ -12,6 +12,11 @@ static NSDictionary *windowAt(CGPoint point){
  }return nil;
 }
 int main(int argc,const char **argv){@autoreleasepool{
+ if(argc==2&&!strcmp(argv[1],"--request-permission")){
+  // PostEvent is sandbox-compatible; full AX trust is a different permission.
+  if(!CGPreflightPostEventAccess())CGRequestPostEventAccess();
+  printf("{\"allowed\":%s}\n",CGPreflightPostEventAccess()?"true":"false");return 0;
+ }
  if(argc!=5)return 2;dockPID=[NSRunningApplication runningApplicationsWithBundleIdentifier:@"com.apple.dock"].firstObject.processIdentifier;CGRect region=CGRectMake(atof(argv[1]),atof(argv[2]),atof(argv[3]),atof(argv[4]));
  if(!isfinite(region.origin.x)||!isfinite(region.origin.y)||region.size.width<16||region.size.height<32||region.size.width>20000||region.size.height>20000)return 2;
  CGPoint center=CGPointMake(CGRectGetMidX(region),CGRectGetMidY(region));NSDictionary *original=windowAt(center);

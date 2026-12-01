@@ -1,11 +1,12 @@
 const {BrowserWindow,ipcMain,screen,desktopCapturer,nativeImage,clipboard,ClipboardItem,dialog,shell}=require('electron');
 const {Worker}=require('node:worker_threads'),{createHash}=require('node:crypto'),fs=require('node:fs/promises'),path=require('node:path'),{pathToFileURL}=require('node:url');
 const {createScrollInput}=require('./scroll-input.cjs'),{ScrollSession}=require('./scroll-session.cjs'),{pixels}=require('./geometry.cjs');
+const {requestScrollPermission}=require('./scroll-permission.cjs');
 function installScrollingCapture({preferences,services={},onClosed}){
  let active=null;
  const url=pathToFileURL(path.join(__dirname,'scroll.html')).href;
  function trusted(e){if(!active||e.sender!==active.window.webContents||e.senderFrame!==e.sender.mainFrame||e.senderFrame.url!==url)throw Error('Untrusted scrolling request');return active;}
- function close(){const s=active;active=null;if(!s)return;s.session?.stop();clearTimeout(s.timer);s.input?.close();void s.worker?.terminate();for(const item of s.pending.values()){clearTimeout(item.timer);item.reject(Error('Capture closed'));}s.pending.clear();s.png=null;if(!s.window.isDestroyed())s.window.destroy();onClosed?.();}
+ function close(){const s=active;active=null;if(!s)return;s.permissionAbort?.abort();s.session?.stop();clearTimeout(s.timer);s.input?.close();void s.worker?.terminate();for(const item of s.pending.values()){clearTimeout(item.timer);item.reject(Error('Capture closed'));}s.pending.clear();s.png=null;if(!s.window.isDestroyed())s.window.destroy();onClosed?.();}
  function send(s,value){if(active!==s)return;s.state={...s.state,...value};if(!s.png&&!s.window.isDestroyed())s.window.setSize(520,s.state.reason==='permission'?164:110);if(!s.window.isDestroyed())s.window.webContents.send('capture:scroll-state',s.state);}
  async function start({rect,display,displayId,language}){
   if(active)throw Error('Capture already running');
@@ -31,8 +32,21 @@ function installScrollingCapture({preferences,services={},onClosed}){
     if(!image||image.isEmpty())throw Error('No frame');const crop=image.crop(pixels(rect,image.getSize(),display));const size=crop.getSize(),data=crop.toBitmap();services.metrics?.({image:image.getSize(),display,size,bytes:data.length});return{...size,data,signature:createHash('sha256').update(data).digest('hex')};
    };
    s.session=new ScrollSession({capture:s.capture,match:frame=>s.request({frame}),input:s.input,notify:value=>send(s,value)});
+   s.requestPermission=async()=>{
+    if(s.permissionPending)return s.permissionPending;
+    s.permissionAbort=new AbortController();send(s,{requestingPermission:true});
+    s.permissionPending=(services.requestPermission??requestScrollPermission)({signal:s.permissionAbort.signal});
+    try{return await s.permissionPending;}finally{s.permissionPending=null;if(active===s)send(s,{requestingPermission:false});}
+   };
    await window.loadFile(path.join(__dirname,'scroll.html'));if(active!==s)return;
-   window.showInactive();let resumed=await s.input.resume();if(active!==s)return;s.session.manual=resumed?.manual??null;
+   window.showInactive();
+   const access=await s.input.status();if(active!==s)return;
+   if(process.platform==='darwin'&&!access.allowed){
+    s.session.pause('permission');
+    try{if(await s.requestPermission()&&active===s)s.session.resume();}catch{if(active===s)s.session.pause('permission');}
+    if(active!==s)return;
+   }
+   let resumed=await s.input.resume();if(active!==s)return;s.session.manual=resumed?.manual??null;
    // macOS activates another app asynchronously. Do not mistake that transition for user takeover.
    for(let attempt=0;resumed?.allowed&&!resumed.valid&&attempt<15&&active===s;attempt++){await new Promise(resolve=>setTimeout(resolve,50));if(active!==s)return;resumed=await s.input.status();}
    if(active!==s)return;
@@ -45,8 +59,16 @@ function installScrollingCapture({preferences,services={},onClosed}){
   const s=trusted(e);
   if(action==='cancel'){close();return{ok:true};}
   if(action==='pause'){if(s.png)return{error:true};s.session.pause();return{ok:true};}
-  if(action==='resume'){if(s.png||!s.session.running)return{error:true};await s.input.resume();if(active===s)s.session.resume();return{ok:true};}
-  if(action==='permission'){if(process.platform==='darwin')await shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility');return{ok:true};}
+  if(action==='resume'){if(s.png||!s.session.running||s.permissionPending)return{error:true};const state=await s.input.resume();if(active===s){s.session.manual=state?.manual??s.session.manual;state?.allowed===false?s.session.pause('permission'):s.session.resume();}return{ok:true};}
+  if(action==='permission'){
+   if(process.platform!=='darwin'||s.png||s.permissionPending)return{error:true};
+   try{
+    const allowed=await s.requestPermission();if(active!==s)return{error:true};
+    if(allowed){const state=await s.input.resume();if(active===s){s.session.manual=state?.manual??s.session.manual;state?.allowed===false?s.session.pause('permission'):s.session.resume();}}
+    else await shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility');
+    return{ok:true};
+   }catch{return{error:true};}
+  }
   if(s.actionBusy)return{error:true};s.actionBusy=true;
   try{
    if(action==='done'){
