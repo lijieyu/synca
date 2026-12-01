@@ -36,3 +36,14 @@ Baseline: annotated tag `v1.2.1-pre`, pointing to `0da19c427bfe8a0a8debd9da00147
 3. Move onto another window or leave the selection: no wheel injection into that window.
 4. Finish midway, inspect row continuity, copy or save PNG. Cancelling a save leaves the preview; a successful save remembers its directory.
 5. Reach the bottom or encounter a sticky footer: stop/pause feedback, not a silently corrupted join. Cancel closes all capture controls.
+
+## Installed MAS failure investigation (2026-12-02)
+
+User reports immediate `Move back to the selected window to continue` after starting against a browser; no successful installed capture. Prior successes above were a non-sandboxed Electron document and Windows EDIT control, not a signed MAS-to-browser flow.
+
+- System TCC log for installed `/Applications/Synca.app` 1.2.1 (118.1), responsible PID 7517, helper PID 7767: request `7767.36` at 01:22:40 is `kTCCServicePostEvent`, result `authValue=1, authReason=5` (denied). This is actual user-session evidence, not a fresh successful reproduction.
+- Native `resume` only activates/warps to the selection when event posting is allowed. With posting denied, the pointer can remain on the toolbar outside the selection. `ScrollSession.step` previously tested `valid` first and replaced the actual permission failure with the target warning indefinitely.
+- Regression added for `allowed:false, valid:false`, including recovery of manual capture once the pointer returns. Failed before the fix, passes afterwards. 18 scrolling tests and six toolbar/browser scaling cases pass.
+- Replaced the long-capture toolbar glyph with rounded page outline/text strokes and an external downward arrow.
+- Apple documents that posting mouse/keyboard events to another app with CGEventPost is incompatible with App Sandbox: https://developer.apple.com/library/archive/documentation/Security/Conceptual/AppSandboxDesignGuide/DesigningYourSandbox/DesigningYourSandbox.html . Current helper inherits the MAS app sandbox. Do not suggest that enabling Accessibility alone makes this MAS implementation support automatic scrolling.
+- Product decision requested: Mac MAS manual scrolling with automatic stitching, Windows automatic; alternatively evaluate separate Mac distribution. The diagnostic fix does NOT make signed MAS automatic scrolling work. No replacement/TF/production release of this fix yet.

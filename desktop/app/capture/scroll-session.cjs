@@ -9,7 +9,7 @@ class ScrollSession{
   try{
    const before=await this.input.status();if(!this.running)return;
    if(this.manual!==null&&this.manual!==before.manual)this.pause('manual');this.manual=before.manual;
-   if(!before.valid){this.pause('target');this.stable=null;return;}
+   if(!before.valid){this.pause(before.allowed?'target':'permission');this.stable=null;return;}
    if(!before.allowed&&this.mode==='auto')this.pause('permission');
    const frame=await this.capture();if(!this.running)return;
    const after=await this.input.status();if(!this.running)return;

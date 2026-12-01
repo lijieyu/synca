@@ -8,3 +8,9 @@ test('invalid target and denied injection stay manual',async()=>{const t=setup()
 test('continuously changing content pauses automatic scrolling instead of waiting forever',async()=>{const t=setup();let n=0;t.s.capture=async()=>({signature:String(++n)});for(let i=0;i<14;i++)await t.s.step();assert.equal(t.s.mode,'manual');assert.equal(t.s.reason,'unstable');assert.equal(t.wheels,0);});
 test('permission denied still captures without injecting',async()=>{const t=setup();t.s.input.status=async()=>({valid:true,manual:0,allowed:false});await t.s.step();await t.s.step();assert.equal(t.s.reason,'permission');assert.equal(t.s.height,200);assert.equal(t.wheels,0);});
 test('manual scroll during matching suppresses the pending automatic wheel',async()=>{const t=setup();await t.s.step();t.s.match=async()=>{t.manual();return{kind:'appended',height:200};};await t.s.step();assert.equal(t.wheels,0);assert.equal(t.s.reason,'manual');});
+test('denied input permission is not masked by the cursor still being on the toolbar',async()=>{
+ const t=setup();t.s.input.status=async()=>({valid:false,manual:0,allowed:false});
+ await t.s.step();await t.s.step();assert.equal(t.s.reason,'permission');assert.equal(t.wheels,0);
+ t.s.input.status=async()=>({valid:true,manual:0,allowed:false});
+ await t.s.step();await t.s.step();assert.equal(t.s.height,200);assert.equal(t.wheels,0);
+});
