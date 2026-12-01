@@ -3,23 +3,26 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
+// Dock owns a full-display non-interactive overlay (layer 20); it is not the content window.
+static pid_t dockPID=0;
 static NSDictionary *windowAt(CGPoint point){
  NSArray *list=CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly|kCGWindowListExcludeDesktopElements,kCGNullWindowID));
- for(NSDictionary *w in list){CGRect r;if([w[(id)kCGWindowLayer] intValue]!=0||[w[(id)kCGWindowAlpha] doubleValue]<=0)continue;
+ for(NSDictionary *w in list){CGRect r;if([w[(id)kCGWindowOwnerPID] intValue]==dockPID||[w[(id)kCGWindowLayer] intValue]<0||[w[(id)kCGWindowOwnerPID] intValue]<=0||[w[(id)kCGWindowAlpha] doubleValue]<=0)continue;
   if(CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)w[(id)kCGWindowBounds],&r)&&CGRectContainsPoint(r,point))return w;
  }return nil;
 }
 int main(int argc,const char **argv){@autoreleasepool{
- if(argc!=5)return 2;CGRect region=CGRectMake(atof(argv[1]),atof(argv[2]),atof(argv[3]),atof(argv[4]));
+ if(argc!=5)return 2;dockPID=[NSRunningApplication runningApplicationsWithBundleIdentifier:@"com.apple.dock"].firstObject.processIdentifier;CGRect region=CGRectMake(atof(argv[1]),atof(argv[2]),atof(argv[3]),atof(argv[4]));
  if(!isfinite(region.origin.x)||!isfinite(region.origin.y)||region.size.width<16||region.size.height<32||region.size.width>20000||region.size.height>20000)return 2;
  CGPoint center=CGPointMake(CGRectGetMidX(region),CGRectGetMidY(region));NSDictionary *original=windowAt(center);
  if(!original)return 3;pid_t pid=[original[(id)kCGWindowOwnerPID] intValue];NSNumber *identifier=original[(id)kCGWindowNumber];
  char line[40];while(fgets(line,sizeof(line),stdin)){
   BOOL allowed=CGPreflightPostEventAccess();
-  if(!strncmp(line,"resume",6)&&allowed){[[NSRunningApplication runningApplicationWithProcessIdentifier:pid] activateWithOptions:0];CGWarpMouseCursorPosition(center);}
+  if(!strncmp(line,"resume",6)&&allowed){[[NSRunningApplication runningApplicationWithProcessIdentifier:pid] activateWithOptions:0];CGWarpMouseCursorPosition(center);CGEventRef move=CGEventCreateMouseEvent(NULL,kCGEventMouseMoved,center,kCGMouseButtonLeft);if(move){CGEventPost(kCGSessionEventTap,move);CFRelease(move);}}
   CGEventRef mouse=CGEventCreate(NULL);CGPoint cursor=mouse?CGEventGetLocation(mouse):CGPointMake(-1e9,-1e9);if(mouse)CFRelease(mouse);
   NSDictionary *current=windowAt(center);
-  BOOL valid=CGRectContainsPoint(region,cursor)&&[current[(id)kCGWindowNumber] isEqual:identifier]&&NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier==pid;
+  BOOL valid=CGRectContainsPoint(region,cursor)&&[current[(id)kCGWindowNumber] isEqual:identifier]&&[windowAt(cursor)[(id)kCGWindowNumber] isEqual:identifier]&&NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier==pid;
+  if(getenv("SYNCA_SCROLL_DIAGNOSTICS"))fprintf(stderr,"cursor %.0f %.0f original %u pid %d layer %d front %d center %u cursor-window %u\n",cursor.x,cursor.y,identifier.unsignedIntValue,pid,[original[(id)kCGWindowLayer] intValue],NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier,[current[(id)kCGWindowNumber] unsignedIntValue],[windowAt(cursor)[(id)kCGWindowNumber] unsignedIntValue]);
   BOOL ok=YES;
   if(!strncmp(line,"scroll",6)){
    if(!valid||!allowed)ok=NO;

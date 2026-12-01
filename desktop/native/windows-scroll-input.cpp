@@ -24,7 +24,7 @@ int main(int argc,char **argv){
  std::thread commands([=]{char line[40];while(std::fgets(line,sizeof(line),stdin)){
   if(!std::strncmp(line,"resume",6)){SetForegroundWindow(target);SetCursorPos(center.x,center.y);}
   POINT cursor{};GetCursorPos(&cursor);
-  bool valid=IsWindow(target)&&GetForegroundWindow()==target&&GetAncestor(WindowFromPoint(center),GA_ROOT)==target&&PtInRect(&region,cursor);
+  bool valid=IsWindow(target)&&GetForegroundWindow()==target&&GetAncestor(WindowFromPoint(center),GA_ROOT)==target&&GetAncestor(WindowFromPoint(cursor),GA_ROOT)==target&&PtInRect(&region,cursor);
   bool ok=true;if(!std::strncmp(line,"scroll",6)){
    if(!valid)ok=false;else{INPUT input{};input.type=INPUT_MOUSE;input.mi.dwFlags=MOUSEEVENTF_WHEEL;input.mi.mouseData=static_cast<DWORD>(-WHEEL_DELTA);ok=SendInput(1,&input,sizeof(input))==1;}
   }

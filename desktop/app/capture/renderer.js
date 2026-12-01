@@ -35,7 +35,7 @@ function draw(){
   const pixel=geometry.pixels(r,{width:image.naturalWidth,height:image.naturalHeight},data.display);$('size').textContent=`${pixel.width} × ${pixel.height} px`;$('size').hidden=false;place($('size'),r.x,r.y>=32?r.y-30:r.y+8);
  }else $('size').hidden=true;
  const changingSelection=drag?.active&&drag.type!=='annotation';
- $('toolbar').hidden=!selection||!!changingSelection;$('annotation-options').hidden=!selection||!!changingSelection||!['annotate','arrow','text'].includes(mode);$('hint').hidden=!error;$('undo').disabled=marks.length===0||busy;
+ $('toolbar').hidden=!selection||!!changingSelection;$('annotation-options').hidden=!selection||!!changingSelection||!['annotate','arrow','text'].includes(mode);$('hint').hidden=!error;controls();
  if(selection&&!drag?.active){const bar=$('toolbar'),options=$('annotation-options');
   // Place the primary toolbar independently of annotation options, so toggling never moves it.
   const below=selection.y+selection.height+GAP;
@@ -141,7 +141,8 @@ for(const id of ['annotate','arrow','text','redact'])$(id).onclick=()=>setMode(m
 for(const b of document.querySelectorAll('[data-color]')){b.style.setProperty('--swatch',b.dataset.color);b.onclick=()=>{color=b.dataset.color;resizeText();if(textDraft)$('text-input').focus();for(const item of $('colors').children)item.setAttribute('aria-pressed',String(item===b));};}
 for(const b of document.querySelectorAll('[data-stroke]')){b.style.setProperty('--stroke',b.dataset.stroke+'px');b.onclick=()=>{stroke=Number(b.dataset.stroke);for(const item of $('strokes').children)item.setAttribute('aria-pressed',String(item===b));};}
 for(const b of document.querySelectorAll('[data-font]'))b.onclick=()=>{fontSize=Number(b.dataset.font);resizeText();if(textDraft)$('text-input').focus();for(const item of $('font-sizes').children)item.setAttribute('aria-pressed',String(item===b));};
-function controls(){for(const b of document.querySelectorAll('button'))b.disabled=busy;$('undo').disabled=busy||!marks.length;}
+function controls(){
+ for(const b of document.querySelectorAll('button'))b.disabled=busy;$('undo').disabled=busy||!marks.length;$('scroll').disabled=busy||marks.length>0||!!textDraft||!selection||selection.width<32||selection.height<64;}
 async function finish(action){
  if(!selection||busy||drag||!commitText())return;const token=generation;busy=true;controls();
  try{const crop=geometry.pixels(selection,{width:image.naturalWidth,height:image.naturalHeight},data.display);const output=document.createElement('canvas');output.width=crop.width;output.height=crop.height;const c=output.getContext('2d');c.drawImage(image,crop.x,crop.y,crop.width,crop.height,0,0,crop.width,crop.height);
@@ -152,12 +153,14 @@ async function finish(action){
  }catch{if(token===generation)error=true;}
  finally{if(token===generation){busy=false;controls();$('hint').textContent=error?labels.error:labels.hint;scheduleDraw();}}
 }
+$('scroll').onclick=async()=>{if(busy||!selection||marks.length||textDraft||selection.width<32||selection.height<64)return;const token=generation;busy=true;controls();try{const result=await window.capture.scroll({rect:selection,marks:[]});if(result?.error&&token===generation)error=true;}catch{if(token===generation)error=true;}finally{if(token===generation){busy=false;controls();$('hint').textContent=labels.error;scheduleDraw();}}};
 $('save').onclick=()=>void finish('save');$('copy').onclick=()=>void finish('copy');
 document.addEventListener('keydown',e=>{if(!image||e.isComposing||e.keyCode===229||composing)return;if(textDraft){if(e.key==='Escape'){e.preventDefault();discardText();scheduleDraw();return;}if(e.key==='Enter'){if(!e.shiftKey){e.preventDefault();commitText();}return;}if(!((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'))return;}if(e.key==='Escape'){e.preventDefault();if(!busy)window.capture.cancel();}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();void finish('save');}else if(e.key==='Enter'&&document.activeElement.tagName!=='BUTTON'){e.preventDefault();void finish('copy');}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();if(!busy){marks.pop();scheduleDraw();}}});
 window.addEventListener('resize',()=>{resizeCanvas();scheduleDraw();});
 function reset(){discardText();generation++;if(frame)cancelAnimationFrame(frame);frame=0;data=image=selection=hover=drag=previewMark=pointer=null;marks=[];busy=error=false;mode='select';for(const id of ['annotate','arrow','text','redact'])$(id).setAttribute('aria-pressed','false');$('strokes').hidden=false;$('font-sizes').hidden=true;$('background').removeAttribute('src');$('zoom').getContext('2d').clearRect(0,0,120,120);$('zoom-position').textContent='';ctx.clearRect(0,0,innerWidth,innerHeight);for(const id of ['toolbar','annotation-options','magnifier','hint','size'])$(id).hidden=true;document.body.dataset.ready='false';controls();}
 async function prepare(payload){
  if(!payload)return;reset();const token=generation;data=payload;labels=text[payload.language]||text.en;document.documentElement.lang=payload.language;
+ $('scroll').title=payload.language==='en'?'Scrolling capture (unannotated region)':payload.language==='zh-Hant'?'長截圖（未標註區域）':'长截图（未标注区域）';$('scroll').setAttribute('aria-label',$('scroll').title);
  const mac=payload.platform==='macOS',keys={undo:mac?'⌘Z':'Ctrl+Z',save:mac?'⌘S':'Ctrl+S',cancel:'Esc',copy:'Enter'};
  for(const id of ['annotate','arrow','text','redact','undo','save','cancel','copy']){const label=labels[id]+(keys[id]?` (${keys[id]})`:'');$(id).setAttribute('aria-label',label);$(id).title=label;}
  $('text-input').setAttribute('aria-label',labels.textEntry);$('text-input').placeholder=labels.textEntry;$('font-sizes').setAttribute('aria-label',labels.fontSize);for(const b of $('font-sizes').children)b.setAttribute('aria-label',`${labels.fontSize} ${b.dataset.font}`);

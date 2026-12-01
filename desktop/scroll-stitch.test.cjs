@@ -8,3 +8,5 @@ test('flat and repeated patterns are rejected rather than guessed',()=>{const f=
 test('output budget and geometry changes never corrupt accepted data',()=>{const s=new Stitcher({maxPixels:90*140});s.add(frame(0));assert.equal(s.add(frame(40)).kind,'limit');assert.equal(s.add(frame(20,121)).kind,'uncertain');assert.deepEqual(s.finish(),frame(0));});
 test('reverse scrolling is not appended',()=>{const s=new Stitcher();s.add(frame(40));assert.equal(s.add(frame(0)).kind,'uncertain');});
 module.exports={frame};
+test('height limit protects PNG preview even for narrow long regions',()=>{const s=new Stitcher({maxHeight:140});s.add(frame(0));assert.equal(s.add(frame(40)).kind,'limit');assert.deepEqual(s.finish(),frame(0));});
+test('a thin fixed footer is rejected rather than copied into the middle of the result',()=>{const s=new Stitcher();const a=frame(0,600,180),b=frame(120,600,180);for(const f of [a,b])for(let y=597;y<600;y++)for(let x=0;x<180;x++){const i=(y*180+x)*4;f.data[i]=f.data[i+1]=f.data[i+2]=128;}s.add(a);assert.equal(s.add(b).kind,'uncertain');assert.equal(s.height,600);});
