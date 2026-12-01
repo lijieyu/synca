@@ -1,0 +1,5 @@
+const test=require('node:test'),assert=require('node:assert/strict'),{execFileSync}=require('node:child_process'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+test('auto-scroll parks outside content and remains inside target window',{skip:process.platform!=='darwin'},()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'synca-cursor-test-'));
+ try{fs.writeFileSync(path.join(dir,'test.c'),`#include <assert.h>\n#include "${path.join(__dirname,'native/scroll-cursor.h')}"\nint main(){CGRect w=CGRectMake(0,30,1920,975),r=CGRectMake(487,210,943,665);CGPoint p=scrollParkingPoint(r,w);assert(CGRectContainsPoint(w,p));assert(!CGRectContainsPoint(r,p));CGRect full=w;p=scrollParkingPoint(full,w);assert(CGRectContainsPoint(full,p));CGRect negative=CGRectMake(-1600,0,1600,900);r=CGRectMake(-1500,100,1300,700);p=scrollParkingPoint(r,negative);assert(CGRectContainsPoint(negative,p));assert(!CGRectContainsPoint(r,p));return 0;}`);execFileSync('clang',[path.join(dir,'test.c'),'-framework','CoreGraphics','-o',path.join(dir,'test')]);assert.doesNotThrow(()=>execFileSync(path.join(dir,'test')));}finally{fs.rmSync(dir,{recursive:true,force:true});}
+});

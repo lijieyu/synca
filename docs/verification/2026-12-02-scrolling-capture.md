@@ -21,7 +21,7 @@ Baseline: annotated tag `v1.2.1-pre`, pointing to `0da19c427bfe8a0a8debd9da00147
 - Ordinary screenshot Electron regression passes 19 behaviors, including real system PNG clipboard readback, native annotation export, save retry and overlay reuse (25–42 ms readiness in the injected-source fixture, not a claimed live desktop latency).
 - Screenshots and exported PNG: `/Users/haer/Documents/ChatGPT/Synca/验收/2026-12-02-长截图/`.
 
-## Release/acceptance boundaries — do not mark these verified
+## Initial release/acceptance boundaries — updated by signed runtime evidence below
 
 - Actual signed Mac App Store sandbox execution is not tested. A standalone ad-hoc root-sandbox helper probe trapped in `libsecinit` before main; that probe is not equivalent to the signed MAS app and proves neither permission nor denial of event posting. Verify the shipped app identity/permission path in the next TF before release.
 - Physical trackpad/mouse takeover still needs human-device acceptance. Native injected-event exclusion is checked; the renderer smoke simulates the physical counter change.
@@ -73,7 +73,7 @@ User reports immediate `Move back to the selected window to continue` after star
 - REA CLI `inspect-macho` completed successfully: evidence `ev_445e7434208568a11247c2856f00077b013ee146318652186070777a5bd04816`, executable SHA-256 `6f8d214f0631e0e914b4db1f77cdc11271c1eb5293c33cafe75d35244e65ad22`, arm64, minimum macOS 13.0. Retained output `/tmp/synca-scroll-research/rea-macho.json`. This is static inspection, not decompiled control-flow or runtime evidence.
 - Official product pages advertise automatic scrolling and a sandboxed Store edition: https://shotscreen.app/scrolling-screenshot-mac and https://shotscreen.app/download . These are vendor claims, not our runtime verification.
 
-## PostEvent request implementation — live verification pending
+## PostEvent request implementation — initial staging (superseded below)
 
 - Added a dedicated native `--request-permission` mode using CGRequestPostEventAccess and a separate cancellable subprocess. System consent is not subject to the capture command queue's two-second deadline. Request only on user-started capture or the explicit permissions action; passive status checks do not prompt.
 - Capture cancellation aborts the permission subprocess. Refusal remains a permission state; malformed replies/crashes cannot be interpreted as a grant. Resume updates the physical-input baseline so interaction with permission UI is not mistaken for a fresh manual takeover.
@@ -82,3 +82,14 @@ User reports immediate `Move back to the selected window to continue` after star
 - Signing initially enabled hardened runtime through the signing library default and the main process trapped in V8 on launch. Re-signing with the existing installed package's runtime options (root flags=0, still sandboxed) restored launch. No production signing configuration was changed.
 - The first staged package predates the final resume-baseline adjustment; rebuild it from the committed revision before resuming acceptance.
 - Actual browser automatic scroll and stitch are NOT yet verified. Concurrent desktop activity kept switching the foreground away from the browser. User explicitly chose to wait until the other task finishes; desktop testing paused. `/Applications/Synca.app` has NOT been replaced. Do not release or replace based on the unit tests or staging launch alone.
+
+## Signed MAS runtime browser verification — 2026-12-02
+
+- User granted the requested Device Control permission. Actual Chrome Wikipedia Computer article auto-scrolled under the development-signed MAS application with `com.apple.security.app-sandbox=true` and inherited helper sandbox. This is local Apple Development signing, not an Apple-distributed Store/TF artifact. Deep strict signature verification passed with system keychain access.
+- Browser hover cards interrupted early captures: a wheel event located inside the selection also updates the session cursor. Park the cursor outside the selected content but within the original window, target wheel events at selection center, then queue a mouse-move back to parking after each wheel. Preserve original-window and foreground checks.
+- Four diagnostic frames from the earlier run matched exactly at offsets 292/584/876 pixels. The matcher correctly rejected changing hover-card content; its thresholds were not loosened.
+- A system “Synca is not open anymore” alert left by test automation interfered with subsequent startup checks. Dismissed through UI; no target guard was bypassed.
+- Actual exported images: `~/Downloads/Synca-signed-scroll-8226.png` (1885 x 8226), `~/Downloads/Synca-signed-scroll-11258.png` (1885 x 11258). Second run: automatic capture 8338 → pause 9798 → resume 10090 → finish 11258; PNG saved through the system dialog. Full-image overview visually inspected: sequential article sections and illustrations, no hover cards or obvious seam duplication. Top/bottom reflect the user-selected crop.
+- Evidence copy: `/Users/haer/Documents/ChatGPT/Synca/验收/2026-12-02-长截图/signed-mas-chrome-11258.png`. Diagnostic frame/log writing existed only in staging, not repository production code, and is removed before installation.
+- `node --test desktop/scroll*.test.cjs`: 26/26 pass. Universal native helper compiles. Parking geometry test covers selection exclusion, full-window fallback and negative display coordinates.
+- Full-window selection has no outside-content parking area; fallback is near its top-right edge. Dynamic/sticky content remains conservatively rejected. Physical user takeover and other browser layouts remain real-device acceptance items. Windows was not re-tested or replaced in this Mac-only follow-up.
