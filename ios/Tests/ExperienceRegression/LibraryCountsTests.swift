@@ -76,4 +76,28 @@ final class LibraryCountsTests: XCTestCase {
     func testLight() { checkCounts(appearance: "light") }
     func testDark() { checkCounts(appearance: "dark") }
     func testLargeText() { checkCounts(appearance: "dark", large: true) }
+
+    func testLibraryCategoryOpensOnFirstTapAfterEverySelection() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-appLanguage", "zh-Hans"]
+        app.launch()
+        let drawer = app.buttons["phone-categories"]
+        XCTAssertTrue(drawer.waitForExistence(timeout: 15))
+        drawer.tap()
+        app.buttons["drawer-category-__collections__"].tap()
+
+        let trigger = app.buttons["collection-category"]
+        XCTAssertTrue(trigger.waitForExistence(timeout: 5))
+        for (index, category) in ["1", "2", "all", "2", "0", "all"].enumerated() {
+            let target = app.buttons["library-category-\(category)"]
+            let horizontalPosition = index.isMultiple(of: 2) ? 0.96 : 0.5
+            trigger.coordinate(withNormalizedOffset: CGVector(dx: horizontalPosition, dy: 0.5)).tap()
+            guard target.waitForExistence(timeout: 2) else {
+                XCTFail("The dropdown did not open on the first tap at step \(index + 1)")
+                return
+            }
+            target.tap()
+            XCTAssertFalse(target.exists)
+        }
+    }
 }

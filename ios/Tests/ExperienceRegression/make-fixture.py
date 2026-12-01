@@ -106,6 +106,7 @@ if any(flag in sys.argv[2:] for flag in ('--drawer', '--feed-layout', '--library
       'onCompletion: { completePreservingViewport(message, proxy: proxy) }).accessibilityElement(children: .contain).accessibilityIdentifier("qa-record-" + message.id)')
 if '--feed-layout' in sys.argv[2:]:
  shutil.copy(tests/'FeedLayoutTests.swift',dst/'UITests/FeedLayoutTests.swift')
+ edit('Shared/Views/MessageListView.swift', '.accessibilityIdentifier("record-feed")', '.accessibilityIdentifier("record-feed")\n                .accessibilityValue(ProcessInfo.processInfo.arguments.contains("-qa-library-feed") ? String(viewportInteractionRevision) : "")')
  edit('Shared/Views/MessageListView.swift', 'struct MessageListView: View {', 'struct MessageListView: View {\n    @State private var qaLateHeight: CGFloat = 0')
  edit('Shared/Views/MessageListView.swift', '                        Color.clear\n                            .frame(height: 1 + completionBottomSpace)', '                        if ProcessInfo.processInfo.arguments.contains("-qa-late-layout") {\n                            Color.clear.frame(height: qaLateHeight).onAppear {\n                                DispatchQueue.main.asyncAfter(deadline: .now() + 4) { qaLateHeight = 600 }\n                            }\n                            Text("End of feed").font(.system(size: 2)).accessibilityIdentifier("qa-feed-end")\n                        }\n                        Color.clear\n                            .frame(height: 1 + completionBottomSpace)')
 
