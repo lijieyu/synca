@@ -611,6 +611,18 @@ struct MessageListView: View {
         shouldScrollToBottomAfterSend = false
     }
 
+    private func interruptFeedPositioning() {
+        #if os(iOS)
+        followsFeedBottom = false
+        shouldScrollToBottomAfterInitialLoad = false
+        shouldScrollToBottomAfterSend = false
+        scrollTask?.cancel()
+        #endif
+        viewportInteractionRevision += 1
+        completionScrollTask?.cancel()
+        interruptSearchPositioning()
+    }
+
     private var rootContent: some View {
         #if os(macOS)
         HStack(spacing: 0) {
@@ -1579,7 +1591,8 @@ struct MessageListView: View {
                     .background(FeedViewportReader(reference: feedViewport,
                         edgePanEnabled: phoneLayout && !drawerOpen,
                         followsBottom: followsFeedBottom && !searchScrollSuppressed && !searchPresentationSuppressesScroll && !showSearch,
-                        onEdgePan: handleDrawerEdgePan))
+                        onEdgePan: handleDrawerEdgePan,
+                        onUserScroll: interruptFeedPositioning))
                     #endif
                     .frame(maxWidth: streamMaximumWidth)
                     .frame(maxWidth: .infinity)
@@ -1616,19 +1629,8 @@ struct MessageListView: View {
                     Color.clear.onAppear { searchViewportHeight = geometry.size.height }
                         .onChange(of: geometry.size.height) { searchViewportHeight = $0 }
                 })
-                .simultaneousGesture(DragGesture(minimumDistance: 4).onChanged { _ in
-                    #if os(iOS)
-                    followsFeedBottom = false
-                    feedViewport.stopFollowing()
-                    shouldScrollToBottomAfterInitialLoad = false
-                    shouldScrollToBottomAfterSend = false
-                    scrollTask?.cancel()
-                    #endif
-                    viewportInteractionRevision += 1
-                    completionScrollTask?.cancel()
-                    interruptSearchPositioning()
-                })
                 #if os(macOS)
+                .simultaneousGesture(DragGesture(minimumDistance: 4).onChanged { _ in interruptFeedPositioning() })
                 .background(SearchScrollInterruption(onScroll: interruptSearchPositioning))
                 #endif
                 .task(id: searchPositionRevision) {
@@ -4288,10 +4290,12 @@ private struct FeedViewportReader: UIViewRepresentable {
     let edgePanEnabled: Bool
     let followsBottom: Bool
     let onEdgePan: (UIGestureRecognizer.State, CGFloat, CGFloat) -> Void
+    let onUserScroll: () -> Void
 
     func makeUIView(context: Context) -> Probe { Probe(reference: reference) }
     func updateUIView(_ uiView: Probe, context: Context) {
         uiView.onEdgePan = onEdgePan
+        uiView.onUserScroll = onUserScroll
         uiView.followsBottom = followsBottom
         uiView.edgePanEnabled = edgePanEnabled
         uiView.resolve()
@@ -4307,6 +4311,7 @@ private struct FeedViewportReader: UIViewRepresentable {
         private var insetObservation: NSKeyValueObservation?
         private var alignmentScheduled = false
         var onEdgePan: ((UIGestureRecognizer.State, CGFloat, CGFloat) -> Void)?
+        var onUserScroll: (() -> Void)?
         private var edgePan: SidebarEdgePan?
         var edgePanEnabled = false { didSet { edgePan?.isEnabled = edgePanEnabled } }
         init(reference: FeedViewportReference) {
@@ -4360,7 +4365,11 @@ private struct FeedViewportReader: UIViewRepresentable {
             }
         }
         @objc private func scrollPan(_ pan: UIPanGestureRecognizer) {
-            if pan.state == .began || pan.state == .changed { followsBottom = false }
+            // The native scroll pan waits for the sidebar's edge pan to fail.
+            // Stop following once, only when the feed actually starts scrolling.
+            guard pan.state == .began else { return }
+            followsBottom = false
+            onUserScroll?()
         }
         func detach() {
             sizeObservation = nil; boundsObservation = nil; insetObservation = nil

@@ -60,11 +60,15 @@ import XCTest
  func testLibraryDrawerAndCategoryMenu() {
   let app = launch("light", library: true); select(app, "__collections__")
   XCTAssertTrue(app.buttons["collection-category"].waitForExistence(timeout: 8))
+  let feed = app.scrollViews["record-feed"]
+  let initialRevision = feed.value as? String
+  XCTAssertNotNil(initialRevision)
   for _ in 0..<3 {
    edgeOpen(app); XCTAssertTrue(settled(app.buttons["drawer-settings"]))
    app.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.55)).press(forDuration: 0.05,
     thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.54)), withVelocity: .slow, thenHoldForDuration: 0.2)
    XCTAssertTrue(settled(app.buttons["drawer-settings"], hittable: false))
+   XCTAssertEqual(feed.value as? String, initialRevision, "Opening the sidebar must not register as a feed drag")
   }
   let sidebar = app.buttons["phone-categories"], category = app.buttons["collection-category"]
   XCTAssertLessThan(sidebar.frame.width, 70, "Library sidebar icon must not reserve the former 154 pt title width")
