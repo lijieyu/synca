@@ -1,0 +1,33 @@
+class ScrollSession{
+ constructor({capture,match,input,notify}){Object.assign(this,{capture,match,input,notify});this.mode='auto';this.reason='';this.running=true;this.busy=false;this.manual=null;this.stable=null;this.still=0;this.height=0;}
+ publish(){this.notify({mode:this.mode,reason:this.reason,height:this.height});}
+ pause(reason='paused'){this.mode='manual';this.reason=reason;this.publish();}
+ resume(){if(!this.running)return;this.mode='auto';this.reason='';this.still=0;this.stable=null;this.publish();}
+ stop(){this.running=false;}
+ async step(){
+  if(!this.running||this.busy)return;this.busy=true;
+  try{
+   const before=await this.input.status();if(!this.running)return;
+   if(this.manual!==null&&this.manual!==before.manual)this.pause('manual');this.manual=before.manual;
+   if(!before.valid){this.pause('target');this.stable=null;return;}
+   if(!before.allowed&&this.mode==='auto')this.pause('permission');
+   const frame=await this.capture();if(!this.running)return;
+   const after=await this.input.status();if(!this.running)return;
+   if(!after.valid||after.manual!==this.manual){this.manual=after.manual;this.pause(after.valid?'manual':'target');this.stable=null;return;}
+   if(frame.signature!==this.stable){this.stable=frame.signature;return;}
+   const result=await this.match(frame);if(!this.running)return;
+   this.height=result.height??this.height;
+   if(result.kind==='limit'){this.pause('limit');this.stop();return;}
+   if(result.kind==='uncertain'){this.pause('match');return;}
+   if(result.kind==='stationary')this.still++;else this.still=0;
+   if(this.mode==='auto'){
+    if(this.still>=4){this.pause('stalled');return;}
+    if(!await this.input.scroll()){if(this.running)this.pause('target');return;}
+    this.stable=null;
+   }
+   this.publish();
+  }catch{if(this.running)this.pause('capture');}
+  finally{this.busy=false;}
+ }
+}
+module.exports={ScrollSession};
