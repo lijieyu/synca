@@ -93,3 +93,9 @@ User reports immediate `Move back to the selected window to continue` after star
 - Evidence copy: `/Users/haer/Documents/ChatGPT/Synca/验收/2026-12-02-长截图/signed-mas-chrome-11258.png`. Diagnostic frame/log writing existed only in staging, not repository production code, and is removed before installation.
 - `node --test desktop/scroll*.test.cjs`: 26/26 pass. Universal native helper compiles. Parking geometry test covers selection exclusion, full-window fallback and negative display coordinates.
 - Full-window selection has no outside-content parking area; fallback is near its top-right edge. Dynamic/sticky content remains conservatively rejected. Physical user takeover and other browser layouts remain real-device acceptance items. Windows was not re-tested or replaced in this Mac-only follow-up.
+
+### Mini installation outcome
+
+- Local source commit `7f96fdc`, app 1.2.1 (118.2). Clean final ASAR `scroll-worker.cjs` and `scroll-input.cjs` byte-match repository production files; temporary diagnostics removed. Final and installed packages pass deep strict codesign verification.
+- Replaced `/Applications/Synca.app` after browser verification. Previous installed app moved intact to `~/Library/Application Support/Synca Local Backups/20261202-before-7f96fdc.noindex/Synca.app`. Production data directory was not modified by replacement.
+- Launched the installed path through UI. Existing account remained signed in, categories and 15 pending records loaded. Restored other apps after browser testing. No TF, Web deployment or Windows replacement performed.
