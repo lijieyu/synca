@@ -55,8 +55,7 @@ export function ImagePreview({images,initialIndex,token,onClose}:{images:Preview
   }catch{if(controller.signal.aborted)return;if(token!==localStorage.getItem('authToken'))onClose();else setError('storage.action_failed');}finally{if(!controller.signal.aborted)setDownloading(false);}
  };
  return <div ref={dialog} className="image-preview" role="dialog" aria-modal="true" aria-label={t('image_preview.title','Image viewer')} onKeyDown={event=>{
-  if(event.key==='Escape'){event.stopPropagation();onClose();}
-  else if(event.key==='ArrowLeft'){event.preventDefault();navigate(-1);}
+  if(event.key==='ArrowLeft'){event.preventDefault();navigate(-1);}
   else if(event.key==='ArrowRight'){event.preventDefault();navigate(1);}
   else if(event.key==='+'||event.key==='='){event.preventDefault();zoom(.5);}
   else if(event.key==='-'){event.preventDefault();zoom(-.5);}
