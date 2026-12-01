@@ -20,6 +20,7 @@
 @property(nonatomic, assign) napi_async_work work;
 @property(nonatomic, assign) napi_deferred deferred;
 @property(nonatomic, assign) BOOL screenshots;
+@property(nonatomic, strong) NSArray<NSNumber *> *excludedWindows;
 @property(nonatomic, strong) NSArray *screens;
 @property(nonatomic, strong) NSArray *windows;
 @property(nonatomic, copy) NSString *errorCode;
@@ -90,7 +91,8 @@ static void execute(napi_env env, void *data) {
         if (@available(macOS 14.0, *)) {
             NSMutableArray *screens = [NSMutableArray array];
             for (SCDisplay *display in reply.content.displays) {
-                SCContentFilter *filter = [[SCContentFilter alloc] initWithDisplay:display excludingWindows:@[]];
+                NSArray *excluded = [reply.content.windows filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SCWindow *window, NSDictionary *bindings) { return [job.excludedWindows containsObject:@(window.windowID)]; }]];
+                SCContentFilter *filter = [[SCContentFilter alloc] initWithDisplay:display excludingWindows:excluded];
                 // CGDisplayPixelsWide/High can report logical dimensions for
                 // HiDPI modes. SCK's own content geometry includes orientation
                 // and its point-to-backing-pixel scale.
@@ -200,9 +202,17 @@ static void complete(napi_env env, napi_status status, void *data) {
     napi_delete_async_work(env, job.work);
 }
 
-static napi_value begin(napi_env env, BOOL screenshots) {
+static napi_value begin(napi_env env, BOOL screenshots, napi_callback_info info) {
     SyncaCaptureJob *job = [SyncaCaptureJob new];
     job.screenshots = screenshots;
+    size_t argc=1; napi_value args[1]; napi_get_cb_info(env,info,&argc,args,NULL,NULL);
+    NSMutableArray *excluded=[NSMutableArray array]; bool array=false;
+    if(argc && napi_is_array(env,args[0],&array)==napi_ok && array){
+        uint32_t count=0; napi_get_array_length(env,args[0],&count);
+        if(count>8){napi_throw_error(env,NULL,"Too many excluded windows");return NULL;}
+        for(uint32_t i=0;i<count;i++){napi_value v;uint32_t id=0;napi_get_element(env,args[0],i,&v);if(napi_get_value_uint32(env,v,&id)==napi_ok && id)[excluded addObject:@(id)];}
+    }
+    job.excludedWindows=excluded;
     napi_value promise, name;
     napi_deferred deferred;
     if (napi_create_promise(env, &deferred, &promise) != napi_ok) return NULL;
@@ -223,8 +233,8 @@ static napi_value begin(napi_env env, BOOL screenshots) {
     }
     return promise;
 }
-static napi_value captureScreens(napi_env env, napi_callback_info info) { return begin(env, YES); }
-static napi_value shareableContent(napi_env env, napi_callback_info info) { return begin(env, NO); }
+static napi_value captureScreens(napi_env env, napi_callback_info info) { return begin(env, YES, info); }
+static napi_value shareableContent(napi_env env, napi_callback_info info) { return begin(env, NO, info); }
 static napi_value initialize(napi_env env, napi_value exports) {
     napi_value capture, content, supported;
     napi_create_function(env, "captureScreens", NAPI_AUTO_LENGTH, captureScreens, NULL, &capture);

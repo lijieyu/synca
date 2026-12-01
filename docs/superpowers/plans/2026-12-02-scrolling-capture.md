@@ -17,11 +17,16 @@
 - Deep/light controls, accessible labels and keyboard finish/cancel; Mac/Windows identical actions.
 
 ## Tasks
-- [ ] 1. Write failing synthetic bitmap tests; implement pure matching and bounded stitching in `desktop/app/capture/scroll-stitch.cjs`; worker adapter; test and local commit.
-- [ ] 2. Write controller tests for pause/manual/finish/cancel, delayed capture, ambiguous/no-motion frames and limits; implement `scroll-session.cjs`; test and local commit.
+- [x] 1. Write failing synthetic bitmap tests; implement pure matching and bounded stitching in `desktop/app/capture/scroll-stitch.cjs`; worker adapter; test and local commit.
+- [x] 2. Write controller tests for pause/manual/finish/cancel, delayed capture, ambiguous/no-motion frames and limits; implement `scroll-session.cjs`; test and local commit.
 - [ ] 3. Add native scrolling input bridges and package build integration; compile on Mac and Windows, verify target guards and manual-input detection.
 - [ ] 4. Connect trusted IPC, region capture and worker lifecycle in capture main; add control/result window and existing toolbar entry; test injected-service and browser flows; local commit.
 - [ ] 5. Exercise real desktop capture against synthetic scrolling content, manually/automatically, including clipboard/save and no-motion pause. Capture light/dark screenshots. Review complete diff and record evidence/remaining hardware limitations. Local commit only; do not deploy, replace installed apps or push without a release request.
 
 ## Execution ledger
 - Initial decision: retain the existing checkout and dev branch as explicitly requested for 1.2.1; preserve unrelated support-draft edits. Use temporary build/test profiles, never the installed user's data.
+
+- Tasks 1–2: committed `65783231`; synthetic bitmap and session tests passed (10 initial, now 15 including native queue and animation/height limits).
+- Native bridge verification: macOS universal build passed; real wheel moved a fixture 88 logical points, ScreenCaptureKit matcher appended 176 physical rows, HID manual counter unchanged. Windows x64/ARM64 cross-compiles passed; ARM64 VM under its interactive user scrolled a disposable EDIT window 9 lines with injected events excluded from manual count. MSVC CI build remains a later release gate.
+- MAS verification boundary: a standalone ad-hoc root-sandbox binary aborted in libsecinit before main; this is an invalid substitute for the signed MAS app, not evidence that CGEventPost works or fails in the shipping sandbox. Actual signed MAS runtime remains unverified.
+- Rendered Electron test: stitched pixels agree with the reference except 30 RGB channel values differing by 1 (font rasterization); pause/manual takeover, save failure/retry, PNG export, clipboard contract, Escape cancel pass.

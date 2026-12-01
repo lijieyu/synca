@@ -1,0 +1,32 @@
+#import <AppKit/AppKit.h>
+#import <CoreGraphics/CoreGraphics.h>
+#include <stdio.h>
+#include <string.h>
+#include <math.h>
+static NSDictionary *windowAt(CGPoint point){
+ NSArray *list=CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly|kCGWindowListExcludeDesktopElements,kCGNullWindowID));
+ for(NSDictionary *w in list){CGRect r;if([w[(id)kCGWindowLayer] intValue]!=0||[w[(id)kCGWindowAlpha] doubleValue]<=0)continue;
+  if(CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)w[(id)kCGWindowBounds],&r)&&CGRectContainsPoint(r,point))return w;
+ }return nil;
+}
+int main(int argc,const char **argv){@autoreleasepool{
+ if(argc!=5)return 2;CGRect region=CGRectMake(atof(argv[1]),atof(argv[2]),atof(argv[3]),atof(argv[4]));
+ if(!isfinite(region.origin.x)||!isfinite(region.origin.y)||region.size.width<16||region.size.height<32||region.size.width>20000||region.size.height>20000)return 2;
+ CGPoint center=CGPointMake(CGRectGetMidX(region),CGRectGetMidY(region));NSDictionary *original=windowAt(center);
+ if(!original)return 3;pid_t pid=[original[(id)kCGWindowOwnerPID] intValue];NSNumber *identifier=original[(id)kCGWindowNumber];
+ char line[40];while(fgets(line,sizeof(line),stdin)){
+  BOOL allowed=CGPreflightPostEventAccess();
+  if(!strncmp(line,"resume",6)&&allowed){[[NSRunningApplication runningApplicationWithProcessIdentifier:pid] activateWithOptions:0];CGWarpMouseCursorPosition(center);}
+  CGEventRef mouse=CGEventCreate(NULL);CGPoint cursor=mouse?CGEventGetLocation(mouse):CGPointMake(-1e9,-1e9);if(mouse)CFRelease(mouse);
+  NSDictionary *current=windowAt(center);
+  BOOL valid=CGRectContainsPoint(region,cursor)&&[current[(id)kCGWindowNumber] isEqual:identifier]&&NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier==pid;
+  BOOL ok=YES;
+  if(!strncmp(line,"scroll",6)){
+   if(!valid||!allowed)ok=NO;
+   else {int amount=MAX(24,MIN(160,(int)(region.size.height*0.22)));CGEventRef event=CGEventCreateScrollWheelEvent(NULL,kCGScrollEventUnitPixel,1,-amount);if(!event)ok=NO;else{CGEventSetLocation(event,cursor);CGEventPost(kCGSessionEventTap,event);CFRelease(event);}}
+  }
+  unsigned long long manual=CGEventSourceCounterForEventType(kCGEventSourceStateHIDSystemState,kCGEventScrollWheel);
+  printf("{\"ok\":%s,\"valid\":%s,\"allowed\":%s,\"manual\":%llu}\n",ok?"true":"false",valid?"true":"false",allowed?"true":"false",manual);fflush(stdout);
+ }
+ return 0;
+}}
