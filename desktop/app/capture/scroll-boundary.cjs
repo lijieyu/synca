@@ -1,5 +1,5 @@
 async function createScrollBoundary({rect,display,BrowserWindow}){
- const window=new BrowserWindow({...display,show:false,frame:false,transparent:true,backgroundColor:'#00000000',focusable:false,resizable:false,movable:false,skipTaskbar:true,hasShadow:false,alwaysOnTop:true,...(process.platform==='darwin'?{type:'panel'}:{}),webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}});
+ const window=new BrowserWindow({...display,show:false,frame:false,transparent:true,backgroundColor:'#00000000',focusable:false,resizable:false,movable:false,skipTaskbar:true,hasShadow:false,enableLargerThanScreen:true,alwaysOnTop:true,...(process.platform==='darwin'?{type:'panel'}:{}),webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}});
  try{
   window.setIgnoreMouseEvents(true);window.setContentProtection(true);window.setAlwaysOnTop(true,'screen-saver');window.setMenu(null);
   // Only numeric selection geometry enters the document. No script or remote content.
