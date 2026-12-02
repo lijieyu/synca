@@ -7,10 +7,10 @@ function installScrollingCapture({preferences,services={},onClosed}){
  const url=pathToFileURL(path.join(__dirname,'scroll.html')).href;
  function trusted(e){if(!active||e.sender!==active.window.webContents||e.senderFrame!==e.sender.mainFrame||e.senderFrame.url!==url)throw Error('Untrusted scrolling request');return active;}
  function close(){const s=active;active=null;if(!s)return;s.permissionAbort?.abort();s.session?.stop();clearTimeout(s.timer);s.input?.close();void s.worker?.terminate();for(const item of s.pending.values()){clearTimeout(item.timer);item.reject(Error('Capture closed'));}s.pending.clear();s.png=null;if(!s.window.isDestroyed())s.window.destroy();onClosed?.();}
- function send(s,value){if(active!==s)return;s.state={...s.state,...value};if(!s.png&&!s.window.isDestroyed())s.window.setSize(520,s.state.reason==='permission'?164:110);if(!s.window.isDestroyed())s.window.webContents.send('capture:scroll-state',s.state);}
+ function send(s,value){if(active!==s)return;s.state={...s.state,...value};if(!s.png&&!s.window.isDestroyed())s.window.setSize(520,76);if(!s.window.isDestroyed())s.window.webContents.send('capture:scroll-state',s.state);}
  async function start({rect,display,displayId,language}){
   if(active)throw Error('Capture already running');
-  const window=new BrowserWindow({width:520,height:110,x:Math.round(display.x+display.width-536),y:Math.round(display.y+display.height-192),show:false,frame:false,resizable:false,alwaysOnTop:true,skipTaskbar:true,type:process.platform==='darwin'?'panel':undefined,webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,preload:path.join(__dirname,'scroll-preload.cjs')}});
+  const window=new BrowserWindow({width:520,height:76,x:Math.round(display.x+display.width-536),y:Math.round(display.y+display.height-192),show:false,frame:false,resizable:false,alwaysOnTop:true,skipTaskbar:true,type:process.platform==='darwin'?'panel':undefined,webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,preload:path.join(__dirname,'scroll-preload.cjs')}});
   const s={window,state:{language,mode:'auto',height:0},pending:new Map(),next:0,png:null};active=s;
   window.setContentProtection(true);window.setAlwaysOnTop(true,'screen-saver');window.setMenu(null);
   window.webContents.setWindowOpenHandler(()=>({action:'deny'}));window.webContents.on('will-navigate',e=>e.preventDefault());window.on('closed',()=>{if(active===s)close();});window.webContents.on('render-process-gone',()=>{if(active===s)close();});window.on('unresponsive',()=>{if(active===s)close();});
