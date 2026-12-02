@@ -3,12 +3,17 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
+#include <unistd.h>
 #include "scroll-cursor.h"
 // Dock owns a full-display non-interactive overlay (layer 20); it is not the content window.
 static pid_t dockPID=0;
 static NSDictionary *windowAt(CGPoint point){
  NSArray *list=CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly|kCGWindowListExcludeDesktopElements,kCGNullWindowID));
- for(NSDictionary *w in list){CGRect r;if([w[(id)kCGWindowOwnerPID] intValue]==dockPID||[w[(id)kCGWindowLayer] intValue]<0||[w[(id)kCGWindowOwnerPID] intValue]<=0||[w[(id)kCGWindowAlpha] doubleValue]<=0)continue;
+ for(NSDictionary *w in list){CGRect r;
+  // The frozen selection panel may remain in WindowServer briefly after hide().
+  // Never bind a scrolling session to our own overlay; keep normal app windows.
+  if([w[(id)kCGWindowOwnerPID] intValue]==getppid()&&[w[(id)kCGWindowLayer] intValue]>0)continue;
+  if([w[(id)kCGWindowOwnerPID] intValue]==dockPID||[w[(id)kCGWindowLayer] intValue]<0||[w[(id)kCGWindowOwnerPID] intValue]<=0||[w[(id)kCGWindowAlpha] doubleValue]<=0)continue;
   if(CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)w[(id)kCGWindowBounds],&r)&&CGRectContainsPoint(r,point))return w;
  }return nil;
 }
@@ -27,6 +32,9 @@ int main(int argc,const char **argv){@autoreleasepool{
  char line[40];while(fgets(line,sizeof(line),stdin)){
   BOOL allowed=CGPreflightPostEventAccess();
   if(!strncmp(line,"resume",6)&&allowed){[[NSRunningApplication runningApplicationWithProcessIdentifier:pid] activateWithOptions:0];CGWarpMouseCursorPosition(parking);CGEventRef move=CGEventCreateMouseEvent(NULL,kCGEventMouseMoved,parking,kCGMouseButtonLeft);if(move){CGEventPost(kCGSessionEventTap,move);CFRelease(move);}}
+  // NSWorkspace activation state is refreshed by the run loop. This helper
+  // otherwise blocks in fgets and would keep the launch-time foreground app.
+  CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.001,true);
   CGEventRef mouse=CGEventCreate(NULL);CGPoint cursor=mouse?CGEventGetLocation(mouse):CGPointMake(-1e9,-1e9);if(mouse)CFRelease(mouse);
   NSDictionary *current=windowAt(center);
   BOOL parked=fabs(cursor.x-parking.x)<1&&fabs(cursor.y-parking.y)<1;
