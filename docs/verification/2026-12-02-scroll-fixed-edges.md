@@ -30,3 +30,19 @@
 - Fixed-sidebar integration output: 760 × 1960 pixels; 28 channel differences of at most 1 versus continuous reference. Initial fixture placed all sidebar text above the selected region and therefore did not require cropping; the fixture was corrected to include fixed text inside the selection.
 - These integration runs simulate native input and intercept clipboard writes. They do not replace actual OS permission, physical trackpad, or pasted-image checks. Previous signed Mini browser evidence remains valid for unchanged matcher/native code; the latest text is renderer-tested.
 - Existing Windows 11 VM is running; no Node executable on PATH. No installation or VM package replacement performed in this follow-up. Full packaged Windows end-to-end capture, Windows display scaling/control-window exclusion, and MacBook trackpad/permission acceptance remain explicit delivery gates. Do not report this as universally stable or ready for release on all hardware.
+
+## Extended window/zoom regression
+
+- Added `SYNCA_SCROLL_VIEWPORT=WIDTHxHEIGHT` and `SYNCA_SCROLL_ZOOM` to the integration runner. Reference coordinates use the actual display scale, independently of browser zoom. A first test failure was a test-reference conversion bug (using zoomed screenshot width as display scale), not a production stitching change.
+- 800 × 650 window, 125% zoom, fixed sidebar: final 670 × 2210; exactly zero differing channels against the continuous reference.
+- 1100 × 720 window, 80% zoom, plain content: final 960 × 1920; 15 differing channels, maximum difference 1 (font rasterization).
+- Both runs passed all 11 integration assertions: auto capture, pause, manual takeover with height growth, actual bottom stop, preview, save failure/retry, PNG save, clipboard contract, Escape, renderer crash cleanup, and rendered pixel comparison. Each run restarts the capture multiple times. Native scrolling is simulated in these two runs.
+- Evidence copied to the existing acceptance directory under `extended/`; logs retain exact dimensions/results.
+
+## Windows native gate remains open
+
+- Exercised current capture modules with real DesktopCapturer and native SendInput in a separate Electron 45.3.2 ARM64 runtime on Windows 11 at 200% scale. Original installed Synca and account data were untouched. This is a test runtime, not a new MSIX release.
+- The test did NOT pass: height remained zero with `reason: target`. Diagnostic native output confirmed the target, center-point window and cursor-point window agree (cursor equals center 780,680), while the foreground HWND remains different. Both scheduled interactive launch and current-user launch produced this result. No product guard was weakened.
+- GUI automation could observe the VM screenshot but could not raise/click the VM window (`noWindowsAvailable`), so direct user-style foreground activation was not verified. Do not claim this is conclusively a product defect or conclusively only a test-environment issue.
+- Independent diagnostic harness and setup remain under `artifacts/scroll-qa-20261202/` outside the repo; native traces contain only test window handles/coordinates. No source-native changes were made for diagnostics.
+- Full native Windows auto/manual, toolbar exclusion and OS clipboard result remain release gates. MacBook-specific hardware has not been tested; user is not available for assisted testing. No TF, merge, push or daily install replacement in this regression pass.
