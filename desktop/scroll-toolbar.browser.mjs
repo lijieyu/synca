@@ -26,6 +26,14 @@ try {
   const footer=await page.locator('#result-actions').boundingBox();
   const save=await page.locator('#save').boundingBox();
   assert(footer.y>700&&save.x+save.width===870,'result actions fixed to bottom right');
+  const close=await page.locator('#close').boundingBox();
+  assert(close.y===10&&close.x+close.width===870,'close icon at top right');
+  assert(await page.locator('#cancel').isHidden(),'capture cancel hidden in preview');
+  await page.locator('#preview').evaluate(el=>{el.scrollTop=el.scrollHeight;});
+  assert(await page.locator('#preview').evaluate(el=>el.scrollTop>0),'long image scrolls inside preview');
+  assert.deepEqual(await page.locator('#save').boundingBox(),save,'footer stays fixed while scrolling');
+  assert.deepEqual(await page.locator('#close').boundingBox(),close,'close stays fixed while scrolling');
+  await page.locator('#preview').evaluate(el=>{el.scrollTop=0;});
   if(language==='zh')await page.screenshot({path:path.join(out,`${colorScheme}-result.png`)});
   assert(await page.locator('#feedback').isHidden(),'preview hides empty feedback row');
   await page.locator('#save').click();
