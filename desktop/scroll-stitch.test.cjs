@@ -9,7 +9,7 @@ test('output budget and geometry changes never corrupt accepted data',()=>{const
 test('reverse scrolling is not appended',()=>{const s=new Stitcher();s.add(frame(40));assert.equal(s.add(frame(0)).kind,'uncertain');});
 module.exports={frame};
 test('height limit protects PNG preview even for narrow long regions',()=>{const s=new Stitcher({maxHeight:140});s.add(frame(0));assert.equal(s.add(frame(40)).kind,'limit');assert.deepEqual(s.finish(),frame(0));});
-test('a thin fixed footer is rejected rather than copied into the middle of the result',()=>{const s=new Stitcher();const a=frame(0,600,180),b=frame(120,600,180);for(const f of [a,b])for(let y=597;y<600;y++)for(let x=0;x<180;x++){const i=(y*180+x)*4;f.data[i]=f.data[i+1]=f.data[i+2]=128;}s.add(a);assert.equal(s.add(b).kind,'uncertain');assert.equal(s.height,600);});
+test('a thin fixed footer is cropped rather than copied into the result',()=>{const s=new Stitcher();const a=frame(0,600,180),b=frame(120,600,180);for(const f of [a,b])for(let y=597;y<600;y++)for(let x=0;x<180;x++){const i=(y*180+x)*4;f.data[i]=f.data[i+1]=f.data[i+2]=128;}s.add(a);assert.equal(s.add(b).kind,'appended');assert.equal(s.height,717);assert.deepEqual(s.finish(),frame(0,717,180));});
 test('movement between sampled columns is not mistaken for a stationary page',()=>{
  const a=frame(0,120,1000);a.data.fill(255);
  const b={...a,data:Buffer.from(a.data)};
@@ -20,4 +20,26 @@ test('movement between sampled columns is not mistaken for a stationary page',()
  const s=new Stitcher();s.add(a);
  assert.equal(s.add(b).kind,'uncertain');
  assert.deepEqual(s.finish(),a);
+});
+
+function cropped(f,r){const data=Buffer.alloc(r.width*r.height*4);for(let y=0;y<r.height;y++)f.data.copy(data,y*r.width*4,((y+r.y)*f.width+r.x)*4,((y+r.y)*f.width+r.x+r.width)*4);return{width:r.width,height:r.height,data};}
+function withFixedEdges(start,r){const f=frame(start,200,240),fixed=frame(900,200,240);for(let y=0;y<f.height;y++)for(let x=0;x<f.width;x++)if(x<r.x||x>=r.x+r.width||y<r.y||y>=r.y+r.height){const i=(y*f.width+x)*4;fixed.data.copy(f.data,i,i,i+4);}return f;}
+for(const [name,r] of Object.entries({sidebar:{x:45,y:0,width:195,height:200},bars:{x:0,y:20,width:240,height:160},combined:{x:35,y:15,width:170,height:165}}))test(`fixed ${name} is removed once, continuous content stays pixel exact`,()=>{
+ const s=new Stitcher();s.add(withFixedEdges(0,r));const joined=s.add(withFixedEdges(35,r));assert.equal(joined.kind,'appended');assert.equal(joined.cropped,true);assert.equal(s.add(withFixedEdges(70,r)).kind,'appended');
+ assert.deepEqual(s.finish(),cropped(frame(0,270,240),{...r,height:r.height+70}));
+});
+test('floating obstruction is never mistaken for an edge to crop',()=>{
+ const s=new Stitcher(),a=frame(0,200,240),b=frame(35,200,240);
+ for(const f of [a,b])for(let y=80;y<100;y++)for(let x=100;x<120;x++)f.data.fill(128,(y*240+x)*4,(y*240+x)*4+3);
+ s.add(a);assert.equal(s.add(b).kind,'uncertain');assert.deepEqual(s.finish(),a);
+});
+test('failed crop candidate does not mutate accepted pixels',()=>{
+ const r={x:45,y:0,width:195,height:200},s=new Stitcher(),a=withFixedEdges(0,r);s.add(a);assert.equal(s.add(withFixedEdges(500,r)).kind,'uncertain');assert.deepEqual(s.finish(),a);
+});
+test('new fixed content after accepted joins never recrops the existing result',()=>{
+ const s=new Stitcher();s.add(frame(0,200,240));s.add(frame(35,200,240));const before=s.finish();
+ assert.equal(s.add(withFixedEdges(70,{x:45,y:0,width:195,height:200})).kind,'uncertain');assert.deepEqual(s.finish(),before);
+});
+test('crop cannot evade height limits or alter output on budget failure',()=>{
+ const r={x:45,y:0,width:195,height:200},s=new Stitcher({maxHeight:210}),a=withFixedEdges(0,r);s.add(a);assert.equal(s.add(withFixedEdges(35,r)).kind,'limit');assert.deepEqual(s.finish(),a);
 });

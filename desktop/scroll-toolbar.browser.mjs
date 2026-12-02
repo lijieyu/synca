@@ -11,14 +11,14 @@ try {
   const page=await browser.newPage({viewport:{width:520,height:76},deviceScaleFactor:2,colorScheme});
   await page.addInitScript(language=>{window.scrollCapture={load:async()=>({language,mode:'auto',height:11258}),onState:fn=>window.update=fn,action:async()=>({error:true})};},language);
   await page.goto(pathToFileURL(path.resolve('desktop/app/capture/scroll.html')).href);
-  for(const reason of ['', 'paused','match','stalled','target','permission','capture','limit','unstable']) {
-   await page.evaluate(({reason,language})=>window.update({language,reason,mode:reason?'manual':'auto',height:11258}),{reason,language});
+  for(const reason of ['', 'cropped', 'paused','match','stalled','target','permission','capture','limit','unstable']) {
+   await page.evaluate(({reason,language})=>window.update({language,reason:reason==='cropped'?'':reason,cropped:reason==='cropped',mode:reason&&reason!=='cropped'?'manual':'auto',height:11258}),{reason,language});
    const geometry=await page.evaluate(()=>{const e=document.querySelector('#message'),f=document.querySelector('#feedback');return {textFits:e.scrollWidth<=e.clientWidth,feedbackBottom:f.getBoundingClientRect().bottom,bodyHeight:document.body.scrollHeight,headerWidth:document.querySelector('header').scrollWidth};});
    assert(geometry.textFits,`${language} ${reason}: full single-line message fits`);
    assert.equal(geometry.feedbackBottom,66,'only 10px bottom padding');
    assert(geometry.bodyHeight<=76,'no clipped vertical content');
    assert(geometry.headerWidth<=500,'header fits');
-   if(language==='zh'&&['','paused','permission'].includes(reason))await page.screenshot({path:path.join(out,`${colorScheme}-${reason||'auto'}.png`)});
+   if(language==='zh'&&['','cropped','paused','permission'].includes(reason))await page.screenshot({path:path.join(out,`${colorScheme}-${reason||'auto'}.png`)});
   }
   await page.setViewportSize({width:880,height:760});
   const png=await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=800;canvas.height=2400;const ctx=canvas.getContext('2d');for(let i=0;i<12;i++){ctx.fillStyle=i%2?'#eae9f0':'#f5f5f5';ctx.fillRect(0,i*200,800,200);ctx.fillStyle='#333';ctx.font='24px sans-serif';ctx.fillText('Synca · Scrolling capture '+(i+1),32,i*200+70);}return canvas.toDataURL();});
