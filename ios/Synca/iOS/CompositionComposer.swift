@@ -135,7 +135,7 @@ struct CompositionSendButton: View {
                     Circle().stroke(Color.secondary.opacity(0.2), lineWidth: 2)
                     Circle().trim(from: 0, to: value).stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                         .rotationEffect(.degrees(-90))
-                    Text(value.formatted(.percent.precision(.fractionLength(0))))
+                    Text((value * 100).formatted(.number.precision(.fractionLength(0))))
                         .font(.system(size: 9, weight: .semibold)).monospacedDigit()
                 } else if isSending { ProgressView() }
                 else {

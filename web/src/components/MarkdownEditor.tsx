@@ -1,3 +1,4 @@
+import {NoteStatistics} from './NoteStatistics';
 import {createPortal} from 'react-dom';
 import {imageRowDrop} from '../utils/imageDropTarget';
 import {forwardRef,useEffect,useImperativeHandle,useRef,useState} from 'react';
@@ -26,6 +27,7 @@ interface Props {
  onImages:(files:File[])=>Promise<SyncaMessage[]>;
  onError:(error:unknown)=>void;
  disabled?:boolean;
+ showStatistics?:boolean;
  focusRequest?:number;
  label:string;
  placeholder:string;
@@ -283,5 +285,5 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
   window.addEventListener('blur',stop);document.addEventListener('dragend',stop);document.addEventListener('keydown',escape);
   return()=>{document.removeEventListener('pointerdown',resetClick,true);document.removeEventListener('click',click,true);finishDrag(false);clearDragging();window.removeEventListener('blur',stop);document.removeEventListener('dragend',stop);document.removeEventListener('keydown',escape);};
  },[editor]);
- return <div ref={surface} className="scratch-editor-surface">{createPortal(<div ref={dropIndicator} className="scratch-image-drop-indicator" aria-hidden="true"/>,document.body)}<EditorContent editor={editor}/><input ref={fileInput} type="file" accept="image/*" multiple hidden onChange={event=>{void upload([...event.target.files??[]]);event.target.value='';}}/></div>;
+ return <div ref={surface} className={`scratch-editor-surface${props.showStatistics?' scratch-editor-with-statistics':''}`}>{createPortal(<div ref={dropIndicator} className="scratch-image-drop-indicator" aria-hidden="true"/>,document.body)}<EditorContent editor={editor}/>{props.showStatistics&&!props.disabled&&editor&&<NoteStatistics editor={editor}/>}<input ref={fileInput} type="file" accept="image/*" multiple hidden onChange={event=>{void upload([...event.target.files??[]]);event.target.value='';}}/></div>;
 });

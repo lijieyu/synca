@@ -647,7 +647,14 @@
     "manual_latest": "已同步",
     "manual_failed": "已保存在本机，暂未同步成功",
     "sync_delayed": "等待同步",
-    "session_expired": "登录已失效。请先妥善保留当前内容，再重新登录。"
+    "session_expired": "登录已失效。请先妥善保留当前内容，再重新登录。",
+    "stats_words": "字数",
+    "stats_charactersWithoutSpaces": "字符数（不计空格）",
+    "stats_charactersWithSpaces": "字符数（计空格）",
+    "stats_words_unit": "字",
+    "stats_characters_unit": "字符",
+    "stats_title": "文字统计",
+    "stats_hint": "选中 / 总数；点击切换统计方式"
   },
   "updates": {
     "latest": "最新版",

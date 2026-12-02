@@ -1,0 +1,480 @@
+{
+  "baseline": [
+    6,
+    6,
+    6
+  ],
+  "samples": [
+    {
+      "sample": "你好世界",
+      "selection": "你好世界",
+      "total": [
+        10,
+        10,
+        10
+      ],
+      "counts": [
+        4,
+        4,
+        4
+      ]
+    },
+    {
+      "sample": "hello",
+      "total": [
+        7,
+        11,
+        11
+      ],
+      "counts": [
+        1,
+        5,
+        5
+      ]
+    },
+    {
+      "sample": "hello world",
+      "total": [
+        8,
+        16,
+        17
+      ],
+      "counts": [
+        2,
+        10,
+        11
+      ]
+    },
+    {
+      "sample": "你好Synca世界",
+      "total": [
+        11,
+        15,
+        15
+      ],
+      "counts": [
+        5,
+        9,
+        9
+      ]
+    },
+    {
+      "sample": "你好 Synca 世界",
+      "total": [
+        11,
+        15,
+        17
+      ],
+      "counts": [
+        5,
+        9,
+        11
+      ]
+    },
+    {
+      "sample": "2026",
+      "total": [
+        7,
+        10,
+        10
+      ],
+      "counts": [
+        1,
+        4,
+        4
+      ]
+    },
+    {
+      "sample": "123 456",
+      "total": [
+        8,
+        12,
+        13
+      ],
+      "counts": [
+        2,
+        6,
+        7
+      ]
+    },
+    {
+      "sample": "3.14",
+      "total": [
+        7,
+        10,
+        10
+      ],
+      "counts": [
+        1,
+        4,
+        4
+      ]
+    },
+    {
+      "sample": "Synca2026",
+      "total": [
+        7,
+        15,
+        15
+      ],
+      "counts": [
+        1,
+        9,
+        9
+      ]
+    },
+    {
+      "sample": "v1.2.1",
+      "total": [
+        7,
+        12,
+        12
+      ],
+      "counts": [
+        1,
+        6,
+        6
+      ]
+    },
+    {
+      "sample": "你好，世界！",
+      "total": [
+        12,
+        12,
+        12
+      ],
+      "counts": [
+        6,
+        6,
+        6
+      ]
+    },
+    {
+      "sample": "hello, world!",
+      "total": [
+        8,
+        18,
+        19
+      ],
+      "counts": [
+        2,
+        12,
+        13
+      ]
+    },
+    {
+      "sample": "，。！？",
+      "total": [
+        10,
+        10,
+        10
+      ],
+      "counts": [
+        4,
+        4,
+        4
+      ]
+    },
+    {
+      "sample": ".,!?",
+      "total": [
+        7,
+        10,
+        10
+      ],
+      "counts": [
+        1,
+        4,
+        4
+      ]
+    },
+    {
+      "sample": "hello-world",
+      "total": [
+        9,
+        17,
+        17
+      ],
+      "counts": [
+        3,
+        11,
+        11
+      ]
+    },
+    {
+      "sample": "don't",
+      "total": [
+        8,
+        11,
+        11
+      ],
+      "counts": [
+        2,
+        5,
+        5
+      ]
+    },
+    {
+      "sample": "a b",
+      "total": [
+        8,
+        8,
+        9
+      ],
+      "counts": [
+        2,
+        2,
+        3
+      ]
+    },
+    {
+      "sample": "a  b",
+      "total": [
+        8,
+        8,
+        10
+      ],
+      "counts": [
+        2,
+        2,
+        4
+      ]
+    },
+    {
+      "sample": " a ",
+      "total": [
+        7,
+        7,
+        9
+      ],
+      "counts": [
+        1,
+        1,
+        3
+      ]
+    },
+    {
+      "sample": "你　好",
+      "total": [
+        8,
+        8,
+        9
+      ],
+      "counts": [
+        2,
+        2,
+        3
+      ]
+    },
+    {
+      "sample": "a\nb",
+      "total": [
+        8,
+        8,
+        8
+      ],
+      "counts": [
+        2,
+        2,
+        2
+      ],
+      "kind": "硬换行"
+    },
+    {
+      "sample": "a\nb",
+      "total": [
+        8,
+        8,
+        8
+      ],
+      "counts": [
+        2,
+        2,
+        2
+      ],
+      "kind": "Shift+Enter"
+    },
+    {
+      "sample": "😀",
+      "total": [
+        7,
+        7,
+        7
+      ],
+      "counts": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "sample": "👍🏽",
+      "total": [
+        7,
+        8,
+        8
+      ],
+      "counts": [
+        1,
+        2,
+        2
+      ]
+    },
+    {
+      "sample": "👨‍👩‍👧‍👦",
+      "total": [
+        7,
+        13,
+        13
+      ],
+      "counts": [
+        1,
+        7,
+        7
+      ]
+    },
+    {
+      "sample": "🇨🇳",
+      "total": [
+        7,
+        8,
+        8
+      ],
+      "counts": [
+        1,
+        2,
+        2
+      ]
+    },
+    {
+      "sample": "é",
+      "total": [
+        6,
+        7,
+        7
+      ],
+      "counts": [
+        0,
+        1,
+        1
+      ]
+    },
+    {
+      "sample": "é",
+      "total": [
+        6,
+        8,
+        8
+      ],
+      "counts": [
+        0,
+        2,
+        2
+      ]
+    },
+    {
+      "sample": "你好 Synca 2026!",
+      "total": [
+        10,
+        18,
+        20
+      ],
+      "counts": [
+        4,
+        12,
+        14
+      ]
+    },
+    {
+      "sample": "1,000",
+      "total": [
+        7,
+        11,
+        11
+      ],
+      "counts": [
+        1,
+        5,
+        5
+      ]
+    }
+  ],
+  "formatChecks": [
+    {
+      "format": "加粗",
+      "counts": [
+        4,
+        12,
+        14
+      ]
+    },
+    {
+      "format": "一级标题",
+      "counts": [
+        4,
+        12,
+        14
+      ]
+    },
+    {
+      "format": "无序列表",
+      "counts": [
+        4,
+        12,
+        14
+      ]
+    }
+  ],
+  "linkCheck": {
+    "display": "官网",
+    "url": "https://example.com/synca-count-test",
+    "counts": [
+      2,
+      2,
+      2
+    ]
+  },
+  "tableCheck": {
+    "cells": [
+      [
+        "a",
+        "你好"
+      ],
+      [
+        "b",
+        "2026"
+      ]
+    ],
+    "counts": [
+      5,
+      8,
+      8
+    ]
+  },
+  "imageCheck": {
+    "kind": "1x1 PNG，无说明文字",
+    "counts": [
+      0,
+      0,
+      0
+    ]
+  },
+  "selectionChecks": [
+    {
+      "mode": "Words",
+      "selected": "你好 Synca 2026!",
+      "footer": "4 / 10 words"
+    },
+    {
+      "mode": "Characters (no spaces)",
+      "selected": "你好 Synca 2026!",
+      "footer": "12 / 18 characters"
+    },
+    {
+      "mode": "Characters (with spaces)",
+      "selected": "你好 Synca 2026!",
+      "footer": "14 / 20 characters"
+    }
+  ],
+  "restoredAfterReload": true
+}
