@@ -20,3 +20,13 @@ test('cropped geometry is published and retained across pause and stationary fra
  t.s.pause();assert.equal(shown.cropped,true);
  t.s.match=async()=>({kind:'stationary',height:180});await t.s.step();await t.s.step();assert.equal(shown.cropped,true);
 });
+test('automatic capture waits for the pointer to return without repositioning it',async()=>{
+ const t=setup();let valid=false;t.s.input.status=async()=>({valid,manual:0,allowed:true});
+ await t.s.step();assert.equal(t.s.reason,'target');assert.equal(t.wheels,0);
+ valid=true;await t.s.step();await t.s.step();assert.equal(t.wheels,1);
+ valid=false;await t.s.step();t.s.pause();valid=true;await t.s.step();await t.s.step();assert.equal(t.wheels,1);
+});
+test('manual wheel input while outside the target cancels pending automatic continuation',async()=>{
+ const t=setup();let valid=false,manual=0;t.s.input.status=async()=>({valid,manual,allowed:true});
+ await t.s.step();manual++;await t.s.step();valid=true;await t.s.step();await t.s.step();assert.equal(t.wheels,0);
+});

@@ -1,8 +1,8 @@
 class ScrollSession{
  constructor({capture,match,input,notify}){Object.assign(this,{capture,match,input,notify});this.mode='auto';this.reason='';this.running=true;this.busy=false;this.manual=null;this.stable=null;this.still=0;this.height=0;this.changing=0;this.cropped=false;}
  publish(){this.notify({mode:this.mode,reason:this.reason,height:this.height,cropped:this.cropped,running:this.running});}
- pause(reason='paused'){this.mode='manual';this.reason=reason;this.publish();}
- resume(){if(!this.running)return;this.mode='auto';this.reason='';this.still=0;this.stable=null;this.changing=0;this.publish();}
+ pause(reason='paused'){this.resumeOnTarget=reason==='target'&&(this.mode==='auto'||this.resumeOnTarget);this.mode='manual';this.reason=reason;this.publish();}
+ resume(){if(!this.running)return;this.resumeOnTarget=false;this.mode='auto';this.reason='';this.still=0;this.stable=null;this.changing=0;this.publish();}
  stop(){this.running=false;}
  async step(){
   if(!this.running||this.busy)return;this.busy=true;
@@ -10,6 +10,7 @@ class ScrollSession{
    const before=await this.input.status();if(!this.running)return;
    if(this.manual!==null&&this.manual!==before.manual)this.pause('manual');this.manual=before.manual;
    if(!before.valid){this.pause(before.allowed?'target':'permission');this.stable=null;return;}
+   if(this.resumeOnTarget&&before.allowed)this.resume();
    if(!before.allowed&&this.mode==='auto')this.pause('permission');
    const frame=await this.capture();if(!this.running)return;
    const after=await this.input.status();if(!this.running)return;
