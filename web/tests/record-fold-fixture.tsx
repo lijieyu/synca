@@ -1,0 +1,13 @@
+import {StrictMode} from 'react';
+import {createRoot} from 'react-dom/client';
+import {ExpandableMessageText} from '../src/components/ExpandableMessageText';
+import {MessageMarkdown} from '../src/components/MessageMarkdown';
+import '../src/i18n';
+import '../src/index.css';import '../src/calm.css';
+const id='11111111-1111-4111-8111-111111111111';
+const image=`![示例图片](synca-image:${id})`;
+const rows=(n:number)=>Array.from({length:n},(_,i)=>`${i+1}. 记录内容，支持完整展开阅读。`).join('\n');
+const samples=[['text','长文字 · 六行预览',rows(40)],['mixed','图文混排 · 同样高度','一段图片说明。\n\n'+image+'\n\n'+image],['moderate','中等长度 · 直接读完',rows(20)],['images','纯图片 · 不折叠',image+'\n\n'+image],['focus','隐藏链接 · 键盘自动展开',rows(40)+'\n\n[末尾链接](https://example.invalid)']];
+const picture='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="450"><rect width="600" height="450" fill="#dbe5ef"/><circle cx="420" cy="150" r="80" fill="#b3c4d8"/><path d="M0 450L220 180L430 450" fill="#7d98ad"/></svg>');
+document.documentElement.dataset.appearance='light';
+createRoot(document.getElementById('root')!).render(<StrictMode><main className="calm-main" style={{padding:32,maxWidth:900,margin:'auto'}}><h1>记录折叠</h1>{samples.map(([key,title,text])=><section key={key} data-case={key} style={{borderBottom:'1px solid var(--border-color)',padding:'24px 0'}}><h2 style={{fontSize:16,marginBottom:16}}>{title}</h2><ExpandableMessageText text={text}><MessageMarkdown text={text} renderOwnedImage={()=> <img src={picture} alt="示例图片" style={{width:600,maxWidth:'100%',height:450,objectFit:'cover'}}/>}/></ExpandableMessageText></section>)}</main></StrictMode>);

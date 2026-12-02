@@ -315,7 +315,8 @@ body.sidebar-resizing,body.sidebar-resizing * { cursor:col-resize!important; use
 .message-markdown input[type=checkbox]:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .message-markdown > :first-child { margin-block-start: 0; }
 .message-markdown pre code { padding: 0; background: transparent; }
-.message-content-collapsed .record-caption { max-height:var(--record-caption-height,450px); overflow:hidden; }
+.record-content-body { display:flow-root; }
+.message-content-folded { mask-image:linear-gradient(to bottom,#000 calc(100% - 16px),transparent); }
 
 .message-content .message-link { color: var(--link-color); }
 

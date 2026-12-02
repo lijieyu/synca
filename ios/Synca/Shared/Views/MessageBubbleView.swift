@@ -26,7 +26,7 @@ struct MessageBubbleView: View {
     @State private var markdownTaskBusy = false
     @State private var markdownTaskError: String?
     @State private var optimisticMarkdown: String?
-    @State private var markdownHeight: CGFloat = 0
+    @State private var recordBodyHeight: CGFloat = 0
     @State private var copied = false
     @State private var localTextExpanded = false
     private var isTextExpanded: Bool {
@@ -252,20 +252,27 @@ struct MessageBubbleView: View {
     
     private var textContent: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if !caption.isEmpty {
-                markdownDocument
-                .fixedSize(horizontal: false, vertical: true)
-                .background(GeometryReader { geometry in
-                    Color.clear.preference(key: MarkdownHeightPreference.self, value: geometry.size.height)
-                })
-                .frame(maxHeight: isTextExpanded || pureImageRecord ? nil : captionLimit, alignment: .top)
-                .clipped().contentShape(Rectangle())
-                .onPreferenceChange(MarkdownHeightPreference.self) { height in markdownHeight = height }
-                .onPreferenceChange(RecordRowBounds.self) { inlineRows = $0 }
+            VStack(alignment: .leading, spacing: 4) {
+                if !caption.isEmpty { markdownDocument }
+                if let composition, !composition.imageIDs.isEmpty, APIClient.shared.currentUserId == message.userId {
+                    RecordImageRows(ids: composition.imageIDs, store: .shared(account: message.userId))
+                }
             }
-            if let composition, !composition.imageIDs.isEmpty, APIClient.shared.currentUserId == message.userId {
-                RecordImageRows(ids: composition.imageIDs, store: .shared(account: message.userId),
-                                rowLimit: isTextExpanded ? nil : visibleRows, didMeasure: { rowHeights = $0 })
+            .fixedSize(horizontal: false, vertical: true)
+            .background(GeometryReader { geometry in
+                Color.clear.preference(key: MarkdownHeightPreference.self, value: geometry.size.height)
+            })
+            .onPreferenceChange(MarkdownHeightPreference.self) { recordBodyHeight = $0 }
+            .onPreferenceChange(RecordRowBounds.self) { inlineRows = $0 }
+            .frame(height: isCompactPreview ? compactPreviewHeight : nil, alignment: .top)
+            .clipped().contentShape(Rectangle())
+            .mask {
+                if isCompactPreview {
+                    VStack(spacing: 0) {
+                        Rectangle().fill(.black)
+                        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 16)
+                    }
+                } else { Rectangle().fill(.black) }
             }
             if let markdownTaskError {
                 Text(markdownTaskError).font(.footnote).foregroundStyle(.secondary)
@@ -314,31 +321,18 @@ struct MessageBubbleView: View {
     @Namespace private var recordSpace
     @State private var inlineRows: [CGRect] = []
     @State private var readingWidth: CGFloat = 320
-    @State private var rowHeights: [CGFloat] = []
     @ScaledMetric(relativeTo: .body) private var minimumReadingHeight: CGFloat = 230
+    @ScaledMetric(relativeTo: .body) private var previewLineHeight: CGFloat = 22
     private var readingHeight: CGFloat { min(max(450, minimumReadingHeight), max(minimumReadingHeight, readingWidth * 0.88)) }
     private var composition: RecordComposition? { RecordComposition.split(messageText, ids: message.composedImageIds) }
     private var caption: String { composition?.caption ?? messageText }
-    private var captionLimit: CGFloat {
-        if composition != nil { return max(72, min(readingHeight, readingHeight * 1.5 - (rowHeights.first ?? 160) - 8)) }
-        guard !inlineRows.isEmpty else { return readingHeight }
-        let limit = readingHeight * 1.5
-        let rows = inlineRows.sorted { $0.minY < $1.minY }
-        for (index, row) in rows.enumerated() where row.minY < limit && row.maxY > limit {
-            return index == 0 ? row.maxY : rows[index - 1].maxY
-        }
-        return limit
+    private var compactPreviewHeight: CGFloat { previewLineHeight * 6 }
+    private var foldingThreshold: CGFloat {
+        let mixed = !(composition?.imageIDs.isEmpty ?? true) || !inlineRows.isEmpty
+        return readingHeight * (mixed ? 1.5 : 1) + previewLineHeight * 3
     }
-    private var visibleRows: Int? {
-        guard composition != nil, !caption.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        var used = min(markdownHeight, captionLimit)
-        for (index, height) in rowHeights.enumerated() {
-            used += 8 + height
-            if index > 0 && used > readingHeight * 1.5 { return index }
-        }
-        return nil
-    }
-    private var textOverflows: Bool { !pureImageRecord && (markdownHeight > captionLimit + 1 || visibleRows != nil) }
+    private var textOverflows: Bool { !pureImageRecord && recordBodyHeight > foldingThreshold }
+    private var isCompactPreview: Bool { !isTextExpanded && textOverflows }
     private var pureImageRecord: Bool {
         if let composition { return composition.caption.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         guard MarkdownImageCandidate.containsImageSyntax(messageText) else { return false }
