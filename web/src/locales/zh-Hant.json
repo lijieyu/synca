@@ -647,7 +647,14 @@
     "manual_latest": "已同步",
     "manual_failed": "已儲存在本機，暫未同步成功",
     "sync_delayed": "等待同步",
-    "session_expired": "登入已失效。請先妥善保留目前內容，再重新登入。"
+    "session_expired": "登入已失效。請先妥善保留目前內容，再重新登入。",
+    "stats_words": "字數",
+    "stats_charactersWithoutSpaces": "字元數（不計空格）",
+    "stats_charactersWithSpaces": "字元數（計空格）",
+    "stats_words_unit": "字",
+    "stats_characters_unit": "字元",
+    "stats_title": "文字統計",
+    "stats_hint": "選取 / 總數；點擊切換統計方式"
   },
   "updates": {
     "latest": "最新版",

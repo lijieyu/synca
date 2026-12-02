@@ -648,7 +648,14 @@
     "manual_latest": "Synced",
     "manual_failed": "Saved on this device. Not synced yet.",
     "sync_delayed": "Sync pending",
-    "session_expired": "Your session expired. Keep a safe copy of your writing before signing in again."
+    "session_expired": "Your session expired. Keep a safe copy of your writing before signing in again.",
+    "stats_words": "Words",
+    "stats_charactersWithoutSpaces": "Characters (no spaces)",
+    "stats_charactersWithSpaces": "Characters (with spaces)",
+    "stats_words_unit": "words",
+    "stats_characters_unit": "characters",
+    "stats_title": "Text statistics",
+    "stats_hint": "Selected / total; click to change count type"
   },
   "updates": {
     "latest": "Up to date",
