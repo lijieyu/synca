@@ -361,7 +361,7 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
               data-indeterminate={transfer.phase !== 'uploading' || undefined}>
               <svg viewBox="0 0 36 36" aria-hidden="true"><circle className="progress-track" cx="18" cy="18" r="15"/>
                 <circle className="progress-value" cx="18" cy="18" r="15" pathLength="100" strokeDasharray={`${transfer.phase === 'uploading' ? transfer.percent : 28} 100`}/></svg>
-              {transfer.percent !== null && <span>{transfer.percent}<small>%</small></span>}
+              {transfer.percent !== null && <span>{transfer.percent}</span>}
             </span> : <SendIcon size={30} color={canSend ? 'var(--accent-color)' : 'var(--text-secondary)'} />}
           </button>
         </div>
