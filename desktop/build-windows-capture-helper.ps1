@@ -15,3 +15,11 @@ $command = 'call "'+$vcvars+'" '+$target+' >nul && cl.exe /nologo /O2 /MT /W4 /W
 & $env:ComSpec /d /s /c $command
 if ($LASTEXITCODE -ne 0) { throw "Windows capture helper build failed: $LASTEXITCODE" }
 Remove-Item -LiteralPath $object -Force
+
+$source = Join-Path $PSScriptRoot 'native/windows-scroll-input.cpp'
+$binary = Join-Path $OutputDirectory 'synca-scroll-input.exe'
+$object = Join-Path $OutputDirectory 'scroll-input.obj'
+$command = 'call "'+$vcvars+'" '+$target+' >nul && cl.exe /nologo /O2 /MT /W4 /WX /EHsc /std:c++17 /D_WIN32_WINNT=0x0A00 "'+$source+'" /Fe:"'+$binary+'" /Fo:"'+$object+'" /link user32.lib'
+& $env:ComSpec /d /s /c $command
+if ($LASTEXITCODE -ne 0) { throw "Windows scrolling input helper build failed: $LASTEXITCODE" }
+Remove-Item -LiteralPath $object -Force

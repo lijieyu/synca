@@ -1,3 +1,4 @@
+import { mutationScrollChecks } from './mutation-scroll.checks.mjs';
 import { recordPolishChecks } from './record-polish.checks.mjs';
 import { aiClientBrandChecks } from './ai-client-brand.checks.mjs';
 import { aboutVersionChecks } from './about-version.checks.mjs';
@@ -17,8 +18,8 @@ console.log('Starting browser',base);const browser=await chromium.launch({execut
 const stamp='2026-11-20T09:00:00Z';
 const seedCats=[['inbox','收件箱','slate'],['work','工作','sky'],['life','生活','mint'],['ideas','灵感','violet'],['empty','旅行计划','amber']].map(([id,name,color],i)=>({id,name,color,isDefault:i===0,sortOrder:i,createdAt:stamp,updatedAt:stamp}));
 const seedRecords=[['r1','ideas','## 给想法一个落脚的地方\n\n记录的时候，不急着分类，也不用组织成完整的文章。先把脑海里的那一点火花留下来，回头再慢慢整理。\n\n> 好的工具，让人更专注于内容本身。'],['r2','work','### 本周的小目标\n\n- [x] 整理第一轮用户反馈\n- [ ] 把手机上的记录流程走一遍\n- [ ] 回看这周记下的灵感'],['r3','life','周末去公园走走。带上相机，找一家没去过的咖啡店。'],['long','life','长记录\n\n'+('沿着河边走一走，记录路上的风景。\n'.repeat(100))+'\n远处的紫藤花正在开放。'],['done','inbox','把电脑里的文件同步到手机，路上继续看。']].map(([id,categoryId,textContent],i)=>({id,categoryId,textContent,categoryName:seedCats.find(c=>c.id===categoryId).name,categoryColor:seedCats.find(c=>c.id===categoryId).color,type:'text',isCleared:id==='done',isDeleted:false,createdAt:`2026-11-20T09:0${i}:00Z`,updatedAt:stamp}));
-async function fixture(width=1280,height=800,desktop=false){
- const ctx=await browser.newContext({viewport:{width,height},deviceScaleFactor:1});let messages=structuredClone(seedRecords),categories=structuredClone(seedCats),listRequests=0,requests=[];
+async function fixture(width=1280,height=800,desktop=false,initialRecords=seedRecords){
+ const ctx=await browser.newContext({viewport:{width,height},deviceScaleFactor:1});let messages=structuredClone(initialRecords),categories=structuredClone(seedCats),listRequests=0,requests=[];
  await ctx.addInitScript(({desktop})=>{localStorage.setItem('authToken','desktop-design-fixture');localStorage.setItem('userEmail','demo@example.invalid');localStorage.setItem('synca.language','zh-Hans');localStorage.setItem('synca.appearance','light');if(desktop)window.syncaDesktop={platform:desktop === 'Windows' ? 'Windows' : 'macOS',version:'1.2.0',build:'87',session(){},count(){},preferences:async()=>({badge:true,ask:true,directory:'/Users/demo/Downloads'}),change:async(key,value)=>({badge:true,ask:true,directory:'',[key]:value}),subscribe:(event,listener)=>{window.addEventListener('fixture-'+event,listener);return()=>window.removeEventListener('fixture-'+event,listener)}};if(desktop==='custom'){
   const defaults={search:'Meta+KeyF',sync:'Meta+KeyR',settings:'Meta+Comma','clear-completed':'Shift+Meta+Backspace'};
   let config={...defaults},capture='Alt+Q';
@@ -40,7 +41,7 @@ async function fixture(width=1280,height=800,desktop=false){
     ? Object.fromEntries(await new Response(request.postDataBuffer(),{headers:{'Content-Type':contentType}}).formData())
     : request.postDataJSON();
    requests.push({p,m,body});if(p==='/messages'){const c=categories.find(c=>c.id===body.categoryId)||categories[0];const row={...seedRecords[0],...body,id:'new-'+requests.length,categoryName:c.name,categoryId:c.id,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};messages.push(row);return reply(row);}
-   if(p.startsWith('/messages/')){const row=messages.find(x=>x.id===p.split('/')[2]);Object.assign(row,body,{updatedAt:new Date().toISOString()});return reply(row);}
+   if(p.startsWith('/messages/')){const row=messages.find(x=>x.id===p.split('/')[2]);Object.assign(row,body,{updatedAt:new Date().toISOString()});if(p.endsWith('/collect'))row.collectedAt=row.updatedAt;if(m==='DELETE')row.isDeleted=true;return reply(row);}
    if(p==='/message-categories/order'){categories=[categories[0],...body.categoryIds.map((id,i)=>({...categories.find(c=>c.id===id),sortOrder:i+1}))];return reply({ok:true});}return reply({});}
   if(p.startsWith('/me/')||p.startsWith('/api/ai/'))return reply({connections:[],operations:[],links:[]});return route.continue();
  });
@@ -93,6 +94,7 @@ await desktopPolishChecks({fixture,check,assert,out});
 await keyboardShortcutChecks({fixture,check,assert,out});
 await aiClientBrandChecks({fixture,check,assert,out});
 await recordPolishChecks({fixture,check,assert,out});
+await mutationScrollChecks({fixture,check,assert,out});
 await fs.writeFile(path.join(out,'results.json'),JSON.stringify({date:new Date().toISOString(),baseline,results},null,2));
 }finally{await browser.close();await server.close();}
 if(results.some(x=>!x.passed))process.exitCode=1;

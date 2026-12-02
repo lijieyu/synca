@@ -21,6 +21,7 @@ async function windowBounds(){
 }
 function installCapture(mainWindow,cfg,services={}){
  const preferences=createCapturePreferences(app.getPath('userData'),app.getPath('downloads'));let shortcut=DEFAULT,shortcutError=false,active=null,starting=false,activeLanguage=language(),disposed=false;
+ let scrolling=null;
  const pool=new Map();
  const ownerPage=mainWindow.webContents;
  const trustedMain=e=>e.sender===mainWindow.webContents&&e.senderFrame===e.sender.mainFrame&&new URL(e.senderFrame.url).origin===cfg.home;
@@ -30,7 +31,7 @@ function installCapture(mainWindow,cfg,services={}){
   const state=active;active=null;if(!state)return;
   for(const entry of state.entries){entry.payload=null;entry.rejectReady?.(Error('Capture cancelled'));entry.resolveReady=entry.rejectReady=null;if(!entry.window.isDestroyed()){entry.window.hide();entry.window.webContents.send('capture:reset');}}
  }
- function dispose(){disposed=true;ownerPage.removeListener?.('did-finish-load',prepareOverlays);cancel();for(const entry of pool.values())if(!entry.window.isDestroyed())entry.window.destroy();pool.clear();}
+ function dispose(){disposed=true;scrolling?.dispose();ownerPage.removeListener?.('did-finish-load',prepareOverlays);cancel();for(const entry of pool.values())if(!entry.window.isDestroyed())entry.window.destroy();pool.clear();}
  function getOverlay(display){
   let entry=pool.get(display.id);
   if(entry&&(entry.window.isDestroyed()||JSON.stringify(entry.display)!==JSON.stringify(display.bounds))){if(!entry.window.isDestroyed())entry.window.destroy();pool.delete(display.id);entry=null;}
@@ -68,12 +69,13 @@ function installCapture(mainWindow,cfg,services={}){
  async function report(error){
   console.warn('[capture] unavailable',error?.code??error?.message??'unknown');
   const zh=activeLanguage!=='en';
+  if(error?.code==='SCROLL_CAPTURE_UNSUPPORTED'){await dialog.showMessageBox(mainWindow,{type:'info',message:zh?'长截图需要 macOS 14 或更高版本':'Scrolling capture requires macOS 14 or later',detail:zh?'普通截图仍然可以使用。':'Regular screenshots are still available.',buttons:[zh?'好':'OK']});return;}
   const denied=error?.code==='SCREEN_PERMISSION_REQUIRED';
   const result=await dialog.showMessageBox(mainWindow,{type:'info',message:denied?(zh?'请允许 Synca 录制屏幕以使用截图':'Allow Synca to record the screen to take screenshots'):(zh?'截图未能启动，请重试':'Could not start capture. Please try again.'),detail:denied?(zh?'在系统设置的“隐私与安全性 → 屏幕与系统音频录制”中允许 Synca，然后重新打开应用。\n\n如果已经开启仍出现此提示，可能保留了旧测试版的授权。请退出 Synca，移除列表中的旧 Synca，再点击“+”添加“应用程序”中的当前 Synca，开启后重新打开。此操作不会删除你的记录。':'Allow Synca in System Settings → Privacy & Security → Screen & System Audio Recording, then reopen the app.\n\nIf access is already enabled, an earlier test build may have a different signing identity. Quit Synca, remove its old entry, then use + to add the current Synca from Applications and enable access. Reopen Synca. Your records are not deleted.'):(zh?'屏幕或窗口信息暂时不可用。':'Screen or window information is unavailable.'),buttons:denied?[zh?'打开系统设置':'Open System Settings',zh?'取消':'Cancel']:[zh?'好':'OK'],cancelId:denied?1:0});
   if(denied&&result.response===0)await shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture');
  }
  async function start(){
-  if(starting||active||disposed)return;starting=true;const begun=Date.now();let state;
+  if(starting||active||scrolling?.active||disposed)return;starting=true;const begun=Date.now();let state;
   try{
    const displays=(services.displays??(()=>screen.getAllDisplays()))();const cursor=(services.cursor??(()=>screen.getCursorScreenPoint()))();
    if(!displays.length)throw Error('Missing display');
@@ -158,6 +160,14 @@ function installCapture(mainWindow,cfg,services={}){
  ipcMain.handle('capture:ready',(e,id)=>{const entry=overlay(e);if(entry.payload?.id!==id)throw Error('Stale capture frame');entry.payload=null;entry.resolveReady?.();});
  const onCancel=e=>{try{overlay(e);cancel();}catch{}};
  ipcMain.on('capture:cancel',onCancel);
+ ipcMain.handle('capture:scroll-start',async(e,value)=>{
+  const entry=overlay(e);validateSelection(value,entry.display);
+  if(value.marks.length||value.rect.width<32||value.rect.height<64)return{error:true};
+  const display=screen.getAllDisplays().find(item=>JSON.stringify(item.bounds)===JSON.stringify(entry.display));if(!display)return{error:true};
+  const args={rect:value.rect,display:entry.display,displayId:display.id,language:activeLanguage};
+  cancel();
+  try{scrolling??=require('./scroll-capture.cjs').installScrollingCapture({preferences,services:services.scrolling});await scrolling.start(args);return{ok:true};}catch(error){await report(error);return{error:true};}
+ });
  ipcMain.handle('capture:finish',async(e,value)=>{
   const entry=overlay(e),state=active;if(state.finishing)return{error:true};state.finishing=true;
   try{
@@ -178,7 +188,7 @@ function installCapture(mainWindow,cfg,services={}){
    if(active===state)cancel();return{ok:true};
   }catch(error){console.warn('[capture] finish failed',error?.message??'unknown');return{error:true};}finally{state.finishing=false;if(active===state)for(const item of state.entries)if(!item.window.isDestroyed())item.window.setAlwaysOnTop(true,'screen-saver');}
  });
- mainWindow.on('closed',()=>{dispose();globalShortcut.unregister(shortcut);ipcMain.removeListener('capture:cancel',onCancel);for(const channel of ['desktop:capture-settings','desktop:capture-shortcut','desktop:capture-start','capture:load','capture:ready','capture:finish'])ipcMain.removeHandler(channel);});
+ mainWindow.on('closed',()=>{dispose();globalShortcut.unregister(shortcut);ipcMain.removeListener('capture:cancel',onCancel);for(const channel of ['desktop:capture-settings','desktop:capture-shortcut','desktop:capture-start','capture:load','capture:ready','capture:finish','capture:scroll-start'])ipcMain.removeHandler(channel);});
  app.once('will-quit',()=>{dispose();globalShortcut.unregister(shortcut);});
  if(process.platform==='darwin'){
   if(mainWindow.webContents.getURL?.()&&!mainWindow.webContents.isLoadingMainFrame())void prepareOverlays();
