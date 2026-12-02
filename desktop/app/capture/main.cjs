@@ -1,3 +1,4 @@
+const {privacySettingsURL}=require('./privacy-settings.cjs');
 const {app,BrowserWindow,desktopCapturer,screen,globalShortcut,ipcMain,clipboard,ClipboardItem,nativeImage,dialog,shell}=require('electron');
 const fs=require('node:fs/promises'),{randomUUID}=require('node:crypto'),path=require('node:path'),{promisify}=require('node:util'),{execFile}=require('node:child_process'),{pathToFileURL}=require('node:url');
 const execute=promisify(execFile),{validateSelection}=require('./selection.cjs'),{pixels}=require('./geometry.cjs');
@@ -72,7 +73,7 @@ function installCapture(mainWindow,cfg,services={}){
   if(error?.code==='SCROLL_CAPTURE_UNSUPPORTED'){await dialog.showMessageBox(mainWindow,{type:'info',message:zh?'长截图需要 macOS 14 或更高版本':'Scrolling capture requires macOS 14 or later',detail:zh?'普通截图仍然可以使用。':'Regular screenshots are still available.',buttons:[zh?'好':'OK']});return;}
   const denied=error?.code==='SCREEN_PERMISSION_REQUIRED';
   const result=await dialog.showMessageBox(mainWindow,{type:'info',message:denied?(zh?'请允许 Synca 录制屏幕以使用截图':'Allow Synca to record the screen to take screenshots'):(zh?'截图未能启动，请重试':'Could not start capture. Please try again.'),detail:denied?(zh?'在系统设置的“隐私与安全性 → 屏幕与系统音频录制”中允许 Synca，然后重新打开应用。\n\n如果已允许但仍无法截图，请退出 Synca，在上述列表中移除 Synca，再点击“+”重新添加“应用程序”中的 Synca，允许后重新打开。':'Allow Synca in System Settings → Privacy & Security → Screen & System Audio Recording, then reopen the app.\n\nIf access is already enabled but capture still does not work, quit Synca, remove it from the list, then use + to add Synca from Applications again. Enable access and reopen Synca.'):(zh?'屏幕或窗口信息暂时不可用。':'Screen or window information is unavailable.'),buttons:denied?[zh?'打开系统设置':'Open System Settings',zh?'取消':'Cancel']:[zh?'好':'OK'],cancelId:denied?1:0});
-  if(denied&&result.response===0)await shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture');
+  if(denied&&result.response===0)await shell.openExternal(privacySettingsURL('Privacy_ScreenCapture'));
  }
  async function start(){
   if(starting||active||scrolling?.active||disposed)return;starting=true;const begun=Date.now();let state;

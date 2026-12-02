@@ -1,3 +1,4 @@
+const {privacySettingsURL}=require('./privacy-settings.cjs');
 const {BrowserWindow,ipcMain,screen,desktopCapturer,nativeImage,clipboard,ClipboardItem,dialog,shell}=require('electron');
 const {Worker}=require('node:worker_threads'),{createHash}=require('node:crypto'),fs=require('node:fs/promises'),path=require('node:path'),{pathToFileURL}=require('node:url');
 const {createScrollInput}=require('./scroll-input.cjs'),{ScrollSession}=require('./scroll-session.cjs'),{pixels}=require('./geometry.cjs');
@@ -65,7 +66,7 @@ function installScrollingCapture({preferences,services={},onClosed}){
    try{
     const allowed=await s.requestPermission();if(active!==s)return{error:true};
     if(allowed){const state=await s.input.resume();if(active===s){s.session.manual=state?.manual??s.session.manual;state?.allowed===false?s.session.pause('permission'):s.session.resume();}}
-    else await shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility');
+    else await shell.openExternal(privacySettingsURL('Privacy_Accessibility'));
     return{ok:true};
    }catch{return{error:true};}
   }
