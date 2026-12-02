@@ -22,3 +22,11 @@
 - System Save dialog successfully wrote `~/Downloads/Synca-fixed-sidebar-9140.png`; dimensions independently checked. The fixture text extends beyond the deliberately narrow right selection edge, so this run proves fixed-sidebar removal and native scrolling, not full-window text coverage.
 - Original `/Applications/Synca.app` reopened after testing; no replacement, push, release or TF performed. Windows shares the matcher and UI but was not exercised in a Windows VM in this change.
 - Evidence: `/Users/haer/Documents/ChatGPT/Synca/验收/2026-12-02-自动裁除固定区域/`.
+
+## Delivery-readiness follow-up
+
+- Height labels changed to `已截取高度：`, `已擷取高度：`, and `Captured height:`. All six toolbar locale/theme combinations pass without wrapping.
+- Extended Electron integration test asserts that manual takeover actually increases captured height, rather than just changing mode. It also waits for the real document bottom, checks the stalled/manual state, and confirms no further injected wheels. Runs both plain and fixed-sidebar fixtures through preview, PNG save, failed-save retry, clipboard contract, cancellation and renderer-crash cleanup.
+- Fixed-sidebar integration output: 760 × 1960 pixels; 28 channel differences of at most 1 versus continuous reference. Initial fixture placed all sidebar text above the selected region and therefore did not require cropping; the fixture was corrected to include fixed text inside the selection.
+- These integration runs simulate native input and intercept clipboard writes. They do not replace actual OS permission, physical trackpad, or pasted-image checks. Previous signed Mini browser evidence remains valid for unchanged matcher/native code; the latest text is renderer-tested.
+- Existing Windows 11 VM is running; no Node executable on PATH. No installation or VM package replacement performed in this follow-up. Full packaged Windows end-to-end capture, Windows display scaling/control-window exclusion, and MacBook trackpad/permission acceptance remain explicit delivery gates. Do not report this as universally stable or ready for release on all hardware.
