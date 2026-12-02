@@ -29,3 +29,11 @@ Temporary diagnostics only in staging, no recording/logging additions in product
 - Toolbar layouts passed light/dark × English/Simplified/Traditional Chinese; single-line feedback and bottom-right result actions checked.
 - Capture UX passed macOS/Windows × DPR 1/1.25/2 (browser rendering, not packaged Windows runtime).
 - Screenshots and exported result: `/Users/haer/Documents/ChatGPT/Synca/验收/2026-12-02-长截图复测/`.
+
+## Follow-up: stationary false positives
+
+- Reproduced a narrow changed region falling between the 40 sampled stationary-check columns. It was incorrectly returned as `stationary` and could trigger the session's stalled state.
+- Stationary detection now also runs the existing full overlap consistency check. The regression first failed (`stationary` instead of `uncertain`), then passed. This prevents false stalled reporting; it does not add support for stitching fixed sidebars.
+- Desktop tests: 120/120 passed, run from `desktop` (initial root-directory run had fixture-path errors and restricted loopback errors; corrected invocation passed).
+- Electron smoke: automatic accumulation, manual takeover, pause, preview, save failure/retry, PNG save, clipboard, Escape and renderer crash cleanup passed. Output 960 × 1960; reference comparison differed in 30 channel values by at most 1, within existing font rasterization tolerance.
+- This follow-up used the Electron smoke harness with simulated input, not a new signed browser runtime verification. Fixed-sidebar cropping versus explicit reselection remains pending user choice; no crop is applied silently.

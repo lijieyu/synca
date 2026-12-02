@@ -26,7 +26,7 @@ class Stitcher{
   if(!valid(frame))return{kind:'uncertain'};
   if(!this.previous){if(frame.height>this.maxHeight||frame.width*frame.height>this.maxPixels)return{kind:'limit'};this.previous={...frame,data:Buffer.from(frame.data)};this.parts.push(this.previous.data);this.height=frame.height;return{kind:'initial',height:this.height};}
   const a=this.previous;if(a.width!==frame.width||a.height!==frame.height)return{kind:'uncertain'};
-  if(difference(a,frame,0,40,2).error<0.3)return{kind:'stationary',height:this.height};
+  if(difference(a,frame,0,40,2).error<0.3&&locallyConsistent(a,frame,0))return{kind:'stationary',height:this.height};
   let best={error:Infinity,shift:0},scores=[];
   for(let shift=1;shift<=Math.floor(a.height*0.70);shift++){
    const score={...difference(a,frame,shift),shift};scores.push(score);if(score.error<best.error)best=score;
