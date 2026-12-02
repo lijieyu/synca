@@ -132,7 +132,6 @@ struct MessageListView: View {
     @State private var searchRowHeight: CGFloat = 0
     @State private var completionScrollTask: Task<Void, Never>?
     @State private var viewportInteractionRevision = 0
-    @State private var completionBottomSpace: CGFloat = 0
     @State private var visibleRecordFrames: [String: CGRect] = [:]
     @State private var searchRowFrame: CGRect?
     @State private var searchPositionedTextAnchor = false
@@ -1584,7 +1583,7 @@ struct MessageListView: View {
                         }
 
                         Color.clear
-                            .frame(height: 1 + completionBottomSpace)
+                            .frame(height: 1)
                             .id("bottom")
                     }
                     #if os(iOS)
@@ -1617,12 +1616,6 @@ struct MessageListView: View {
                 .onPreferenceChange(SearchRowFrame.self) { searchRowFrame = $0 }
                 .onPreferenceChange(RecordViewportFrames.self) { frames in
                     visibleRecordFrames = frames
-                    if completionBottomSpace > 0, let scroll = feedViewport.scrollView,
-                       scroll.isDragging || scroll.isDecelerating {
-                        let naturalMaximum = max(-scroll.adjustedContentInset.top,
-                            scroll.contentSize.height - completionBottomSpace - scroll.bounds.height + scroll.adjustedContentInset.bottom)
-                        if scroll.contentOffset.y <= naturalMaximum { completionBottomSpace = 0 }
-                    }
                 }
                 #endif
                 .background(GeometryReader { geometry in
@@ -1702,7 +1695,6 @@ struct MessageListView: View {
                 #endif
                 .onChange(of: syncManager.isSending) { isSending in
                     guard !isSending, shouldScrollToBottomAfterSend else { return }
-                    completionBottomSpace = 0
                     beginPostSendScrollWindow()
                     scrollToBottomAfterLayoutSettles(proxy: proxy)
                 }
@@ -1720,7 +1712,6 @@ struct MessageListView: View {
                     scrollToBottomAfterLayoutSettles(proxy: proxy)
                 }
                 .onChange(of: syncManager.remoteAppendEvent) { _ in
-                    completionBottomSpace = 0
                     guard syncManager.hasCompletedInitialLoad else { return }
                     #if os(iOS)
                     guard followsFeedBottom else { return }
@@ -1749,7 +1740,6 @@ struct MessageListView: View {
                 }
                 #endif
                 .onDisappear {
-                    completionBottomSpace = 0
                     viewportInteractionRevision += 1
                     completionScrollTask?.cancel()
                     scrollTask?.cancel()
@@ -2248,15 +2238,6 @@ struct MessageListView: View {
         let visible = candidates.filter { $0.value.maxY > 0 && $0.value.minY < searchViewportHeight }
         let neighbor = (visible.isEmpty ? candidates : visible).min { abs($0.value.minY) < abs($1.value.minY) }
         let originalOffset = feedViewport.scrollView?.contentOffset
-        var extraBottomSpace: CGFloat = 0
-        if !message.isCleared, let neighbor, let movingFrame = visibleRecordFrames[message.id],
-           neighbor.value.minY < movingFrame.minY, let scroll = feedViewport.scrollView {
-            // At the bottom, preserving a neighbor is impossible without the space of
-            // the removed row: UIKit otherwise clamps the viewport down a whole image.
-            // Release that temporary space once the reader scrolls back into real content.
-            let availableBelow = max(0, scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom - scroll.contentOffset.y)
-            extraBottomSpace = max(0, movingFrame.height + 12 - availableBelow)
-        }
         completionScrollTask?.cancel()
         Task { @MainActor in
             // Reading/navigation may cancel positioning, never the user's server mutation.
@@ -2264,10 +2245,9 @@ struct MessageListView: View {
             guard revision == viewportInteractionRevision, category == syncManager.selectedCategoryId else { return }
             guard let updated = syncManager.messages.first(where: { $0.id == message.id }),
                   updated.isCleared != message.isCleared else { return }
-            // Failed or superseded requests must never leave artificial content space.
-            completionBottomSpace += extraBottomSpace
             completionScrollTask = Task { @MainActor in
-                // Use the actual surviving row delta, not estimated lazy-stack height.
+                // Preserve the surviving row only within real content bounds.
+                // At the tail, allow natural clamping instead of adding blank space.
                 // Viewport gestures invalidate this task, but never cancel the write.
                 for delay in [30, 70, 150] {
                     try? await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000)

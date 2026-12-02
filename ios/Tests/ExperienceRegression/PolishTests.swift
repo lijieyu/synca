@@ -64,9 +64,6 @@ final class PolishTests: XCTestCase {
   let visible = buttons.allElementsBoundByIndex.filter { $0.isHittable }
   XCTAssertGreaterThanOrEqual(visible.count, 2)
   guard visible.count >= 2 else { return }
-  let neighbor = visible[visible.count - 2]
-  let neighborID = neighbor.identifier
-  let originalY = neighbor.frame.midY
   shot(app,"images-before-complete")
   visible.last!.tap()
   let countUpdated = NSPredicate(format: "label CONTAINS '5'")
@@ -74,8 +71,33 @@ final class PolishTests: XCTestCase {
   XCTAssertEqual(XCTWaiter.wait(for: [countExpectation], timeout: 8), .completed)
   let remaining = buttons.allElementsBoundByIndex.filter { $0.isHittable }
   XCTAssertFalse(remaining.isEmpty)
-  XCTAssertEqual(app.buttons[neighborID].frame.midY, originalY, accuracy: 12)
+  // Completing a tail image may clamp the reading position, but must not
+  // retain that image's height as blank content below the surviving records.
+  let tail = remaining.last!
+  XCTAssertGreaterThan(tail.frame.maxY, app.frame.maxY - 260,
+                       "Tail completion left artificial empty space below the remaining rows")
   shot(app,"images-after-complete")
+  // Continue on the same feed: collecting/deleting must not inherit tail space.
+  app.buttons["record-completion-4"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+   .withOffset(CGVector(dx: -44, dy: 0)).tap()
+  XCTAssertTrue(app.buttons["record-completion-4"].waitForNonExistence(timeout: 5))
+  XCTAssertGreaterThan(app.buttons["record-completion-3"].frame.maxY, app.frame.maxY - 260)
+  func confirmDelete() {
+   app.buttons["删除"].firstMatch.tap()
+   app.alerts.buttons["删除"].tap()
+  }
+  app.buttons["record-completion-3"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+   .withOffset(CGVector(dx: -120, dy: -120)).press(forDuration: 1)
+  confirmDelete()
+  XCTAssertTrue(app.buttons["record-completion-3"].waitForNonExistence(timeout: 5))
+  XCTAssertGreaterThan(app.buttons["record-completion-2"].frame.maxY, app.frame.maxY - 260)
+  shot(app,"images-after-complete-collect-delete")
+  app.buttons["phone-categories"].tap()
+  app.buttons["drawer-category-__collections__"].tap()
+  app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(forDuration: 1)
+  confirmDelete()
+  XCTAssertTrue(app.buttons["拷贝"].firstMatch.waitForNonExistence(timeout: 5))
+  shot(app,"library-after-delete")
  }
  @MainActor func testImageCompletionFailureAndNavigation() async throws {
   _ = try await URLSession.shared.data(from: URL(string: "http://127.0.0.1:54671/__qa/mode/failure")!)

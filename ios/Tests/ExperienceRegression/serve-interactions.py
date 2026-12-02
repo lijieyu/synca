@@ -23,6 +23,12 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.startswith('/image/'):
             self.send(200,png(int(self.path.split('/')[-1].split('.')[0])),'image/png')
         else: self.send(404,{'error':'fixture_not_implemented'})
+    def do_DELETE(self):
+        parts=self.path.strip('/').split('/')
+        if len(parts)==2 and parts[0]=='messages' and parts[1] in records:
+            records[parts[1]]['isDeleted']=True
+            self.send(200,{'ok':True})
+        else: self.send(404,{'error':'fixture_not_implemented'})
     def do_PUT(self):
         data=json.loads(self.rfile.read(int(self.headers.get('Content-Length',0))))
         if self.path == '/message-categories/order' and set(data.get('categoryIds',[])) == {'1','2','3'}:
@@ -42,6 +48,6 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(409,{'error':'message_version_conflict'}); return
             collected_at='2026-11-24T09:00:00.000Z'
             updated=dict(record,collectedAt=collected_at,updatedAt=collected_at)
-            self.send(200,updated)
+            records[parts[1]]=updated; self.send(200,updated)
         else: self.send(404,{'error':'fixture_not_implemented'})
 ThreadingHTTPServer(('127.0.0.1',54671),Handler).serve_forever()
