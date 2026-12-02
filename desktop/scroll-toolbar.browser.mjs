@@ -20,7 +20,13 @@ try {
    assert(geometry.headerWidth<=500,'header fits');
    if(language==='zh'&&['','paused','permission'].includes(reason))await page.screenshot({path:path.join(out,`${colorScheme}-${reason||'auto'}.png`)});
   }
-  await page.evaluate(language=>window.update({language,mode:'manual',height:11258,png:'data:image/png;base64,iVBORw0KGgo='}),language);
+  await page.setViewportSize({width:880,height:760});
+  const png=await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=800;canvas.height=2400;const ctx=canvas.getContext('2d');for(let i=0;i<12;i++){ctx.fillStyle=i%2?'#eae9f0':'#f5f5f5';ctx.fillRect(0,i*200,800,200);ctx.fillStyle='#333';ctx.font='24px sans-serif';ctx.fillText('Synca · Scrolling capture '+(i+1),32,i*200+70);}return canvas.toDataURL();});
+  await page.evaluate(({language,png})=>window.update({language,mode:'manual',height:11258,png}),{language,png});
+  const footer=await page.locator('#result-actions').boundingBox();
+  const save=await page.locator('#save').boundingBox();
+  assert(footer.y>700&&save.x+save.width===870,'result actions fixed to bottom right');
+  if(language==='zh')await page.screenshot({path:path.join(out,`${colorScheme}-result.png`)});
   assert(await page.locator('#feedback').isHidden(),'preview hides empty feedback row');
   await page.locator('#save').click();
   assert(await page.locator('#message').isVisible(),'save failure remains visible');
