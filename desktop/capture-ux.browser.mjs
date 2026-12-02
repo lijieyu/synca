@@ -34,6 +34,9 @@ try {
   assert.equal((await page.locator('#toolbar').innerText()).trim(),'','no permanent toolbar text');
   assert.match(await page.locator('#size').innerText(),/1600 × 860 px/);
   await page.locator('#annotate').click();await page.locator('#annotation-options').waitFor();
+  assert.equal(await page.evaluate(()=>color),'#ff453a','default annotation remains red');
+  assert.equal(await page.locator('#colors button').nth(1).getAttribute('data-color'),'#a56eff');
+  await page.getByRole('button',{name:'紫',exact:true}).click();
   for(const tool of ['annotate','arrow','redact']) {
    if(tool!=='annotate')await page.locator('#'+tool).click();
    await page.evaluate(()=>new Promise(requestAnimationFrame));
@@ -46,6 +49,7 @@ try {
     assert.deepEqual(await page.locator('#annotation-options').boundingBox(),options,tool+' options keep their visibility and position during drag');
    }
    await page.mouse.up();await page.evaluate(()=>new Promise(requestAnimationFrame));
+   if(tool!=='redact')assert.equal(await page.evaluate(()=>marks.at(-1).color),'#a56eff',tool+' uses selected purple');
    assert.deepEqual(await page.locator('#toolbar').boundingBox(),toolbar,tool+' toolbar remains stationary after release');
   }
   await page.locator('#annotate').click();await page.screenshot({path:path.join(out,platform+'-annotated.png')});

@@ -14,3 +14,9 @@ test('denied input permission is not masked by the cursor still being on the too
  t.s.input.status=async()=>({valid:true,manual:0,allowed:false});
  await t.s.step();await t.s.step();assert.equal(t.s.height,200);assert.equal(t.wheels,0);
 });
+test('cropped geometry is published and retained across pause and stationary frames',async()=>{
+ const t=setup();let shown;t.s.notify=value=>shown=value;t.s.match=async()=>({kind:'appended',height:180,cropped:true});
+ await t.s.step();await t.s.step();assert.equal(shown.cropped,true);assert.equal(shown.height,180);
+ t.s.pause();assert.equal(shown.cropped,true);
+ t.s.match=async()=>({kind:'stationary',height:180});await t.s.step();await t.s.step();assert.equal(shown.cropped,true);
+});
