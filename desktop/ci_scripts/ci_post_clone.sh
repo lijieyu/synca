@@ -40,5 +40,9 @@ for arch in arm64 x64; do
   curl -fsSL --proto '=https' --max-time 300 "https://github.com/electron/electron/releases/download/v$version/$zip" -o "$root/runtime/$zip"
 done
 node --test build-info.test.cjs app-shortcuts.test.cjs mas/push-entitlement.test.cjs mas/export-compliance.test.cjs mas-preflight.test.cjs mas/gate.test.cjs mas/release-config.test.cjs preview-config.test.cjs
+source "$CI_PRIMARY_REPOSITORY_PATH/scripts/diagnostics/build-env.sh" "$([ "${SYNCA_TF_MODE:-production}" = production ] && echo production || echo preview)"
+export SYNCA_DIAGNOSTICS_ARCHIVE="$root/diagnostic-symbols"
 npm run build:ui
+: "${SENTRY_AUTH_TOKEN:?Sentry build token required for matching release symbols}"
+node ../scripts/diagnostics/upload-symbols.mjs javascript "$SYNCA_DIAGNOSTICS_ARCHIVE" "synca@$(git rev-parse --short HEAD)" desktop-renderer
 SYNCA_MAS_RUNTIME_DIR="$root/runtime" SYNCA_MAS_PREFLIGHT_OUT="$root" node build-mas-preflight.mjs "$build_mode"

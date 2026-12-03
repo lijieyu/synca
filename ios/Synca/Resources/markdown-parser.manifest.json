@@ -2,7 +2,7 @@
   "version": 1,
   "algorithm": "sha256",
   "inputs": {
-    "web/package-lock.json": "c0d026193847ff47f77ec18ddb4685e8c75398ea0f0b526d117a4c2949e0b7c6",
+    "web/package-lock.json": "4856af277cc3c33a0f693ee071c507ed35135f03afaf970d6271ab45c703a660",
     "web/scripts/build-markdown-parser.mjs": "2ea19624abb6749301be105b69c0269cba7d7b8863fde1f249f3ab49a212d9d1",
     "web/src/markdown/native.ts": "becdc5a93405f1a9dc0d55c69134ec5f87a7ab108bb81b8c0ab3f753896f2863",
     "web/src/markdown/parse.ts": "8f809b0e52195ea97e9946381cc779ead222cd2addabd169e8464fa3eedfd77f"

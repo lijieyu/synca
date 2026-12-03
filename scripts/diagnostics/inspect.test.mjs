@@ -71,3 +71,18 @@ test('selected issue evidence keeps the same environment and time window', async
   assert.equal(report.status, 'ok');
   assert.equal(report.latestEvent.id, 'sample');
 });
+
+test('native evidence preserves symbolication coordinates and only approved process tags',()=>{
+ const result=safeEvent({tags:[{key:'surface',value:'ios-native'},{key:'reason',value:'oom'},{key:'email',value:'private'}],debugMeta:{images:[{debug_id:'12345678-1234-1234-1234-123456789012',image_addr:'0x100000000',image_size:1024,code_file:'/Users/private/app'}]},entries:[{type:'exception',data:{values:[{type:'EXC_BAD_ACCESS',stacktrace:{frames:[{instructionAddr:'0x100000abc',imageAddr:'0x100000000',symbolAddr:'secret',vars:{secret:'private'}}]}}]}}]});
+ assert.deepEqual(result.tags,{surface:'ios-native',reason:'oom'});
+ assert.equal(result.debugImages[0].address,'0x100000000');
+ assert.equal(result.exceptions[0].frames[0].instructionAddress,'0x100000abc');
+ assert.equal(result.exceptions[0].frames[0].symbolAddress,undefined);
+ assert.ok(!JSON.stringify(result).includes('private'));
+});
+
+test('reads native debug images from the actual Sentry issue-event entry shape',()=>{
+ const result=safeEvent({entries:[{type:'debugmeta',data:{images:[{debug_id:'ca977169-d8b9-3fa8-849b-0f5e9ab25dde',image_addr:'0x102f40000',image_size:4096,code_file:'/private/user/app',candidates:[{location:'private'}]}]}}]});
+ assert.deepEqual(result.debugImages,[{id:'ca977169-d8b9-3fa8-849b-0f5e9ab25dde',address:'0x102f40000',size:4096}]);
+ assert.ok(!JSON.stringify(result).includes('private'));
+});

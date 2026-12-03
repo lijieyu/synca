@@ -16,6 +16,8 @@ const builtMode = hasMarker ? JSON.parse(fs.readFileSync(marker, 'utf8')).mode :
 if (hasMarker && !['preview', 'local-preview', 'mas-preflight', 'mas-testflight', 'mas-production'].includes(builtMode)) throw Error('Invalid preview marker')
 const distributionFile=path.join(__dirname,'distribution.json')
 const distribution=require('./windows-distribution.cjs').distribution(process.platform,process.windowsStore,fs.existsSync(distributionFile)?JSON.parse(fs.readFileSync(distributionFile,'utf8')):null)
+let diagnosticConfig;
+try { diagnosticConfig=JSON.parse(fs.readFileSync(path.join(__dirname,'diagnostics-config.json'),'utf8')); } catch {}
 const modeCfg=variant(builtMode)
 const baseCfg = {...modeCfg,store:distribution.store,profile:modeCfg.profile??distribution.profile}
 const cfg = baseCfg.local ? Object.freeze({...baseCfg, readAdmission() {
@@ -40,6 +42,7 @@ if (cfg.profile) {
   app.setPath('userData', folder)
   app.setPath('sessionData', folder)
 }
+require('./diagnostics.cjs').installDiagnostics(app,diagnosticConfig);
 const apple = 'https://appleid.apple.com'
 let quitting = false
 app.on('before-quit',()=>{quitting=true})

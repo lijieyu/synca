@@ -2,6 +2,7 @@ import { pathToFileURL } from 'node:url';
 
 const origin = 'https://sentry.io';
 const safeToken = value => typeof value === 'string' && /^[\w.@+:/-]{1,160}$/.test(value) ? value : undefined;
+const address = value => typeof value === 'string' && /^0x[a-fA-F0-9]{1,16}$/.test(value) ? value : undefined;
 const pick = values => Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined));
 export function safeIssue(issue) {
   return pick({ id: safeToken(issue.id), shortId: safeToken(issue.shortId), status: safeToken(issue.status),
@@ -10,10 +11,13 @@ export function safeIssue(issue) {
 }
 export function safeEvent(event) {
   return pick({ id: safeToken(event.eventID), release: safeToken(typeof event.release === 'string' ? event.release : event.release?.version),
+    tags: Object.fromEntries((event.tags || []).filter(tag => ({surface:['web','desktop-renderer','desktop-main','ios-native'],kind:['main-exception','render-process-gone','child-process-gone'],reason:['crashed','oom','abnormal-exit','launch-failed','integrity-failure']}[tag.key] || []).includes(tag.value)).map(tag=>[tag.key,tag.value])),
     dateCreated: safeToken(event.dateCreated), platform: safeToken(event.platform),
+    debugImages: (event.entries?.find(entry => entry.type === 'debugmeta')?.data?.images || event.debugMeta?.images || []).slice(0, 300).map(image => pick({ id: /^[a-fA-F0-9-]{32,36}$/.test(image.debug_id || '') ? image.debug_id : undefined, address: address(image.image_addr), size: Number.isSafeInteger(image.image_size) ? image.image_size : undefined })),
     exceptions: (event.entries || []).filter(entry => entry.type === 'exception').flatMap(entry => entry.data?.values || []).map(exception => ({
       type: safeToken(exception.type),
       frames: (exception.stacktrace?.frames || []).map(frame => pick({
+        instructionAddress: address(frame.instructionAddr), imageAddress: address(frame.imageAddr), symbolAddress: address(frame.symbolAddr),
         file: safeToken(String(frame.filename || '').split(/[?#]/)[0].split(/[\\/]/).pop()),
         function: /^[\w.$<>]{1,160}$/.test(frame.function || '') ? frame.function : undefined,
         line: Number.isInteger(frame.lineNo) ? frame.lineNo : undefined,

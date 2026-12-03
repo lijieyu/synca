@@ -124,6 +124,8 @@
 		059CBF06BD584B589AF9C20F /* NoteEditorBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD11914D9B68F8C818BA015A /* NoteEditorBridge.swift */; };
 		E38DB61AD33404AF50C58C85 /* SyncaNote.html in Resources */ = {isa = PBXBuildFile; fileRef = F5A4522C039501AEE6EFC88A /* SyncaNote.html */; };
 		FC71C85B19063E9CBF0BCED9 /* SyncaNote.js in Resources */ = {isa = PBXBuildFile; fileRef = E9FB1340D0DE30EBF5372470 /* SyncaNote.js */; };
+		07D2FEC803BE8A5DCF2DE2EB /* NativeDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7269A8C21E49A82FD61A3DE5 /* NativeDiagnostics.swift */; };
+		58B703BB468C8CCF45142254 /* Sentry in Frameworks */ = {isa = PBXBuildFile; productRef = 160328007D18D6F4B7C4F3AB /* Sentry */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -199,6 +201,7 @@
 		DD11914D9B68F8C818BA015A /* NoteEditorBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NoteEditor/NoteEditorBridge.swift"; sourceTree = "<group>"; };
 		F5A4522C039501AEE6EFC88A /* SyncaNote.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = "NoteEditor/SyncaNote.html"; sourceTree = "<group>"; };
 		E9FB1340D0DE30EBF5372470 /* SyncaNote.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "NoteEditor/SyncaNote.js"; sourceTree = "<group>"; };
+		7269A8C21E49A82FD61A3DE5 /* NativeDiagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeDiagnostics.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -337,6 +340,7 @@
 		E6B472648F1AD8B51250B8F9 /* iOS */ = {
 			isa = PBXGroup;
 			children = (
+				7269A8C21E49A82FD61A3DE5 /* NativeDiagnostics.swift */,
 				BEA7577DEAABC44E7B309282 /* CompositionComposer.swift */,
 				DD11914D9B68F8C818BA015A /* NoteEditorBridge.swift */,
 				F5A4522C039501AEE6EFC88A /* SyncaNote.html */,
@@ -382,6 +386,7 @@
 			buildConfigurationList = C8BFD2459950DB1F7EFDCA97 /* Build configuration list for PBXNativeTarget "Synca" */;
 			buildPhases = (
 				87CBD3A84F8D4EAD3916D19A /* Sources */,
+				D881528E49C6227503624620 /* Frameworks */,
 				EC1C7863D633B8FB012D4164 /* Resources */,
 			);
 			buildRules = (
@@ -390,6 +395,7 @@
 			);
 			name = Synca;
 			packageProductDependencies = (
+				160328007D18D6F4B7C4F3AB /* Sentry */,
 			);
 			productName = Synca;
 			productReference = 526A3C038EFA531DBE744086 /* Synca.app */;
@@ -400,6 +406,7 @@
 /* Begin PBXProject section */
 		D4E9212D72D088D42D186D5F /* Project object */ = {
 			isa = PBXProject;
+			packageReferences = (2F2C22742D83ECFE7E37871E /* sentry-cocoa */);
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 2630;
@@ -527,6 +534,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				07D2FEC803BE8A5DCF2DE2EB /* NativeDiagnostics.swift in Sources */,
 				100BB38C66B7206D49F98E4E /* CompositionComposer.swift in Sources */,
 				059CBF06BD584B589AF9C20F /* NoteEditorBridge.swift in Sources */,
 				E3965163958F9577E7BBF58D /* MarkdownDocument.swift in Sources */,
@@ -1014,6 +1022,33 @@
 			defaultConfigurationName = Local;
 		};
 /* End XCConfigurationList section */
+/* Begin PBXFrameworksBuildPhase section */
+		D881528E49C6227503624620 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				58B703BB468C8CCF45142254 /* Sentry in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+/* Begin XCRemoteSwiftPackageReference section */
+		2F2C22742D83ECFE7E37871E /* XCRemoteSwiftPackageReference "sentry-cocoa" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/getsentry/sentry-cocoa";
+			requirement = {
+				kind = exactVersion;
+				version = 9.36.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+/* Begin XCSwiftPackageProductDependency section */
+		160328007D18D6F4B7C4F3AB /* Sentry */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 2F2C22742D83ECFE7E37871E /* XCRemoteSwiftPackageReference "sentry-cocoa" */;
+			productName = SentrySPM;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = D4E9212D72D088D42D186D5F /* Project object */;
 }

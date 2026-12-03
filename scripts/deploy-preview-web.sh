@@ -2,10 +2,12 @@
 # Update only preview frontend assets; keep the isolated API, database, gate and production intact.
 set -euo pipefail
 project_root="$(cd "$(dirname "$0")/.." && pwd)"
+source "$project_root/scripts/diagnostics/build-env.sh" preview
 preview_host='root@123.56.247.129'
 release_id="$(date -u +%Y%m%dT%H%M%SZ)-$(git -C "$project_root" rev-parse --short HEAD)-web"
 release_path="/opt/synca-preview/web-releases/$release_id"
 VITE_PREVIEW_PRICING=true npm --prefix "$project_root/web" run build
+bash "$project_root/scripts/diagnostics/upload-web-symbols.sh"
 artifact="$(mktemp -d)"
 trap 'rm -rf "$artifact"' EXIT
 cp -R "$project_root/web/dist/." "$artifact/"

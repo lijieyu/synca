@@ -5,6 +5,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        NativeDiagnostics.start()
         let notifDelegate = NotificationDelegate.shared
         UNUserNotificationCenter.current().delegate = notifDelegate
 

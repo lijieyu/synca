@@ -4,16 +4,18 @@
 
 ## 接入状态与边界
 
-当前代码提供 Web 和 Electron **共享主界面的 JavaScript 异常**采集入口，未配置即关闭。2026-12-03 已完成 Sentry 邮箱验证、Synca 组织 `synca-f9` / React 项目 `javascript-react`（ID `4512536866062336`）、仅 `event:read` 的运营令牌，以及本地发行构建 → Sentry preview → 巡检回读的受控异常验证。服务端禁存 IP、默认数据清洗已开启。尚未发布或启用生产采集，source map 自动上传与原生覆盖仍待完成。
+当前代码已接入 Web / Electron 共享主界面 JavaScript 异常、Electron 主进程未捕获 JavaScript 异常及 renderer/child 异常退出，以及 iOS 原生崩溃。2026-12-03 已完成 Synca Sentry 组织 `synca-f9` / 项目 `javascript-react`（ID `4512536866062336`）、只读运营令牌、独立构建上传令牌和 GitHub / iOS / Mac 云构建密钥配置。服务端禁存 IP、默认数据清洗已开启。
 
-不覆盖：Electron 主进程/截图独立窗口/原生 helper 崩溃、iOS 原生崩溃、macOS Store 原生崩溃、系统杀进程、OOM、卡死和启动前失败。Electron 的原生 crashReporter 在 MAS 包不可用；后续 Apple 原生报告要单独接通。运营日报必须逐项标明覆盖范围，不能用服务健康或 JS 零错误替代全端稳定性。
+验证状态：Web 受控异常采集回读与云端 source map 还原成功；iOS Release 整包编译成功，独立 iPhone 模拟器 App 使用同一 SDK 版本与脱敏函数完成真实崩溃 → 重启上报 → dSYM 源码行还原。Electron 主进程致命 JS 异常已验证仍退出进程并留下脱敏重试证据。正式代码尚未发布，签名发行包和生产流量覆盖仍需随发布核验，不能把这些验证结果称为生产已覆盖。
+
+不覆盖：Electron 主进程本身的原生崩溃、截图独立窗口 JavaScript 异常、原生 helper 的完整原生堆栈、旧原生 macOS 客户端、系统强杀和卡死。renderer/child 的 `oom` 退出可以由仍存活的主进程观察，但不等于全端 OOM 覆盖。Electron 原生 crashReporter 在 MAS 包不可用。iOS 关闭 watchdog、卡死和内存扫描，不能报告这些类型已覆盖。运营日报必须区分平台和版本。
 
 ## 一次性配置
 
 1. Sentry 项目仅限 Synca，区分 production/preview。项目设置禁存 IP，并设置数据保留期及配额；网络传输本身仍会经过服务商，不宣称完全不处理网络元数据。
 2. 构建注入公开 `VITE_SENTRY_DSN` 和 `VITE_SENTRY_ENVIRONMENT=production|preview`。没有两项就不启用。发布版本自动标记 `synca@<git SHA>`。桌面构建也必须显式传入，不能假设 Web 的 `.env` 会复制到桌面。
 3. 运营只读令牌限制 Synca 项目，使用 `event:read`，不要用管理令牌。安全存放到 `/Users/haer/.config/synca/diagnostics.env`（权限 600，不入仓库、不粘贴进聊天），内容包括 `SYNCA_SENTRY_READ_TOKEN`、`SYNCA_SENTRY_ORG`、`SYNCA_SENTRY_PROJECTS`（逗号分隔项目 slug）、`SYNCA_SENTRY_ENVIRONMENT`。
-4. 另用仅构建环境可访问的上传令牌上传与 release 一致的 source map；不要将令牌或 map 放入公开站点。此步骤尚未实现，完成前只能定位压缩产物位置，不能称为可直接定位源码。
+4. 构建令牌 `org:ci` 独立存放于 Mini 的 `/Users/haer/.config/synca/sentry-build.env`（0600）以及 Synca GitHub / Xcode Cloud 的 `SENTRY_AUTH_TOKEN` 密钥。Web 和桌面构建将 JS 与隐藏 source map 保存到 `SYNCA_DIAGNOSTICS_ARCHIVE`，本地默认 `~/.local/share/synca/diagnostics`；map 不进入公开 dist。部署/CI 上传同一 release 的配套 JS/map；iOS archive 后上传 dSYM，不上传源码包。缺令牌、空符号或上传失败会停止对应发布步骤。
 5. Preview 产生一条无私人内容的受控异常，记录事件 ID、release、时间和源码行；通过巡检入口回读，确认脱敏、符号映射、环境隔离均正确，再启用生产采集。原生平台必须使用各自的签名发行包单独验收。
 
 ## 每日巡检
@@ -47,3 +49,12 @@ node --env-file=/Users/haer/.config/synca/diagnostics.env scripts/diagnostics/in
 仅上报标准异常类型、脱敏 JS 堆栈位置、受控构建版本和界面类型。异常 message/value、请求、账号、DOM、面包屑、变量、截图和回放均不发送；最多每个页面每分钟 10 条。禁止在日报输出完整事件、用户内容或令牌。此选择降低错误文本可读性，但保留源码定位所需的堆栈行列；需要更多信息时先本地复现。
 
 参考：[Sentry React](https://docs.sentry.io/platforms/javascript/guides/react/)、[只读问题 API](https://docs.sentry.io/api/events/list-an-organizations-issues/)、[Electron MAS 限制](https://www.electronjs.org/docs/latest/api/crash-reporter)。
+
+## 证据与本地兜底
+
+- 2026-12-03 合成验证问题：`JAVASCRIPT-REACT-1`（7880093728，初始浏览器采集）；`JAVASCRIPT-REACT-2`（7880156871，云端 source map）；`JAVASCRIPT-REACT-3`（7880173971，iOS 原生崩溃和 dSYM）。均属于 preview，不计作真实用户故障，也不要自动关闭。
+- Web 验证事件 `ac3ec588a2c946ecb093c4b2e5ae0640` 还原到 `diagnostics-fixture.js:2`；iOS 验证事件 `b5d887a48ba2472a8ffbeca01a427223` 还原到 `App.swift:23` / `DiagnosticScene.controlledFailure`。
+- 本地 JS 兜底：`node scripts/diagnostics/symbolicate.mjs REPORT.json web`（或 `desktop-renderer`），读取同 revision 的私有映射。若 API 已返回原始源码位置，优先直接用该位置；不要再次把原始源码位置当压缩产物映射。
+- Electron 在当前 profile 的 `userData/diagnostics` 保存最多 20 条脱敏事件，每分钟最多 10 条；下次启动和每分钟重试，成功后移除。损坏 JSON 隔离，不阻塞后续文件。主进程 JS 致命异常只使用 monitor，不吞异常维持假正常。
+- iOS 仅保留异常类型、机器地址、dSYM 标识、release/build；清除异常文字、寄存器、线程上下文、账号、请求与用户内容。Replay 在固定 SDK 9.36.0 的 session/on-error 采样率均为 0；不启用 tracing、日志、截图、视图层级或会话统计。
+- iOS Release 编译日志 `/tmp/synca-diagnostics-ios-build.log`；独立验证资料 `/tmp/synca-native-crash-qa`。临时验证 App 已卸载，模拟器已关机。验证资料不是正式安装包。
