@@ -27,3 +27,14 @@ html[data-focus-modality=keyboard] .message-search-field:has(input:focus-visible
   }
   html[data-focus-modality=keyboard] .modal-content .message-search-field input:focus-visible { outline: none; }
 }
+/* Tab indents note lists while focus stays in the editor. Do not frame the
+   full-height writing canvas; its clipped outline looks like a stray rule. */
+html[data-focus-modality] .calm-shell .scratch-editor[contenteditable=true]:focus-visible {
+  outline: none;
+}
+/* Reading targets receive focus after search/removal, but are not controls.
+   The resize separator already supplies its own narrow focus indicator.
+   Match only these roots so their interactive children keep visible rings. */
+html[data-focus-modality] .calm-shell :is(.message-list, .message-bubble[data-message-id], .sidebar-resizer):focus-visible {
+  outline: none;
+}

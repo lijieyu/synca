@@ -1,3 +1,4 @@
+const {stableFrames}=require('./scroll-stability.cjs');
 class ScrollSession{
  constructor({capture,match,input,notify}){Object.assign(this,{capture,match,input,notify});this.mode='auto';this.reason='';this.running=true;this.busy=false;this.manual=null;this.stable=null;this.still=0;this.height=0;this.changing=0;this.cropped=false;}
  publish(){this.notify({mode:this.mode,reason:this.reason,height:this.height,cropped:this.cropped,running:this.running});}
@@ -16,11 +17,12 @@ class ScrollSession{
    const frame=await this.capture();if(!this.running)return;
    const after=await this.input.status();if(!this.running)return;
    if(!after.valid||after.manual!==this.manual){this.manual=after.manual;this.pause(after.valid?'manual':'target');this.stable=null;return;}
-   if(frame.signature!==this.stable){this.stable=frame.signature;if(++this.changing>=12&&this.mode==='auto')this.pause('unstable');return;}
-   this.changing=0;const result=await this.match(frame);if(!this.running)return;
+   if(!stableFrames(this.stable,frame)){this.stable=frame;if(++this.changing>=12&&this.mode==='auto')this.pause('unstable');return;}
+   this.stable=frame;this.changing=0;const result=await this.match(frame);if(!this.running)return;
    this.height=result.height??this.height;this.cropped=this.cropped||Boolean(result.cropped);
    if(result.kind==='limit'){this.stop();this.pause('limit');return;}
-   if(result.kind==='uncertain'){this.pause('match');return;}
+   if(result.kind==='uncertain'){if(this.reason!=='stalled')this.pause('match');return;}
+   if(this.reason==='match'&&(result.kind==='appended'||result.kind==='stationary'))this.reason='manual';
    if(result.kind==='stationary')this.still++;else this.still=0;
    if(this.mode==='auto'){
     const latest=await this.input.status();if(!this.running||this.mode!=='auto')return;if(latest.manual!==this.manual){this.manual=latest.manual;this.pause('manual');return;}if(!latest.valid||!latest.allowed){this.pause(latest.valid?'permission':'target');return;}

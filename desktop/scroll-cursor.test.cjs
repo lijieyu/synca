@@ -3,5 +3,5 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 for(const file of ['scroll-input.m','windows-scroll-input.cpp'])test(`${file}: automatic capture never repositions the pointer`,()=>{
  const source=fs.readFileSync(path.join(__dirname,'native',file),'utf8');
  assert.doesNotMatch(source,/CGWarpMouseCursorPosition|CGEventCreateMouseEvent|SetCursorPos|MOUSEEVENTF_MOVE/);
- if(file.endsWith('.m'))assert.match(source,/CGEventSetLocation\(event,cursor\)/);
+ if(file.endsWith('.m'))assert.match(source,/CGEventSetLocation\(event,center\)/);
 });

@@ -3,3 +3,5 @@
 #status,#length{white-space:nowrap}#length{font-size:12px}#result-actions{display:flex;justify-content:flex-end;gap:8px;flex-shrink:0;padding-top:4px}
 
 #close{display:grid;place-items:center;width:32px;height:32px;padding:6px;background:transparent;flex-shrink:0}#close svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}#close:hover{background:light-dark(#eaeaea,#393939)}
+
+:root{background:transparent}body{padding:0;gap:8px}#toolbar{padding:10px;background:light-dark(#fafafa,#242424);border-radius:10px;flex-shrink:0}#feedback{margin-top:6px}#live-preview{align-self:flex-end;width:160px;height:200px;min-height:200px;overflow:auto;border-radius:8px;background:light-dark(#e9e9ec,#171619);border:1px solid light-dark(#d9d9df,#424047)}#live-image{width:144px;max-width:100%}body.preview{padding:10px;background:light-dark(#fafafa,#242424)}body.preview #live-preview{display:none}body.preview #toolbar{padding:0}body.preview #feedback{margin:0}
