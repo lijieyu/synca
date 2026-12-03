@@ -1,12 +1,14 @@
+const {privacySettingsURL}=require('./privacy-settings.cjs');
 const {BrowserWindow,ipcMain,screen,desktopCapturer,nativeImage,clipboard,ClipboardItem,dialog,shell}=require('electron');
 const {Worker}=require('node:worker_threads'),{createHash}=require('node:crypto'),fs=require('node:fs/promises'),path=require('node:path'),{pathToFileURL}=require('node:url');
 const {createScrollInput}=require('./scroll-input.cjs'),{ScrollSession}=require('./scroll-session.cjs'),{pixels}=require('./geometry.cjs');
+const {createScrollBoundary}=require('./scroll-boundary.cjs');
 const {requestScrollPermission}=require('./scroll-permission.cjs');
 function installScrollingCapture({preferences,services={},onClosed}){
  let active=null;
  const url=pathToFileURL(path.join(__dirname,'scroll.html')).href;
  function trusted(e){if(!active||e.sender!==active.window.webContents||e.senderFrame!==e.sender.mainFrame||e.senderFrame.url!==url)throw Error('Untrusted scrolling request');return active;}
- function close(){const s=active;active=null;if(!s)return;s.permissionAbort?.abort();s.session?.stop();clearTimeout(s.timer);s.input?.close();void s.worker?.terminate();for(const item of s.pending.values()){clearTimeout(item.timer);item.reject(Error('Capture closed'));}s.pending.clear();s.png=null;if(!s.window.isDestroyed())s.window.destroy();onClosed?.();}
+ function close(){const s=active;active=null;if(!s)return;s.permissionAbort?.abort();s.session?.stop();s.boundary?.close();clearTimeout(s.timer);s.input?.close();void s.worker?.terminate();for(const item of s.pending.values()){clearTimeout(item.timer);item.reject(Error('Capture closed'));}s.pending.clear();s.png=null;if(!s.window.isDestroyed())s.window.destroy();onClosed?.();}
  function send(s,value){if(active!==s)return;s.state={...s.state,...value};if(!s.png&&!s.window.isDestroyed())s.window.setSize(520,76);if(!s.window.isDestroyed())s.window.webContents.send('capture:scroll-state',s.state);}
  async function start({rect,display,displayId,language}){
   if(active)throw Error('Capture already running');
@@ -27,7 +29,7 @@ function installScrollingCapture({preferences,services={},onClosed}){
     const current=(services.displays?.()??screen.getAllDisplays()).find(d=>d.id===displayId);if(!current||JSON.stringify(current.bounds)!==JSON.stringify(display))throw Error('Display changed');
     let image;
     if(services.capture)image=await services.capture();
-    else if(native){const id=Number(window.getMediaSourceId().split(':')[1]);const frames=await native.captureScreens(Number.isInteger(id)&&id>0?[id]:[]);const source=frames.screens.find(item=>item.displayId===displayId);if(!source)throw Error('Display unavailable');image=nativeImage.createFromBuffer(source.png);}
+    else if(native){const id=Number(window.getMediaSourceId().split(':')[1]);const frames=await native.captureScreens([id,s.boundary?.windowId].filter(value=>Number.isInteger(value)&&value>0));const source=frames.screens.find(item=>item.displayId===displayId);if(!source)throw Error('Display unavailable');image=nativeImage.createFromBuffer(source.png);}
     else{const sources=await desktopCapturer.getSources({types:['screen'],thumbnailSize:{width:Math.ceil(current.size.width*current.scaleFactor),height:Math.ceil(current.size.height*current.scaleFactor)},fetchWindowIcons:false});image=sources.find(item=>String(item.display_id)===String(displayId))?.thumbnail;}
     if(!image||image.isEmpty())throw Error('No frame');const crop=image.crop(pixels(rect,image.getSize(),display));const size=crop.getSize(),data=crop.toBitmap();services.metrics?.({image:image.getSize(),display,size,bytes:data.length});return{...size,data,signature:createHash('sha256').update(data).digest('hex')};
    };
@@ -39,6 +41,7 @@ function installScrollingCapture({preferences,services={},onClosed}){
     try{return await s.permissionPending;}finally{s.permissionPending=null;if(active===s)send(s,{requestingPermission:false});}
    };
    await window.loadFile(path.join(__dirname,'scroll.html'));if(active!==s)return;
+   s.boundary=await (services.boundary??createScrollBoundary)({rect,display,BrowserWindow});if(active!==s){s.boundary.close();return;}
    window.showInactive();
    const access=await s.input.status();if(active!==s)return;
    if(process.platform==='darwin'&&!access.allowed){
@@ -65,7 +68,7 @@ function installScrollingCapture({preferences,services={},onClosed}){
    try{
     const allowed=await s.requestPermission();if(active!==s)return{error:true};
     if(allowed){const state=await s.input.resume();if(active===s){s.session.manual=state?.manual??s.session.manual;state?.allowed===false?s.session.pause('permission'):s.session.resume();}}
-    else await shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility');
+    else await shell.openExternal(privacySettingsURL('Privacy_Accessibility'));
     return{ok:true};
    }catch{return{error:true};}
   }
@@ -73,7 +76,7 @@ function installScrollingCapture({preferences,services={},onClosed}){
   try{
    if(action==='done'){
     if(s.png||!s.session.height)return{error:true};
-    s.session.stop();clearTimeout(s.timer);s.input.close();
+    s.session.stop();s.boundary?.close();clearTimeout(s.timer);s.input.close();
     const frame=await s.request({finish:true});if(active!==s)return{error:true};
     const output=nativeImage.createFromBitmap(Buffer.from(frame.data),{width:frame.width,height:frame.height});services.metrics?.({finished:{width:frame.width,height:frame.height,bytes:frame.data.length},output:output.getSize()});if(output.isEmpty())throw Error('No image');s.png=output.toPNG();
     await s.worker.terminate();
