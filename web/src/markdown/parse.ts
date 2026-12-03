@@ -11,6 +11,7 @@ export interface MarkdownNode {
  ordered?:boolean;
  start?:number;
  checked?:boolean;
+ indent?:number;
  taskOffset?:number;
  align?:('left'|'right'|'center'|null)[];
  url?:string;
@@ -52,6 +53,14 @@ function parseDocument(source:string,editing:boolean):MarkdownDocument {
   if(start!==undefined&&end!==undefined)result.position={start:{offset:start},end:{offset:end}};
   if('value'in node)result.value=node.value;
   if('children'in node)result.children=underlines(node.children.flatMap(normalize));
+  // Leading EM SPACEs encode independent item offsets in ordinary Markdown.
+  // Older readers retain them as harmless visible spacing, not private tags.
+  if(node.type==='listItem'){
+   const first=result.children?.[0];
+   const text=first?.type==='paragraph'?first.children?.[0]:undefined;
+   const match=text?.type==='text'?/^\u2003{1,8}/.exec(text.value??''):null;
+   if(match&&text){result.indent=match[0].length;text.value=text.value!.slice(match[0].length);}
+  }
   if(node.type==='heading')result.depth=node.depth;
   if(node.type==='list'){result.ordered=node.ordered??false;if(node.start!=null)result.start=node.start;}
   if(node.type==='listItem'&&typeof node.checked==='boolean'){

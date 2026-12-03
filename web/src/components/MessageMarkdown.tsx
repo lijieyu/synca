@@ -47,7 +47,7 @@ export function MessageMarkdown({text,onTaskToggle,taskPending,taskLabel,renderO
    case 'listItem':{
     const task=typeof node.checked==='boolean';const offset=node.taskOffset;
     const label=node.children?.filter(child=>child.type!=='list').map(visibleText).join(' ').trim();
-    return <li className={task?'task-list-item':undefined}>{task&&<><input type="checkbox" checked={node.checked} disabled={!onTaskToggle||offset===undefined}
+    return <li style={node.indent?{marginInlineStart:`${node.indent*1.35}em`}:undefined} className={task?'task-list-item':undefined}>{task&&<><input type="checkbox" checked={node.checked} disabled={!onTaskToggle||offset===undefined}
      aria-label={label||taskLabel} aria-disabled={taskPending||undefined}
      onChange={()=>{if(!taskPending&&offset!==undefined)onTaskToggle?.(offset);}}/>{' '}</>}{node.children?.map((child,index)=><Fragment key={index}>{index===0&&child.type==='paragraph'?<span className="message-list-text" style={{whiteSpace:'pre-wrap'}}>{renderChildren(child)}</span>:render(child)}</Fragment>)}</li>;
    }

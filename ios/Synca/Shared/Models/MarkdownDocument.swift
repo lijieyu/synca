@@ -9,6 +9,7 @@ struct MarkdownNode: Decodable, Sendable {
     var ordered: Bool?
     var start: Int?
     var checked: Bool?
+    var indent: Int?
     var taskOffset: Int?
     var align: [String?]?
     var url: String?

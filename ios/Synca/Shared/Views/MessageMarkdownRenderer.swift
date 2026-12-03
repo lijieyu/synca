@@ -82,16 +82,17 @@ enum MessageMarkdownRenderer {
             let result = NSMutableAttributedString(string: "")
             for (index, item) in (node.children ?? []).enumerated() {
                 if index > 0 { result.append(NSAttributedString(string: "\n")) }
+                let itemDepth = depth + min(8, max(0, item.indent ?? 0))
                 let prefix = item.checked.map { $0 ? "☑\t" : "☐\t" } ?? (node.ordered == true ? "\((node.start ?? 1) + index).\t" : "•\t")
                 let line = NSMutableAttributedString(string: prefix, attributes: [.font: MarkdownFont.preferredFont(forTextStyle: .body), .foregroundColor: color])
                 for (childIndex, child) in (item.children ?? []).enumerated() {
                     if childIndex > 0 { line.append(NSAttributedString(string: "\n")) }
-                    line.append(block(child, color: color, depth: depth + 1))
+                    line.append(block(child, color: color, depth: itemDepth + 1))
                 }
                 let paragraph = NSMutableParagraphStyle()
                 let indent = MarkdownFont.preferredFont(forTextStyle: .body).pointSize * 1.35
-                paragraph.firstLineHeadIndent = CGFloat(depth) * indent
-                paragraph.headIndent = CGFloat(depth + 1) * indent
+                paragraph.firstLineHeadIndent = CGFloat(itemDepth) * indent
+                paragraph.headIndent = CGFloat(itemDepth + 1) * indent
                 paragraph.tabStops = [NSTextTab(textAlignment: .left, location: paragraph.headIndent)]
                 // Preserve deeper list styles already set by recursive rendering.
                 var unstyled: [NSRange] = []
