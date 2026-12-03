@@ -20,7 +20,7 @@ test('cropped geometry is published and retained across pause and stationary fra
  t.s.pause();assert.equal(shown.cropped,true);
  t.s.match=async()=>({kind:'stationary',height:180});await t.s.step();await t.s.step();assert.equal(shown.cropped,true);
 });
-test('automatic capture waits for the pointer to return without repositioning it',async()=>{
+test('automatic capture waits for the selected window to return without repositioning the pointer',async()=>{
  const t=setup();let valid=false;t.s.input.status=async()=>({valid,manual:0,allowed:true});
  await t.s.step();assert.equal(t.s.reason,'target');assert.equal(t.wheels,0);
  valid=true;await t.s.step();await t.s.step();assert.equal(t.wheels,1);
@@ -35,3 +35,5 @@ test('manual capture clears stale target warning after returning without restart
  await t.s.step();assert.equal(t.s.reason,'target');valid=true;await t.s.step();await t.s.step();
  assert.equal(t.s.reason,'manual');assert.equal(t.s.mode,'manual');assert.equal(t.s.height,200);assert.equal(t.wheels,0);
 });
+test('failed match can reconnect manually without resuming automatic injection',async()=>{const t=setup();t.kind('uncertain');await t.s.step();await t.s.step();assert.equal(t.s.reason,'match');t.kind('appended');await t.s.step();assert.equal(t.s.reason,'manual');assert.equal(t.wheels,0);assert.equal(t.s.height,200);});
+test('tiny animation after no-scroll pause does not replace the stopped status with mismatch',async()=>{const t=setup();t.s.pause('stalled');t.kind('uncertain');await t.s.step();await t.s.step();assert.equal(t.s.reason,'stalled');assert.equal(t.wheels,0);});

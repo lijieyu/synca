@@ -10,13 +10,21 @@ function difference(a,b,shift,columns=24,rowStep=3){
  return{error:total/n,variation:variation/n};
 }
 // Global averages can hide a thin sticky footer. Verify every overlapping pixel
-// in small horizontal blocks before accepting a join; tiny font-AA noise is allowed.
+// in small horizontal blocks before accepting a join; AA and one tiny animated patch are allowed.
 function locallyConsistent(a,b,shift){
- const w=a.width;
- for(let y=0;y<a.height-shift;y++)for(let left=0;left<w;left+=32){
-  const right=Math.min(w,left+32);let error=0;
-  for(let x=left;x<right;x++){const i=((y+shift)*w+x)*4,j=(y*w+x)*4;for(let c=0;c<3;c++)error+=Math.abs(a.data[i+c]-b.data[j+c]);}
-  if(error/((right-left)*3)>3)return false;
+ const w=a.width,h=a.height-shift,budget=Math.floor(w*h*0.001);
+ let changed=0,left=w,right=-1,top=h,bottom=-1;
+ for(let y=0;y<h;y++)for(let start=0;start<w;start+=32){
+  const end=Math.min(w,start+32);let error=0,blockChanged=0;
+  for(let x=start;x<end;x++){
+   const i=((y+shift)*w+x)*4,j=(y*w+x)*4;let peak=0;
+   for(let c=0;c<3;c++){const delta=Math.abs(a.data[i+c]-b.data[j+c]);error+=delta;peak=Math.max(peak,delta);}
+   if(peak>12){changed++;blockChanged++;left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);}
+  }
+  // AA stays under the original local threshold. Larger differences are only
+  // allowed inside one tiny patch (caret/spinner), never across a row or seam.
+  if(changed>budget||right-left>=64||bottom-top>=64)return false;
+  if(error/((end-start)*3)>3&&blockChanged===0)return false;
  }
  return true;
 }
@@ -72,6 +80,26 @@ class Stitcher{
   this.parts.push(Buffer.from(frame.data.subarray((frame.height-shift)*frame.width*4)));
   this.previous={...frame,data:Buffer.from(frame.data)};this.height=height;
   return{kind:'appended',height:this.height,shift,cropped:Boolean(this.bounds)};
+ }
+ thumbnail(){
+  if(!this.previous)return null;
+  const sourceWidth=this.previous.width,scale=Math.min(1,144/sourceWidth,4096/this.height);
+  const width=Math.max(1,Math.floor(sourceWidth*scale)),height=Math.max(1,Math.floor(this.height*scale)),data=Buffer.alloc(width*height*4);
+  let part=0,base=0;
+  const samples=scale<1?3:1;
+  for(let y=0;y<height;y++){
+   const sums=new Uint16Array(width*4);
+   for(let sy=0;sy<samples;sy++){
+    const sourceY=Math.min(this.height-1,Math.floor((y+(sy+0.5)/samples)/scale));
+    while(part<this.parts.length-1&&sourceY>=base+this.parts[part].length/(sourceWidth*4)){base+=this.parts[part].length/(sourceWidth*4);part++;}
+    for(let x=0;x<width;x++)for(let sx=0;sx<samples;sx++){
+     const sourceX=Math.min(sourceWidth-1,Math.floor((x+(sx+0.5)/samples)/scale)),i=((sourceY-base)*sourceWidth+sourceX)*4;
+     for(let c=0;c<4;c++)sums[x*4+c]+=this.parts[part][i+c];
+    }
+   }
+   for(let i=0;i<width*4;i++)data[y*width*4+i]=Math.round(sums[i]/(samples*samples));
+  }
+  return{width,height,data};
  }
  finish(){if(!this.previous)throw Error('No captured frames');return{width:this.previous.width,height:this.height,data:Buffer.concat(this.parts)};}
  clear(){this.parts=[];this.previous=null;this.height=0;this.bounds=null;this.source=null;}

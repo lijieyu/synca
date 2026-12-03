@@ -43,3 +43,5 @@ test('new fixed content after accepted joins never recrops the existing result',
 test('crop cannot evade height limits or alter output on budget failure',()=>{
  const r={x:45,y:0,width:195,height:200},s=new Stitcher({maxHeight:210}),a=withFixedEdges(0,r);s.add(a);assert.equal(s.add(withFixedEdges(35,r)).kind,'limit');assert.deepEqual(s.finish(),a);
 });
+test('thumbnail represents accepted output only and stays bounded',()=>{const s=new Stitcher();s.add(frame(0));s.add(frame(37));const a=s.thumbnail();assert.ok(a.width<=144&&a.height<=4096);assert.equal(a.data.length,a.width*a.height*4);s.add(frame(500));assert.deepEqual(s.thumbnail(),a);});
+test('tiny animated patch in a large overlap does not reject a unique correct join',()=>{const s=new Stitcher(),a=frame(0,600,300),b=frame(80,600,300);for(let y=100;y<110;y++)for(let x=150;x<152;x++)b.data.fill(255,(y*300+x)*4,(y*300+x)*4+3);s.add(a);assert.equal(s.add(b).kind,'appended');assert.equal(s.height,680);assert.deepEqual(s.finish(),frame(0,680,300));});

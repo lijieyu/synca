@@ -4,15 +4,17 @@ const {Worker}=require('node:worker_threads'),{createHash}=require('node:crypto'
 const {createScrollInput}=require('./scroll-input.cjs'),{ScrollSession}=require('./scroll-session.cjs'),{pixels}=require('./geometry.cjs');
 const {createScrollBoundary}=require('./scroll-boundary.cjs');
 const {requestScrollPermission}=require('./scroll-permission.cjs');
+const CAPTURE_PANEL={width:520,height:284,margin:16};
 function installScrollingCapture({preferences,services={},onClosed}){
  let active=null;
  const url=pathToFileURL(path.join(__dirname,'scroll.html')).href;
  function trusted(e){if(!active||e.sender!==active.window.webContents||e.senderFrame!==e.sender.mainFrame||e.senderFrame.url!==url)throw Error('Untrusted scrolling request');return active;}
  function close(){const s=active;active=null;if(!s)return;s.permissionAbort?.abort();s.session?.stop();s.boundary?.close();clearTimeout(s.timer);s.input?.close();void s.worker?.terminate();for(const item of s.pending.values()){clearTimeout(item.timer);item.reject(Error('Capture closed'));}s.pending.clear();s.png=null;if(!s.window.isDestroyed())s.window.destroy();onClosed?.();}
- function send(s,value){if(active!==s)return;s.state={...s.state,...value};if(!s.png&&!s.window.isDestroyed())s.window.setSize(520,76);if(!s.window.isDestroyed())s.window.webContents.send('capture:scroll-state',s.state);}
+ function send(s,value){if(active!==s)return;s.state={...s.state,...value};if(!s.window.isDestroyed())s.window.webContents.send('capture:scroll-state',s.state);}
  async function start({rect,display,displayId,language}){
   if(active)throw Error('Capture already running');
-  const window=new BrowserWindow({width:520,height:76,x:Math.round(display.x+display.width-536),y:Math.round(display.y+display.height-192),show:false,frame:false,resizable:false,alwaysOnTop:true,skipTaskbar:true,type:process.platform==='darwin'?'panel':undefined,webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,preload:path.join(__dirname,'scroll-preload.cjs')}});
+  const area=screen.getDisplayMatching(display).workArea;
+  const window=new BrowserWindow({transparent:true,backgroundColor:'#00000000',width:CAPTURE_PANEL.width,height:CAPTURE_PANEL.height,x:Math.round(area.x+area.width-CAPTURE_PANEL.width-CAPTURE_PANEL.margin),y:Math.round(area.y+area.height-CAPTURE_PANEL.height-CAPTURE_PANEL.margin),show:false,frame:false,resizable:false,alwaysOnTop:true,skipTaskbar:true,type:process.platform==='darwin'?'panel':undefined,webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,preload:path.join(__dirname,'scroll-preload.cjs')}});
   const s={window,state:{language,mode:'auto',height:0},pending:new Map(),next:0,png:null};active=s;
   window.setContentProtection(true);window.setAlwaysOnTop(true,'screen-saver');window.setMenu(null);
   window.webContents.setWindowOpenHandler(()=>({action:'deny'}));window.webContents.on('will-navigate',e=>e.preventDefault());window.on('closed',()=>{if(active===s)close();});window.webContents.on('render-process-gone',()=>{if(active===s)close();});window.on('unresponsive',()=>{if(active===s)close();});
@@ -33,7 +35,7 @@ function installScrollingCapture({preferences,services={},onClosed}){
     else{const sources=await desktopCapturer.getSources({types:['screen'],thumbnailSize:{width:Math.ceil(current.size.width*current.scaleFactor),height:Math.ceil(current.size.height*current.scaleFactor)},fetchWindowIcons:false});image=sources.find(item=>String(item.display_id)===String(displayId))?.thumbnail;}
     if(!image||image.isEmpty())throw Error('No frame');const crop=image.crop(pixels(rect,image.getSize(),display));const size=crop.getSize(),data=crop.toBitmap();services.metrics?.({image:image.getSize(),display,size,bytes:data.length});return{...size,data,signature:createHash('sha256').update(data).digest('hex')};
    };
-   s.session=new ScrollSession({capture:s.capture,match:frame=>s.request({frame}),input:s.input,notify:value=>send(s,value)});
+   s.session=new ScrollSession({capture:s.capture,match:async frame=>{const result=await s.request({frame});if(result.thumbnail){const thumb=result.thumbnail;send(s,{height:result.height,thumbnail:nativeImage.createFromBitmap(Buffer.from(thumb.data),{width:thumb.width,height:thumb.height}).toDataURL()});delete result.thumbnail;}return result;},input:s.input,notify:value=>send(s,value)});
    s.requestPermission=async()=>{
     if(s.permissionPending)return s.permissionPending;
     s.permissionAbort=new AbortController();send(s,{requestingPermission:true});
@@ -61,7 +63,7 @@ function installScrollingCapture({preferences,services={},onClosed}){
  ipcMain.handle('capture:scroll-action',async(e,action)=>{
   const s=trusted(e);
   if(action==='cancel'){close();return{ok:true};}
-  if(action==='pause'){if(s.png)return{error:true};s.session.pause();return{ok:true};}
+  if(action==='pause'){if(s.png)return{error:true};s.session.pause();const state=await s.input.resume();if(active===s)s.session.manual=state?.manual??s.session.manual;return{ok:true};}
   if(action==='resume'){if(s.png||!s.session.running||s.permissionPending)return{error:true};const state=await s.input.resume();if(active===s){s.session.manual=state?.manual??s.session.manual;state?.allowed===false?s.session.pause('permission'):s.session.resume();}return{ok:true};}
   if(action==='permission'){
    if(process.platform!=='darwin'||s.png||s.permissionPending)return{error:true};
