@@ -22,3 +22,10 @@
 - Runtime inspector fixed to read Sentry's real debugmeta entry shape; regression failed before fix and passes afterward.
 - 25 focused automated checks pass, including fatal process exit, failed-upload retry, corrupt-queue recovery, private map normalization and empty archive rejection. Shell syntax and release metadata checks pass.
 - Simulated native app removed, test simulator shut down. No production data or current installed Synca changed. Production release remains pending the normal TF instruction.
+
+## Authorized TF delivery
+
+- PR #163 merged as f96794869f9eeb194e25504ec03284469d79e5b1; both required common-corpus CI runs passed.
+- Web active release: 20261203T102811Z-f9679486. Live index-BWwvsE2z.js bytes match local build; SHA256 70d4d68210d1ae4a1510a246116e649c64fa7291c3c24ada3c51b4145b7ba220. Release marker/ingestion key present, health HTTP 200, no maps in public dist. Matching private symbols uploaded before deployment.
+- Existing operator environment changed to production with credential and 0600 permissions preserved. Native clients rely on the normal merge-triggered packaging; TestFlight availability was intentionally not polled.
+- This post-release local record supersedes the earlier pre-release checkpoint.

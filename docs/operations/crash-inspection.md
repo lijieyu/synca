@@ -6,7 +6,7 @@
 
 当前代码已接入 Web / Electron 共享主界面 JavaScript 异常、Electron 主进程未捕获 JavaScript 异常及 renderer/child 异常退出，以及 iOS 原生崩溃。2026-12-03 已完成 Synca Sentry 组织 `synca-f9` / 项目 `javascript-react`（ID `4512536866062336`）、只读运营令牌、独立构建上传令牌和 GitHub / iOS / Mac 云构建密钥配置。服务端禁存 IP、默认数据清洗已开启。
 
-验证状态：Web 受控异常采集回读与云端 source map 还原成功；iOS Release 整包编译成功，独立 iPhone 模拟器 App 使用同一 SDK 版本与脱敏函数完成真实崩溃 → 重启上报 → dSYM 源码行还原。Electron 主进程致命 JS 异常已验证仍退出进程并留下脱敏重试证据。正式代码尚未发布，签名发行包和生产流量覆盖仍需随发布核验，不能把这些验证结果称为生产已覆盖。
+验证状态：Web 受控异常采集回读与云端 source map 还原成功；iOS Release 整包编译成功，独立 iPhone 模拟器 App 使用同一 SDK 版本与脱敏函数完成真实崩溃 → 重启上报 → dSYM 源码行还原。Electron 主进程致命 JS 异常已验证仍退出进程并留下脱敏重试证据。2026-12-03 已通过 PR #163 合并并发布 Web 正式版 `20261203T102811Z-f9679486`，线上资产完整哈希与本地构建一致，采集配置已启用。客户端走既有自动打包；未额外查询 TestFlight 或签名发行包运行状态，不能称为客户端新版已安装或全端已覆盖。
 
 不覆盖：Electron 主进程本身的原生崩溃、截图独立窗口 JavaScript 异常、原生 helper 的完整原生堆栈、旧原生 macOS 客户端、系统强杀和卡死。renderer/child 的 `oom` 退出可以由仍存活的主进程观察，但不等于全端 OOM 覆盖。Electron 原生 crashReporter 在 MAS 包不可用。iOS 关闭 watchdog、卡死和内存扫描，不能报告这些类型已覆盖。运营日报必须区分平台和版本。
 
@@ -26,7 +26,7 @@
 node --env-file=/Users/haer/.config/synca/diagnostics.env scripts/diagnostics/inspect.mjs
 ```
 
-本机配置目前明确为 `preview`，不能当作生产崩溃日报。首次事件前 preview 环境尚不存在时接口曾返回 404；事件入库后同一查询成功，不能将此类 404 当作零事件。个人令牌仅有 `event:read`，不是项目级隔离凭据；脚本严格限制项目，未来组织新增项目后应重新审视权限边界。
+本机配置已于 Web 正式上线后切到 `production`。自动任务提示中早先写的 preview/未发布是历史状态，以本段和实际配置为准；不要把 preview 验证事件混入生产日报。首次事件前 preview 环境尚不存在时接口曾返回 404；事件入库后同一查询成功，不能将此类 404 当作零事件。个人令牌仅有 `event:read`，不是项目级隔离凭据；脚本严格限制项目，未来组织新增项目后应重新审视权限边界。
 
 默认查询北京时间前一完整自然日；参数 `--start ISO --end ISO` 可指定区间，`--issue ID` 取同一查询范围内问题的最近一条脱敏堆栈。读取不会修改或关闭问题。
 
@@ -58,3 +58,5 @@ node --env-file=/Users/haer/.config/synca/diagnostics.env scripts/diagnostics/in
 - Electron 在当前 profile 的 `userData/diagnostics` 保存最多 20 条脱敏事件，每分钟最多 10 条；下次启动和每分钟重试，成功后移除。损坏 JSON 隔离，不阻塞后续文件。主进程 JS 致命异常只使用 monitor，不吞异常维持假正常。
 - iOS 仅保留异常类型、机器地址、dSYM 标识、release/build；清除异常文字、寄存器、线程上下文、账号、请求与用户内容。Replay 在固定 SDK 9.36.0 的 session/on-error 采样率均为 0；不启用 tracing、日志、截图、视图层级或会话统计。
 - iOS Release 编译日志 `/tmp/synca-diagnostics-ios-build.log`；独立验证资料 `/tmp/synca-native-crash-qa`。临时验证 App 已卸载，模拟器已关机。验证资料不是正式安装包。
+
+最近发布证据：PR https://github.com/lijieyu/synca/pull/163 ，merge `f96794869f9eeb194e25504ec03284469d79e5b1`，公开入口 JS `/assets/index-BWwvsE2z.js`，SHA256 `70d4d68210d1ae4a1510a246116e649c64fa7291c3c24ada3c51b4145b7ba220`。首次生产事件前环境 API 可能返回 404，仍须如实标记采集尚未观察到，不能当作零崩溃。
