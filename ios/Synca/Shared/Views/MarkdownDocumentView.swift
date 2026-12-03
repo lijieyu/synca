@@ -49,7 +49,7 @@ struct MarkdownDocumentView: View {
         }
         .onChange(of: searchText) { _ in listPages = [:] }
     }
-    private func blocks(_ nodes: [MarkdownNode]) -> AnyView {
+    private func blocks(_ nodes: [MarkdownNode], listDepth: Int = 0) -> AnyView {
         // Coalesce very long runs of ordinary text into TextKit storage. This keeps
         // full height/search geometry exact without mounting thousands of text views.
         if nodes.count > 128 {
@@ -59,12 +59,12 @@ struct MarkdownDocumentView: View {
                     let group = groups[index]
                     if group.count > 1 {
                         selectable(MessageMarkdownRenderer.render(document: MarkdownDocument(version: 1, type: "root", plain: false, children: group), baseColor: color))
-                    } else if let node = group.first { block(node) }
+                    } else if let node = group.first { block(node, listDepth: listDepth) }
                 }
             })
         }
         return AnyView(VStack(alignment: .leading, spacing: 10) {
-            ForEach(nodes.indices, id: \.self) { block(nodes[$0]) }
+            ForEach(nodes.indices, id: \.self) { block(nodes[$0], listDepth: listDepth) }
         })
     }
     private func textGroups(_ nodes: [MarkdownNode]) -> [[MarkdownNode]] {
@@ -80,14 +80,14 @@ struct MarkdownDocumentView: View {
         if !current.isEmpty { groups.append(current) }
         return groups
     }
-    private func block(_ node: MarkdownNode) -> AnyView {
+    private func block(_ node: MarkdownNode, listDepth: Int = 0) -> AnyView {
         switch node.type {
         case "heading":
             return AnyView(inlineContent(node.children ?? [], heading: node.depth).accessibilityAddTraits(.isHeader).padding(.top, 3))
         case "paragraph", "tableCell": return inlineContent(node.children ?? [])
         case "blockquote":
             return AnyView(HStack(alignment: .top, spacing: 10) {
-                blocks(node.children ?? []).padding(.leading, 12)
+                blocks(node.children ?? [], listDepth: listDepth).padding(.leading, 12)
                     .overlay(alignment: .leading) { RoundedRectangle(cornerRadius: 1).fill(.secondary.opacity(0.4)).frame(width: 3) }
             })
         case "list":
@@ -95,7 +95,7 @@ struct MarkdownDocumentView: View {
             // than one native view per bullet. Complex/task items retain controls.
             if (node.children?.count ?? 0) > 128,
                node.descendants.allSatisfy({ ["list", "listItem", "paragraph", "text", "strong", "emphasis", "delete", "underline", "inlineCode", "link", "break", "html"].contains($0.type) && $0.checked == nil }) {
-                return selectable(MessageMarkdownRenderer.render(document: MarkdownDocument(version: 1, type: "root", plain: false, children: [node]), baseColor: color))
+                return selectable(MessageMarkdownRenderer.render(document: MarkdownDocument(version: 1, type: "root", plain: false, children: [node]), baseColor: color, listDepth: listDepth))
             }
             let items = node.children ?? []
             let key = node.position?.start.offset ?? 0
@@ -108,6 +108,7 @@ struct MarkdownDocumentView: View {
                 if items.count > Self.pageSize { listNavigation(key: key, page: page, start: start, end: end, total: items.count) }
                 ForEach(Array(items[start..<end].enumerated()), id: \.offset) { localIndex, item in
                     let index = start + localIndex
+                    let effectiveDepth = listDepth + min(8, max(0, item.indent ?? 0))
                     HStack(alignment: .top, spacing: 5) {
                         if let checked = item.checked, let offset = item.taskOffset {
                             Button { onToggleTask?(offset) } label: {
@@ -121,10 +122,10 @@ struct MarkdownDocumentView: View {
                                 .accessibilityIdentifier("markdown-task-\(offset)")
 
                         } else {
-                            Text(node.ordered == true ? "\((node.start ?? 1) + index)." : "•")
+                            Text(node.ordered == true ? "\((node.start ?? 1) + index)." : (effectiveDepth == 0 ? "•" : effectiveDepth == 1 ? "◦" : "▪"))
                                 .monospacedDigit().frame(minWidth: 20, alignment: .trailing).accessibilityHidden(true)
                         }
-                        blocks(item.children ?? []).frame(maxWidth: .infinity, alignment: .leading)
+                        blocks(item.children ?? [], listDepth: effectiveDepth + 1).frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.top, item.checked == nil ? 0 : 10)
                     }.padding(.leading, CGFloat(min(8, max(0, item.indent ?? 0))) * MarkdownFont.preferredFont(forTextStyle: .body).pointSize * 1.35)
                 }
@@ -138,7 +139,7 @@ struct MarkdownDocumentView: View {
         case "table": return table(node)
         case "image": return image(node)
         default:
-            if let children = node.children { return blocks(children) }
+            if let children = node.children { return blocks(children, listDepth: listDepth) }
             return selectable(MessageMarkdownRenderer.inline([node], baseColor: color))
         }
     }

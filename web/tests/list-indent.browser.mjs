@@ -15,6 +15,7 @@ try{for(const dark of [false,true]){
  const editor=page.locator('.scratch-editor');
  const first=editor.locator('li').first();await first.locator('p').click();await page.keyboard.press('Tab');
  assert.equal(await first.getAttribute('data-list-indent'),'1');
+ assert.equal(await first.evaluate(el=>getComputedStyle(el).listStyleType),'circle');
  assert.equal(await editor.locator('li[data-list-indent]').count(),1);
  const firstX=await first.boundingBox(),secondX=await editor.locator('li').nth(1).boundingBox();assert(firstX.x>secondX.x+15);
  // Select only the second and third items. The fourth must remain unchanged.
@@ -26,10 +27,14 @@ try{for(const dark of [false,true]){
  // A first nested item also indents independently of its next sibling.
  const child=editor.locator('li ul li').first();await child.locator('p').click();await page.keyboard.press('Tab');
  assert.equal(await child.getAttribute('data-list-indent'),'1');
+ assert.equal(await child.evaluate(el=>getComputedStyle(el).listStyleType),'square');
  assert.equal(await editor.locator('li ul li').nth(1).getAttribute('data-list-indent'),null);
- await page.waitForTimeout(1400);await page.reload();
+ await page.waitForFunction(()=>{const note=JSON.parse(localStorage.getItem('fixture.r3.cloud:acceptance-editor-r3')||'null');return (note?.content.match(/\u2003/g)||[]).length===2;});await page.reload();
+ await editor.locator('li[data-list-indent="1"]').first().waitFor();
  await page.getByRole('button',{name:/^(便笺|Scratchpad)$/}).click();
  assert.equal(await editor.locator('li[data-list-indent="1"]').count(),2,'save and reload retains indentation');
+ assert.equal(await first.evaluate(el=>getComputedStyle(el).listStyleType),'circle');
+ assert.equal(await child.evaluate(el=>getComputedStyle(el).listStyleType),'square');
  await page.screenshot({path:output+`/${dark?'dark':'light'}.png`});
   // Select the whole first list: every item moves once, without changing nesting.
   await editor.evaluate(el=>{const r=document.createRange();r.selectNodeContents(el.querySelector('ul'));const s=window.getSelection();s.removeAllRanges();s.addRange(r);});

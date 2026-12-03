@@ -1,11 +1,11 @@
 import Foundation
 #if os(iOS)
 import UIKit
-private typealias MarkdownFont = UIFont
+typealias MarkdownFont = UIFont
 typealias MarkdownColor = UIColor
 #elseif os(macOS)
 import AppKit
-private typealias MarkdownFont = NSFont
+typealias MarkdownFont = NSFont
 typealias MarkdownColor = NSColor
 #endif
 
@@ -16,11 +16,11 @@ enum MessageMarkdownRenderer {
     static func render(_ source: String, baseColor: MarkdownColor) -> NSAttributedString {
         render(document: MarkdownParser.shared.parse(source), baseColor: baseColor)
     }
-    static func render(document: MarkdownDocument, baseColor: MarkdownColor) -> NSAttributedString {
+    static func render(document: MarkdownDocument, baseColor: MarkdownColor, listDepth: Int = 0) -> NSAttributedString {
         let output = NSMutableAttributedString(string: "")
         for (index, node) in document.children.enumerated() {
             if index > 0 { output.append(NSAttributedString(string: "\n")) }
-            output.append(block(node, color: baseColor))
+            output.append(block(node, color: baseColor, markerOffset: listDepth))
         }
         return output
     }
@@ -76,18 +76,19 @@ enum MessageMarkdownRenderer {
         }
         return output
     }
-    private static func block(_ node: MarkdownNode, color: MarkdownColor, depth: Int = 0) -> NSAttributedString {
+    private static func block(_ node: MarkdownNode, color: MarkdownColor, depth: Int = 0, markerOffset: Int = 0) -> NSAttributedString {
         switch node.type {
         case "list":
             let result = NSMutableAttributedString(string: "")
             for (index, item) in (node.children ?? []).enumerated() {
                 if index > 0 { result.append(NSAttributedString(string: "\n")) }
                 let itemDepth = depth + min(8, max(0, item.indent ?? 0))
-                let prefix = item.checked.map { $0 ? "☑\t" : "☐\t" } ?? (node.ordered == true ? "\((node.start ?? 1) + index).\t" : "•\t")
+                let markerDepth = itemDepth + markerOffset
+                let prefix = item.checked.map { $0 ? "☑\t" : "☐\t" } ?? (node.ordered == true ? "\((node.start ?? 1) + index).\t" : (markerDepth == 0 ? "•\t" : markerDepth == 1 ? "◦\t" : "▪\t"))
                 let line = NSMutableAttributedString(string: prefix, attributes: [.font: MarkdownFont.preferredFont(forTextStyle: .body), .foregroundColor: color])
                 for (childIndex, child) in (item.children ?? []).enumerated() {
                     if childIndex > 0 { line.append(NSAttributedString(string: "\n")) }
-                    line.append(block(child, color: color, depth: itemDepth + 1))
+                    line.append(block(child, color: color, depth: itemDepth + 1, markerOffset: markerOffset))
                 }
                 let paragraph = NSMutableParagraphStyle()
                 let indent = MarkdownFont.preferredFont(forTextStyle: .body).pointSize * 1.35
@@ -107,7 +108,7 @@ enum MessageMarkdownRenderer {
             let result = NSMutableAttributedString(string: node.type == "blockquote" ? "│\t" : "")
             for (index, child) in (node.children ?? []).enumerated() {
                 if index > 0 { result.append(NSAttributedString(string: node.type == "tableRow" ? "\t" : "\n")) }
-                result.append(block(child, color: color, depth: depth))
+                result.append(block(child, color: color, depth: depth, markerOffset: markerOffset))
             }
             return result
         case "thematicBreak": return inline([MarkdownNode(type: "text", value: "────────")], baseColor: color)
