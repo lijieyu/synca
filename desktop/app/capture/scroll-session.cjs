@@ -11,6 +11,7 @@ class ScrollSession{
    if(this.manual!==null&&this.manual!==before.manual)this.pause('manual');this.manual=before.manual;
    if(!before.valid){this.pause(before.allowed?'target':'permission');this.stable=null;return;}
    if(this.resumeOnTarget&&before.allowed)this.resume();
+   else if(this.reason==='target'){this.reason='manual';this.publish();}
    if(!before.allowed&&this.mode==='auto')this.pause('permission');
    const frame=await this.capture();if(!this.running)return;
    const after=await this.input.status();if(!this.running)return;

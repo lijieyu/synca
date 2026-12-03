@@ -30,3 +30,8 @@ test('manual wheel input while outside the target cancels pending automatic cont
  const t=setup();let valid=false,manual=0;t.s.input.status=async()=>({valid,manual,allowed:true});
  await t.s.step();manual++;await t.s.step();valid=true;await t.s.step();await t.s.step();assert.equal(t.wheels,0);
 });
+test('manual capture clears stale target warning after returning without restarting auto',async()=>{
+ const t=setup();let valid=false;t.s.pause();t.s.input.status=async()=>({valid,manual:0,allowed:true});
+ await t.s.step();assert.equal(t.s.reason,'target');valid=true;await t.s.step();await t.s.step();
+ assert.equal(t.s.reason,'manual');assert.equal(t.s.mode,'manual');assert.equal(t.s.height,200);assert.equal(t.wheels,0);
+});
