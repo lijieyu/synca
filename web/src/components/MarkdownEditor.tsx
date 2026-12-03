@@ -5,6 +5,7 @@ import {forwardRef,useEffect,useImperativeHandle,useRef,useState} from 'react';
 import {EditorContent,NodeViewWrapper,ReactNodeViewRenderer,useEditor,type NodeViewProps} from '@tiptap/react';
 import {Slice} from '@tiptap/pm/model';
 import {TextSelection} from '@tiptap/pm/state';
+import {sinkListItem,liftListItem} from '@tiptap/pm/schema-list';
 import type {EditorView} from '@tiptap/pm/view';
 import type {SyncaMessage} from '../api/client';
 import {OwnedMarkdownImage} from './MarkdownImage';
@@ -154,8 +155,17 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
   editable:!props.disabled,
   editorProps:{
    attributes:{class:'message-markdown scratch-editor',role:'textbox','aria-multiline':'true','aria-label':props.label,'data-placeholder':props.placeholder,spellcheck:'true'},
+   // Keep the default HTML clipboard payload; plain-text destinations receive Markdown.
+   clipboardTextSerializer:slice=>{
+    const content=slice.content.toJSON() as EditorNode[]|null;
+    if(!content)return '';
+    return editorToMarkdown({type:'doc',content:slice.content.firstChild?.isInline?[{type:'paragraph',content}]:content});
+   },
    handlePaste:(view,event)=>{
     if(view.state.selection.$from.parent.type.spec.code)return false;
+    // Let ProseMirror restore its own open slice instead of reparsing its Markdown
+    // fallback as a whole document (which can change partial-list nesting).
+    if(event.clipboardData?.getData('text/html').includes('data-pm-slice='))return false;
     const position=view.state.selection.$from;
     const inCell=Array.from({length:position.depth},(_,index)=>position.node(index+1).type.name).some(name=>name==='tableCell'||name==='tableHeader');
     if(inCell){const text=event.clipboardData?.getData('text/plain');if(text){view.dispatch(view.state.tr.insertText(text).scrollIntoView());return true;}}
@@ -170,6 +180,12 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
    },
    handleKeyDown:(view,event)=>{
     const at=view.state.selection.$from;
+    if(event.key==='Tab'&&!event.metaKey&&!event.ctrlKey&&!event.altKey&&!event.isComposing&&Array.from({length:at.depth},(_,i)=>at.node(i+1).type.name).includes('listItem')){
+     const command=event.shiftKey?liftListItem:sinkListItem;
+     command(view.state.schema.nodes.listItem)(view.state,view.dispatch,view);
+     // An unavailable indent is a no-op, never navigation out of the editor.
+     return true;
+    }
     if(event.key==='Enter'&&!event.metaKey&&!event.ctrlKey&&Array.from({length:at.depth},(_,i)=>at.node(i+1).type.name).some(n=>n==='tableCell'||n==='tableHeader')){view.dispatch(view.state.tr.insertText('\n'));return true;}
     return false;
    },
