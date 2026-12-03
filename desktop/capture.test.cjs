@@ -153,3 +153,9 @@ test('Mac prepares hidden overlays after workspace load without capturing or req
  main.emit('closed');assert.equal(windows[0].destroyed,true,'dispose the idle overlay even after its owner is destroyed');
  page.emit('did-finish-load');assert.equal(windows.length,1,'never prepare after disposal');
 });
+
+test('every visible annotation swatch passes IPC validation on a negative-origin external screen',()=>{
+ const html=require('node:fs').readFileSync(require('node:path').join(__dirname,'app/capture/index.html'),'utf8');
+ const colors=[...html.matchAll(/data-color="([^"]+)"/g)].map(m=>m[1]);
+ for(const color of colors) assert.doesNotThrow(()=>validateSelection({rect:{x:10,y:20,width:200,height:150},marks:[{x:20,y:30,width:100,height:60,color,stroke:3}]},{x:-1920,y:-200,width:1920,height:1080}),color);
+});
