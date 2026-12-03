@@ -1,5 +1,8 @@
 const {contextBridge,ipcRenderer}=require('electron');
 contextBridge.exposeInMainWorld('capture',{
+ interaction:value=>ipcRenderer.send('capture:interaction',value),
+ onInteractive:callback=>ipcRenderer.on('capture:interactive',(_event,value)=>callback(value)),
+ onEscape:callback=>ipcRenderer.on('capture:escape',()=>callback()),
  scroll:value=>ipcRenderer.invoke('capture:scroll-start',value),
  load:()=>ipcRenderer.invoke('capture:load'),
  onPrepare:callback=>ipcRenderer.on('capture:prepare',(_event,payload)=>callback(payload)),

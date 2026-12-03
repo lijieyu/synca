@@ -22,14 +22,28 @@ async function windowBounds(){
 }
 function installCapture(mainWindow,cfg,services={}){
  const preferences=createCapturePreferences(app.getPath('userData'),app.getPath('downloads'));let shortcut=DEFAULT,shortcutError=false,active=null,starting=false,activeLanguage=language(),disposed=false;
- let scrolling=null;
+ let scrolling=null,escapeRegistered=false;
  const pool=new Map();
  const ownerPage=mainWindow.webContents;
  const trustedMain=e=>e.sender===mainWindow.webContents&&e.senderFrame===e.sender.mainFrame&&new URL(e.senderFrame.url).origin===cfg.home;
  const overlayURL=pathToFileURL(path.join(__dirname,'index.html')).href;
  const overlay=e=>{const entry=active?.entries.find(item=>item.window.webContents===e.sender);if(!entry||e.senderFrame!==e.sender.mainFrame||!isCaptureDocument(e.senderFrame.url,overlayURL))throw Error('Untrusted capture request');return entry;};
+ // Keep the non-activating panel behavior: focus its page, not the application.
+ function focusEntry(entry){
+  if(!active||active.finishing||!active.entries.includes(entry)||(active.owner&&active.owner!==entry))return;
+  active.focused=entry;entry.window.focus();entry.window.webContents.focus?.();
+ }
+ function releaseEscape(){if(escapeRegistered){globalShortcut.unregister('Escape');escapeRegistered=false;}}
+ function captureEscape(){
+  if(escapeRegistered)return;
+  try{escapeRegistered=globalShortcut.register('Escape',()=>{
+   const state=active;if(!state||state.finishing)return;
+   (state.owner||state.focused||state.entries[0]).window.webContents.send('capture:escape');
+  });}catch{escapeRegistered=false;}
+ }
+ function publishOwner(){for(const entry of active.entries)entry.window.webContents.send('capture:interactive',!active.owner||active.owner===entry);}
  function cancel(){
-  const state=active;active=null;if(!state)return;
+  const state=active;active=null;releaseEscape();if(!state)return;
   for(const entry of state.entries){entry.payload=null;entry.rejectReady?.(Error('Capture cancelled'));entry.resolveReady=entry.rejectReady=null;if(!entry.window.isDestroyed()){entry.window.hide();entry.window.webContents.send('capture:reset');}}
  }
  function dispose(){disposed=true;scrolling?.dispose();ownerPage.removeListener?.('did-finish-load',prepareOverlays);cancel();for(const entry of pool.values())if(!entry.window.isDestroyed())entry.window.destroy();pool.clear();}
@@ -96,7 +110,7 @@ function installCapture(mainWindow,cfg,services={}){
    await Promise.all(entries.map(async(entry,index)=>{
     const source=screens.find(item=>String(item.displayId)===String(displays[index].id));if(!source||!source.png?.length||!Number.isInteger(source.width)||!Number.isInteger(source.height)||source.width<=0||source.height<=0)throw Error('Missing screen');
     const frozen=source.png;entry.size={width:source.width,height:source.height};
-    const id=randomUUID();entry.payload={id,png:'data:image/png;base64,'+frozen.toString('base64'),display:entry.display,windows,cursor,language:activeLanguage,platform:process.platform==='darwin'?'macOS':'Windows'};
+    const id=randomUUID();entry.sessionId=id;entry.payload={id,png:'data:image/png;base64,'+frozen.toString('base64'),display:entry.display,windows,cursor,language:activeLanguage,platform:process.platform==='darwin'?'macOS':'Windows'};
     const ready=new Promise((resolve,reject)=>{entry.resolveReady=resolve;entry.rejectReady=reject;});
     entry.window.webContents.send('capture:prepare',entry.payload);
     try{await withTimeout(ready,12000,'Capture frame timeout');}finally{entry.resolveReady=entry.rejectReady=null;}
@@ -104,7 +118,7 @@ function installCapture(mainWindow,cfg,services={}){
    if(active!==state||disposed)return;
    // All displays have decoded fresh frames before any overlay becomes visible.
    for(const entry of entries)entry.window.showInactive();
-   const target=entries.find(entry=>cursor.x>=entry.display.x&&cursor.x<entry.display.x+entry.display.width&&cursor.y>=entry.display.y&&cursor.y<entry.display.y+entry.display.height)||entries[0];target.window.focus();
+   const target=entries.find(entry=>cursor.x>=entry.display.x&&cursor.x<entry.display.x+entry.display.width&&cursor.y>=entry.display.y&&cursor.y<entry.display.y+entry.display.height)||entries[0];focusEntry(target);captureEscape();
    const metrics={reused,readyMs:Date.now()-begun,windowMs,frameMs,decodeMs:Date.now()-decodeStarted,displays:entries.length,...(frames.timings?{native:frames.timings}:{})};
    services.metrics?.(metrics);
    if(!services.metrics)console.info('[capture] timing',JSON.stringify(metrics));
@@ -159,10 +173,21 @@ function installCapture(mainWindow,cfg,services={}){
   return null; // Reused documents receive each fresh frame explicitly after loading.
  });
  ipcMain.handle('capture:ready',(e,id)=>{const entry=overlay(e);if(entry.payload?.id!==id)throw Error('Stale capture frame');entry.payload=null;entry.resolveReady?.();});
+ const onInteraction=(e,value)=>{
+  try{
+   const entry=overlay(e);if(value?.id!==entry.sessionId||active.finishing)return;
+   if(value.phase==='focus'){focusEntry(entry);return;}
+   if(value.phase==='claim'){
+    if(!active.owner)active.owner=entry;
+    publishOwner();focusEntry(active.owner);
+   }else if(value.phase==='release'&&active.owner===entry){active.owner=null;publishOwner();}
+  }catch{}
+ };
+ ipcMain.on('capture:interaction',onInteraction);
  const onCancel=e=>{try{overlay(e);cancel();}catch{}};
  ipcMain.on('capture:cancel',onCancel);
  ipcMain.handle('capture:scroll-start',async(e,value)=>{
-  const entry=overlay(e);validateSelection(value,entry.display);
+  const entry=overlay(e);if(active.owner&&active.owner!==entry)return{error:true};validateSelection(value,entry.display);
   if(value.marks.length||value.rect.width<32||value.rect.height<64)return{error:true};
   const display=screen.getAllDisplays().find(item=>JSON.stringify(item.bounds)===JSON.stringify(entry.display));if(!display)return{error:true};
   const args={rect:value.rect,display:entry.display,displayId:display.id,language:activeLanguage};
@@ -170,7 +195,7 @@ function installCapture(mainWindow,cfg,services={}){
   try{scrolling??=require('./scroll-capture.cjs').installScrollingCapture({preferences,services:services.scrolling});await scrolling.start(args);return{ok:true};}catch(error){await report(error);return{error:true};}
  });
  ipcMain.handle('capture:finish',async(e,value)=>{
-  const entry=overlay(e),state=active;if(state.finishing)return{error:true};state.finishing=true;
+  const entry=overlay(e),state=active;if(state.finishing||(state.owner&&state.owner!==entry))return{error:true};state.finishing=true;
   try{
    if(!['copy','save'].includes(value?.action))throw Error('Invalid action');validateSelection(value,entry.display);
    if(typeof value.png!=='string'||!value.png.startsWith('data:image/png;base64,')||value.png.length>160*1024*1024)throw Error('Invalid image');
@@ -180,6 +205,7 @@ function installCapture(mainWindow,cfg,services={}){
    const image=nativeImage.createFromBuffer(bytes);const size=image.getSize();
    if(image.isEmpty()||size.width!==expected.width||size.height!==expected.height)throw Error('Invalid crop size');
    if(value.action==='copy'){await (services.clipboard??clipboard).write([new ClipboardItem({'image/png':new Blob([image.toPNG()],{type:'image/png'})})]);cancel();return{ok:true};}
+   releaseEscape(); // The native save dialog must receive Escape itself.
    for(const item of state.entries)item.window.setAlwaysOnTop(false);
    const result=await (services.dialog??dialog).showSaveDialog(entry.window,{defaultPath:path.join(preferences.directory(),`Synca-${new Date().toISOString().replace(/[:.]/g,'-')}.png`),filters:[{name:'PNG',extensions:['png']}]});
    if(active!==state||result.canceled||!result.filePath)return{cancelled:true};
@@ -187,9 +213,9 @@ function installCapture(mainWindow,cfg,services={}){
    // Only successful writes update this preference; a cancelled dialog never changes it.
    try{preferences.update({saveDirectory:path.dirname(result.filePath)});}catch(error){console.warn('[capture] save directory preference failed',error?.code??'unknown');}
    if(active===state)cancel();return{ok:true};
-  }catch(error){console.warn('[capture] finish failed',error?.message??'unknown');return{error:true};}finally{state.finishing=false;if(active===state)for(const item of state.entries)if(!item.window.isDestroyed())item.window.setAlwaysOnTop(true,'screen-saver');}
+  }catch(error){console.warn('[capture] finish failed',error?.message??'unknown');return{error:true};}finally{state.finishing=false;if(active===state){for(const item of state.entries)if(!item.window.isDestroyed())item.window.setAlwaysOnTop(true,'screen-saver');focusEntry(entry);captureEscape();}}
  });
- mainWindow.on('closed',()=>{dispose();globalShortcut.unregister(shortcut);ipcMain.removeListener('capture:cancel',onCancel);for(const channel of ['desktop:capture-settings','desktop:capture-shortcut','desktop:capture-start','capture:load','capture:ready','capture:finish','capture:scroll-start'])ipcMain.removeHandler(channel);});
+ mainWindow.on('closed',()=>{dispose();globalShortcut.unregister(shortcut);ipcMain.removeListener('capture:cancel',onCancel);ipcMain.removeListener('capture:interaction',onInteraction);for(const channel of ['desktop:capture-settings','desktop:capture-shortcut','desktop:capture-start','capture:load','capture:ready','capture:finish','capture:scroll-start'])ipcMain.removeHandler(channel);});
  app.once('will-quit',()=>{dispose();globalShortcut.unregister(shortcut);});
  if(process.platform==='darwin'){
   if(mainWindow.webContents.getURL?.()&&!mainWindow.webContents.isLoadingMainFrame())void prepareOverlays();
