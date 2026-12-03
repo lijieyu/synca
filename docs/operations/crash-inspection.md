@@ -4,7 +4,7 @@
 
 ## 接入状态与边界
 
-当前代码提供 Web 和 Electron **共享主界面的 JavaScript 异常**采集入口，未配置即关闭。Sentry 账号、项目、读令牌、真实事件回读、source map 上传和生产上线尚待完成；不能宣称已开始收集。
+当前代码提供 Web 和 Electron **共享主界面的 JavaScript 异常**采集入口，未配置即关闭。2026-12-03 已完成 Sentry 邮箱验证、Synca 组织 `synca-f9` / React 项目 `javascript-react`（ID `4512536866062336`）、仅 `event:read` 的运营令牌，以及本地发行构建 → Sentry preview → 巡检回读的受控异常验证。服务端禁存 IP、默认数据清洗已开启。尚未发布或启用生产采集，source map 自动上传与原生覆盖仍待完成。
 
 不覆盖：Electron 主进程/截图独立窗口/原生 helper 崩溃、iOS 原生崩溃、macOS Store 原生崩溃、系统杀进程、OOM、卡死和启动前失败。Electron 的原生 crashReporter 在 MAS 包不可用；后续 Apple 原生报告要单独接通。运营日报必须逐项标明覆盖范围，不能用服务健康或 JS 零错误替代全端稳定性。
 
@@ -12,7 +12,7 @@
 
 1. Sentry 项目仅限 Synca，区分 production/preview。项目设置禁存 IP，并设置数据保留期及配额；网络传输本身仍会经过服务商，不宣称完全不处理网络元数据。
 2. 构建注入公开 `VITE_SENTRY_DSN` 和 `VITE_SENTRY_ENVIRONMENT=production|preview`。没有两项就不启用。发布版本自动标记 `synca@<git SHA>`。桌面构建也必须显式传入，不能假设 Web 的 `.env` 会复制到桌面。
-3. 运营只读令牌限制 Synca 项目，使用 `event:read`，不要用管理令牌。安全存放到本机用户私有配置目录的 `synca-diagnostics.env`（权限 600，不入仓库、不粘贴进聊天），内容包括 `SYNCA_SENTRY_READ_TOKEN`、`SYNCA_SENTRY_ORG`、`SYNCA_SENTRY_PROJECTS`（逗号分隔项目 slug）、`SYNCA_SENTRY_ENVIRONMENT`。
+3. 运营只读令牌限制 Synca 项目，使用 `event:read`，不要用管理令牌。安全存放到 `/Users/haer/.config/synca/diagnostics.env`（权限 600，不入仓库、不粘贴进聊天），内容包括 `SYNCA_SENTRY_READ_TOKEN`、`SYNCA_SENTRY_ORG`、`SYNCA_SENTRY_PROJECTS`（逗号分隔项目 slug）、`SYNCA_SENTRY_ENVIRONMENT`。
 4. 另用仅构建环境可访问的上传令牌上传与 release 一致的 source map；不要将令牌或 map 放入公开站点。此步骤尚未实现，完成前只能定位压缩产物位置，不能称为可直接定位源码。
 5. Preview 产生一条无私人内容的受控异常，记录事件 ID、release、时间和源码行；通过巡检入口回读，确认脱敏、符号映射、环境隔离均正确，再启用生产采集。原生平台必须使用各自的签名发行包单独验收。
 
@@ -21,8 +21,10 @@
 在项目根目录运行（配置文件路径由首次接入时记录在本机运行配置中，不扫描凭据目录）：
 
 ```sh
-node --env-file=/absolute/private/path/synca-diagnostics.env scripts/diagnostics/inspect.mjs
+node --env-file=/Users/haer/.config/synca/diagnostics.env scripts/diagnostics/inspect.mjs
 ```
+
+本机配置目前明确为 `preview`，不能当作生产崩溃日报。首次事件前 preview 环境尚不存在时接口曾返回 404；事件入库后同一查询成功，不能将此类 404 当作零事件。个人令牌仅有 `event:read`，不是项目级隔离凭据；脚本严格限制项目，未来组织新增项目后应重新审视权限边界。
 
 默认查询北京时间前一完整自然日；参数 `--start ISO --end ISO` 可指定区间，`--issue ID` 取同一查询范围内问题的最近一条脱敏堆栈。读取不会修改或关闭问题。
 
