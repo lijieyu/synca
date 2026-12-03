@@ -5,7 +5,6 @@ import {forwardRef,useEffect,useImperativeHandle,useRef,useState} from 'react';
 import {EditorContent,NodeViewWrapper,ReactNodeViewRenderer,useEditor,type NodeViewProps} from '@tiptap/react';
 import {Slice} from '@tiptap/pm/model';
 import {TextSelection} from '@tiptap/pm/state';
-import {sinkListItem,liftListItem} from '@tiptap/pm/schema-list';
 import type {EditorView} from '@tiptap/pm/view';
 import type {SyncaMessage} from '../api/client';
 import {OwnedMarkdownImage} from './MarkdownImage';
@@ -159,7 +158,7 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
    clipboardTextSerializer:slice=>{
     const content=slice.content.toJSON() as EditorNode[]|null;
     if(!content)return '';
-    return editorToMarkdown({type:'doc',content:slice.content.firstChild?.isInline?[{type:'paragraph',content}]:content});
+    return editorToMarkdown({type:'doc',content:slice.content.firstChild?.isInline?[{type:'paragraph',content}]:content},{clipboard:true});
    },
    handlePaste:(view,event)=>{
     if(view.state.selection.$from.parent.type.spec.code)return false;
@@ -180,12 +179,6 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
    },
    handleKeyDown:(view,event)=>{
     const at=view.state.selection.$from;
-    if(event.key==='Tab'&&!event.metaKey&&!event.ctrlKey&&!event.altKey&&!event.isComposing&&Array.from({length:at.depth},(_,i)=>at.node(i+1).type.name).includes('listItem')){
-     const command=event.shiftKey?liftListItem:sinkListItem;
-     command(view.state.schema.nodes.listItem)(view.state,view.dispatch,view);
-     // An unavailable indent is a no-op, never navigation out of the editor.
-     return true;
-    }
     if(event.key==='Enter'&&!event.metaKey&&!event.ctrlKey&&Array.from({length:at.depth},(_,i)=>at.node(i+1).type.name).some(n=>n==='tableCell'||n==='tableHeader')){view.dispatch(view.state.tr.insertText('\n'));return true;}
     return false;
    },

@@ -79,6 +79,11 @@ struct MessageMarkdownTests {
         let parentStyle = nested.attribute(.paragraphStyle, at: (nested.string as NSString).range(of: "parent").location, effectiveRange: nil) as! NSParagraphStyle
         let childStyle = nested.attribute(.paragraphStyle, at: (nested.string as NSString).range(of: "child").location, effectiveRange: nil) as! NSParagraphStyle
         precondition(childStyle.headIndent > parentStyle.headIndent, "Nested list preview retains hanging indentation")
+        let independent = MessageMarkdownRenderer.render("- \u{2003}first\n- second", baseColor: .labelColor)
+        precondition(!independent.string.contains("synca-list-indent"))
+        let firstStyle = independent.attribute(.paragraphStyle, at: (independent.string as NSString).range(of: "first").location, effectiveRange: nil) as! NSParagraphStyle
+        let secondStyle = independent.attribute(.paragraphStyle, at: (independent.string as NSString).range(of: "second").location, effectiveRange: nil) as! NSParagraphStyle
+        precondition(firstStyle.headIndent > secondStyle.headIndent, "First item indents without moving the second item")
         let longPlain = String(repeating: "保持原样 English 👋\n", count: 10000)
         precondition(MessageMarkdownRenderer.render(longPlain, baseColor: .labelColor).string == longPlain)
         let tail = MessageMarkdownRenderer.render(String(repeating: "前面的段落\n", count: 100) + "**目标关键词**", baseColor: .labelColor)

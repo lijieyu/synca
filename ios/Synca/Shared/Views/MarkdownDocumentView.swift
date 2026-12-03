@@ -126,7 +126,7 @@ struct MarkdownDocumentView: View {
                         }
                         blocks(item.children ?? []).frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.top, item.checked == nil ? 0 : 10)
-                    }
+                    }.padding(.leading, CGFloat(min(8, max(0, item.indent ?? 0))) * MarkdownFont.preferredFont(forTextStyle: .body).pointSize * 1.35)
                 }
             })
         case "code":

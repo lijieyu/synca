@@ -1,4 +1,4 @@
-import {toMarkdown} from 'mdast-util-to-markdown';
+import {toMarkdown,defaultHandlers} from 'mdast-util-to-markdown';
 import {gfmToMarkdown} from 'mdast-util-gfm';
 import type {Root,PhrasingContent,Parent} from 'mdast';
 import {parseMarkdown,type MarkdownNode} from './parse.ts';
@@ -46,7 +46,7 @@ export function markdownToEditor(source:string):EditorNode {
    case 'paragraph':case 'heading':return textBlocks(node);
    case 'blockquote':return [{type:'blockquote',content:children()}];
    case 'list':return [{type:node.ordered?'orderedList':'bulletList',attrs:node.ordered?{start:node.start??1}:{},content:children()}];
-   case 'listItem':{const content=children();if(content[0]?.type!=='paragraph')content.unshift({type:'paragraph'});return [{type:'listItem',attrs:{checked:node.checked??null},content}];}
+   case 'listItem':{const content=children();if(content[0]?.type!=='paragraph')content.unshift({type:'paragraph'});return [{type:'listItem',attrs:{checked:node.checked??null,indent:node.indent??0},content}];}
    case 'code':return [{type:'codeBlock',attrs:{language:node.lang??null,meta:node.meta??null},content:node.value?[{type:'text',text:node.value}]:[]}];
    case 'thematicBreak':return [{type:'horizontalRule'}];
    case 'table':return [{type:'table',content:(node.children??[]).map((row,index)=>({type:'tableRow',content:(row.children??[]).map((cell,column)=>({type:index===0?'tableHeader':'tableCell',attrs:{textAlign:node.align?.[column]??null},content:cellBlocks(cell)}))}))}];
@@ -66,7 +66,7 @@ export function markdownToEditor(source:string):EditorNode {
 
 type MD={type:string;children?:MD[];value?:string;[key:string]:unknown};
 /** Serialize semantics rather than DOM. Unknown nodes fail loudly instead of erasing content. */
-export function editorToMarkdown(doc:EditorNode):string {
+export function editorToMarkdown(doc:EditorNode,options:{clipboard?:boolean}={}):string {
  function node(n:EditorNode):MD {
   const children=()=> (n.content??[]).map(node);
   switch(n.type){
@@ -85,7 +85,11 @@ export function editorToMarkdown(doc:EditorNode):string {
    case 'heading':return {type:'heading',depth:n.attrs?.level??1,children:children()};
    case 'blockquote':return {type:'blockquote',children:children()};
    case 'bulletList':case 'orderedList':return {type:'list',ordered:n.type==='orderedList',start:n.type==='orderedList'?n.attrs?.start??1:null,spread:false,children:children()};
-   case 'listItem':return {type:'listItem',checked:typeof n.attrs?.checked==='boolean'?n.attrs.checked:null,spread:false,children:children()};
+   case 'listItem':{
+    const content=children(),indent=typeof n.attrs?.indent==='number'?Math.max(0,Math.min(8,Math.floor(n.attrs.indent))):0;
+    if(indent&&!options.clipboard&&content[0]?.type==='paragraph')content[0].children=[{type:'text',value:'\u2003'.repeat(indent)},...(content[0].children??[])];
+    return {type:'listItem',indent,checked:typeof n.attrs?.checked==='boolean'?n.attrs.checked:null,spread:false,children:content};
+   }
    case 'codeBlock':return {type:'code',lang:n.attrs?.language??null,meta:n.attrs?.meta??null,value:(n.content??[]).map(c=>c.text??'').join('')};
    case 'horizontalRule':return {type:'thematicBreak'};
    case 'hardBreak':return {type:'break'};
@@ -106,6 +110,6 @@ export function editorToMarkdown(doc:EditorNode):string {
   }
  }
  return toMarkdown(node(doc) as unknown as Root,{extensions:[gfmToMarkdown()],bullet:'-',emphasis:'*',strong:'*',fences:true,
-  handlers:{html:(n,_parent,state)=>state.stack.includes('tableCell')?String((n as {value:string}).value).replace(/(?<!\\)\|/g,'\\|').replace(/\r?\n/g,'&#xA;'):String((n as {value:string}).value),underline:(n,_parent,state,info)=>'<u>'+state.containerPhrasing(n as never,info)+'</u>'},
+  handlers:{listItem:(n,parent,state,info)=>{const value=defaultHandlers.listItem(n,parent,state,info),indent=Number((n as unknown as MD).indent)||0;return options.clipboard&&indent?value.split('\n').map(line=>line?'  '.repeat(indent)+line:line).join('\n'):value;},html:(n,_parent,state)=>state.stack.includes('tableCell')?String((n as {value:string}).value).replace(/(?<!\\)\|/g,'\\|').replace(/\r?\n/g,'&#xA;'):String((n as {value:string}).value),underline:(n,_parent,state,info)=>'<u>'+state.containerPhrasing(n as never,info)+'</u>'},
  }).replace(/\n$/,'');
 }

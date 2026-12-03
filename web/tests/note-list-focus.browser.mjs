@@ -13,15 +13,15 @@ try{for(const dark of [false,true]){
  await page.evaluate(async()=>{const {installFocusModality}=await import('/src/utils/focusModality.ts');installFocusModality();});
  await page.getByRole('button',{name:/^(便笺|Scratchpad)$/}).click();
  const editor=page.locator('.scratch-editor');await editor.locator('li').nth(1).locator('p').click();
- await editor.press('Tab');assert.equal(await editor.locator('li ul li').count(),1);
+ await editor.press('Tab');assert.equal(await editor.locator('li[data-list-indent="1"]').count(),1);
  await page.screenshot({path:output+`/${dark?'dark':'light'}-tab.png`});
  assert.equal(await editor.evaluate(el=>getComputedStyle(el).outlineStyle),'none','Tab indent must not outline the whole editor');
  assert.equal(await editor.locator('hr').count(),0);
  // Separate two user edits beyond ProseMirror's history grouping delay.
  await page.waitForTimeout(600);
- await editor.press('Shift+Tab');assert.equal(await editor.locator('li ul li').count(),0);
+ await editor.press('Shift+Tab');assert.equal(await editor.locator('li[data-list-indent]').count(),0);
  assert.equal(await editor.evaluate(el=>getComputedStyle(el).outlineStyle),'none');
- await editor.press('Meta+z');assert.equal(await editor.locator('li ul li').count(),1);
+ await editor.press('Meta+z');assert.equal(await editor.locator('li[data-list-indent="1"]').count(),1);
  assert.equal(await editor.evaluate(el=>document.activeElement===el),true);
  // Actual navigation controls still have a visible keyboard focus indicator.
  await page.getByRole('button',{name:/^(便笺|Scratchpad)$/}).focus();

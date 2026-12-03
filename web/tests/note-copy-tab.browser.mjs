@@ -14,9 +14,12 @@ try {
   await editor.locator('li p').first().click();
   await page.keyboard.press('Tab');
   assert.equal(await editor.evaluate(el=>document.activeElement===el),true,'first list item must retain focus when indentation is unavailable');
+  assert.equal(await editor.locator('li').first().getAttribute('data-list-indent'),'1');
+  await page.keyboard.press('Shift+Tab');
   await editor.locator('li > p').nth(1).click();
   await page.keyboard.press('Tab');
-  assert.equal(await editor.locator('li ul li ul li').count(),1,'existing nested content moves with its parent');
+  assert.equal(await editor.locator('li[data-list-indent="1"]').count(),1,'only the current parent receives indentation');
+  assert.equal(await editor.locator('li ul li').count(),1,'existing nested content remains intact');
   await page.keyboard.press('Shift+Tab');
   assert.equal(await editor.locator('li ul li ul li').count(),0);
   // Select the actual rendered document, then capture the clipboard event output.
