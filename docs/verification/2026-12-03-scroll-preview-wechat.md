@@ -42,3 +42,12 @@ Diagnostic logging and renderer screenshot instrumentation were applied only to 
 - The real ChatGPT native app conversation has not been retested in this batch; do not claim that scenario passed based on this article.
 - Shared UI/stability/stitch changes apply to Windows, but no Windows real-article end-to-end pass is claimed. An experiment replacing native SendInput with targeted WM_MOUSEWHEEL did not move the native test control and was reverted; Windows input behavior is unchanged.
 - Losing all overlap still requires returning toward the captured tail. Continuing farther downward cannot safely recover missing content, and the app must not invent a join.
+
+## Clean installed package follow-up
+
+- Source commit: `5f17de6`; local build `1.2.1 (145.2)`.
+- Rebuilt without diagnostic instrumentation; extracted scrolling files byte-match the repository. Deep strict signature verification passed.
+- Installed `/Applications/Synca.app`; staged and installed `app.asar` SHA-256 both `530c2ee8ad539bab5afa23459cca914100e5bb5f1ab731299a3b5dba2ef7c3a1`.
+- Repeated a short real-article automatic run plus Pause/manual continuation from the installed path. Pause left Google Chrome foreground without another page click. Finished and copied a `1400 × 9692` PNG.
+- Evidence: `installed-result.png`, `installed-result-small.png`, `installed-clean-output.png` in the evidence directory above.
+- Prior installed bundle retained as `~/Library/Application Support/Synca Local Backups/20261203-before-5f17de6.noindex/Synca.bundle`; user data was not changed by installation.
