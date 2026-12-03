@@ -1,3 +1,4 @@
+import { diagnosticRootOptions } from './diagnostics/init';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
@@ -13,7 +14,7 @@ import { installFocusModality } from './utils/focusModality';
 
 installFocusModality();
 
-createRoot(document.getElementById('root')!).render(
+createRoot(document.getElementById('root')!, diagnosticRootOptions).render(
   <StrictMode>
     <AuthProvider>
       <BrowserRouter>

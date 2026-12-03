@@ -15,7 +15,10 @@
     "test:node": "node --test tests/*.test.mjs tests/markdown-parser.test.ts tests/scratchpad.test.ts tests/collections.test.ts tests/change-notifications.test.ts tests/markdown-editor.test.ts tests/list-indent.test.ts tests/editor-images.test.ts tests/navigation-state.test.ts tests/note-search.test.ts tests/image-presentation.test.ts tests/scratch-sync.test.ts tests/image-actions.test.ts tests/composer-progress.test.ts tests/record-fold.test.ts tests/text-statistics.test.ts tests/search-overlay-placement.test.ts tests/image-drop-target.test.ts tests/record-image-layout.test.ts"
   },
   "dependencies": {
+    "@sentry/react": "11.23.0",
     "@tiptap/core": "3.35.1",
+    "@tiptap/extension-code-block": "3.35.1",
+    "@tiptap/extension-link": "3.35.1",
     "@tiptap/extension-list": "3.35.1",
     "@tiptap/extension-table": "3.35.1",
     "@tiptap/pm": "3.35.1",
@@ -33,9 +36,7 @@
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "react-i18next": "^17.0.2",
-    "react-router-dom": "^7.14.0",
-    "@tiptap/extension-code-block": "3.35.1",
-    "@tiptap/extension-link": "3.35.1"
+    "react-router-dom": "^7.14.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",

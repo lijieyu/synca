@@ -12,5 +12,8 @@ export default defineConfig(({ command }) => {
     if (command === 'build') throw new Error('A source revision is required for a production Web build')
   }
   const date = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()).replaceAll('-', '.')
-  return { plugins: [react()], define: { __WEB_RELEASE__: JSON.stringify(`${date} · ${revision}`) } }
+  return { plugins: [react()], define: {
+    __WEB_RELEASE__: JSON.stringify(`${date} · ${revision}`),
+    __DIAGNOSTIC_RELEASE__: JSON.stringify(`synca@${revision}`),
+  } }
 })
