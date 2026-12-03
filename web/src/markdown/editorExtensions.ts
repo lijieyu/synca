@@ -6,9 +6,9 @@ import {ListItem,type ListItemOptions} from '@tiptap/extension-list';
 import {Table,TableRow,TableCell,TableHeader} from '@tiptap/extension-table';
 import {Plugin,type Transaction} from '@tiptap/pm/state';
 import {TrailingNode} from '@tiptap/extensions';
-import {adjustListIndent,listIndent} from './listIndent';
+import {adjustListIndent,listIndent,listMarkerDecorations} from './listIndent';
 
-const IndependentListIndent=Extension.create({name:'independentListIndent',priority:1000,addKeyboardShortcuts(){return {Tab:()=>adjustListIndent(1)(this.editor.state,this.editor.view.dispatch),'Shift-Tab':()=>adjustListIndent(-1)(this.editor.state,this.editor.view.dispatch)};}});
+const IndependentListIndent=Extension.create({name:'independentListIndent',priority:1000,addKeyboardShortcuts(){return {Tab:()=>adjustListIndent(1)(this.editor.state,this.editor.view.dispatch),'Shift-Tab':()=>adjustListIndent(-1)(this.editor.state,this.editor.view.dispatch)};},addProseMirrorPlugins(){return [new Plugin({state:{init:(_,state)=>listMarkerDecorations(state.doc),apply:(tr,previous)=>tr.docChanged?listMarkerDecorations(tr.doc):previous},props:{decorations(state){return this.getState(state);}}})];}});
 
 // Read-only search/focus transactions must not normalize and save an untouched note.
 export const EditableTrailingNode=TrailingNode.extend({addProseMirrorPlugins(){

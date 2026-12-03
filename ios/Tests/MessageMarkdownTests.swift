@@ -81,6 +81,9 @@ struct MessageMarkdownTests {
         precondition(childStyle.headIndent > parentStyle.headIndent, "Nested list preview retains hanging indentation")
         let independent = MessageMarkdownRenderer.render("- \u{2003}first\n- second", baseColor: .labelColor)
         precondition(!independent.string.contains("synca-list-indent"))
+        precondition(independent.string.hasPrefix("◦\tfirst"), "Independent first item uses the second-level marker")
+        let deeper = MessageMarkdownRenderer.render("- parent\n  - \u{2003}child", baseColor: .labelColor)
+        precondition(deeper.string.contains("▪\tchild"), "Nested independent indentation uses the third-level marker")
         let firstStyle = independent.attribute(.paragraphStyle, at: (independent.string as NSString).range(of: "first").location, effectiveRange: nil) as! NSParagraphStyle
         let secondStyle = independent.attribute(.paragraphStyle, at: (independent.string as NSString).range(of: "second").location, effectiveRange: nil) as! NSParagraphStyle
         precondition(firstStyle.headIndent > secondStyle.headIndent, "First item indents without moving the second item")
