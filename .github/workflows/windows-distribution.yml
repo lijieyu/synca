@@ -36,6 +36,9 @@ jobs:
         shell: pwsh
     env:
       SYNCA_WINDOWS_ARCH: ${{ matrix.arch }}
+      VITE_SENTRY_DSN: https://0db8bcb9dc4cd2563fdc34bfbab4e7b9@o4512536858132480.ingest.us.sentry.io/4512536866062336
+      VITE_SENTRY_ENVIRONMENT: production
+      SYNCA_DIAGNOSTICS_ARCHIVE: ${{ runner.temp }}/synca-diagnostic-symbols
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -87,6 +90,21 @@ jobs:
           } else {
             node build-windows-msix.mjs $env:SYNCA_WINDOWS_ARCH --ci
           }
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Archive private diagnostic symbols
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: diagnostic-symbols-${{ matrix.arch }}-${{ github.sha }}
+          path: ${{ runner.temp }}/synca-diagnostic-symbols
+          retention-days: 90
+          if-no-files-found: error
+      - name: Upload diagnostic symbols to Sentry
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+        run: |
+          if (-not $env:SENTRY_AUTH_TOKEN) { throw "Sentry build token required for matching release symbols" }
+          $revision = git rev-parse --short HEAD
+          node scripts/diagnostics/upload-symbols.mjs javascript $env:SYNCA_DIAGNOSTICS_ARCHIVE "synca@$revision" desktop-renderer
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Native DPI-aware taskbar badge
         working-directory: desktop

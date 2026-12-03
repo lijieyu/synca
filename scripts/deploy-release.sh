@@ -11,8 +11,13 @@ revision="$(git -C "$project_root" rev-parse --short HEAD)"
 release_id="$(date -u +%Y%m%dT%H%M%SZ)-${revision}"
 release_path="/opt/synca/releases/${release_id}"
 
+source "$project_root/scripts/diagnostics/build-env.sh" production
+
 if [ "$target" != web ]; then npm --prefix "$project_root/backend" run build; fi
-if [ "$target" != backend ]; then npm --prefix "$project_root/web" run build; fi
+if [ "$target" != backend ]; then
+  npm --prefix "$project_root/web" run build
+  bash "$project_root/scripts/diagnostics/upload-web-symbols.sh"
+fi
 ssh -o BatchMode=yes "$remote_host" "mkdir -p '$release_path/backend' '$release_path/web' '$release_path/backup'"
 if [ "$target" != web ]; then
   rsync -az -e 'ssh -o BatchMode=yes' "$project_root/backend/dist" "$project_root/backend/package.json" "$project_root/backend/package-lock.json" "$remote_host:$release_path/backend/"

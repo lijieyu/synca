@@ -8,3 +8,6 @@ ios/Synca/mac_build*.log
 
 # Local desktop review screenshots and test evidence
 .desktop-design-evidence/
+
+# Generated diagnostic build configuration (public DSN only)
+desktop/app/diagnostics-config.json
