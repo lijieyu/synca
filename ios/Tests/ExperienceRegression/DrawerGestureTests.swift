@@ -26,7 +26,7 @@ final class DrawerGestureTests: XCTestCase {
         drag(app, from: CGVector(dx: 0.015, dy: 0.55), to: CGVector(dx: 0.78, dy: 0.35))
         XCTAssertTrue(app.buttons["drawer-settings"].waitForExistence(timeout: 4))
         let opened = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); opened.name = "drawer-diagonal-open"; opened.lifetime = .keepAlways; add(opened)
-        app.buttons["取消"].tap()
+        app.buttons["drawer-close"].tap()
         XCTAssertTrue(anchor.waitForExistence(timeout: 4))
         XCTAssertEqual(anchor.frame.midY, y, accuracy: 2, "Horizontal opening must not change the underlying feed offset")
         let cancelledY = anchor.frame.midY
@@ -57,6 +57,26 @@ final class DrawerGestureTests: XCTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.55)).tap()
         XCTAssertFalse(app.buttons["drawer-settings"].isHittable, "Scrim tap remains supported")
         XCTAssertEqual(anchor.frame.midY, y, accuracy: 2)
+    }
+
+    func testDraggingAcrossCategoryNeverSelectsIt() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-appLanguage", "zh-Hans", "-qa-long-feed"]
+        app.launch()
+        XCTAssertTrue(app.buttons["phone-categories"].waitForExistence(timeout: 12))
+        let originalTitle = app.buttons["phone-categories"].label
+        for delta in [80.0, -35.0, -220.0] {
+            if !isOpen(app) { app.buttons["phone-categories"].tap() }
+            let row = app.buttons["drawer-category-2"]
+            XCTAssertTrue(row.waitForExistence(timeout: 3))
+            let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: delta, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0)
+            if isOpen(app) { app.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap() }
+            XCTAssertEqual(app.buttons["phone-categories"].label, originalTitle, "Dragging over a category must not select it")
+        }
+        app.buttons["phone-categories"].tap()
+        app.buttons["drawer-category-2"].tap()
+        XCTAssertNotEqual(app.buttons["phone-categories"].label, originalTitle, "A subsequent intentional tap must still work")
     }
 
 }

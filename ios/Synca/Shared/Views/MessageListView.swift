@@ -330,6 +330,7 @@ struct MessageListView: View {
             // A cancelled drag has no onEnded. Restore the resting position, too.
             DispatchQueue.main.async {
                 guard !drawerGestureActive else { return }
+                drawerMotion.suppressesActions = false
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { drawerMotion.translation = 0 }
                 categorySwipeIsHorizontal = nil
             }
@@ -1213,11 +1214,21 @@ struct MessageListView: View {
         }
     }
 
+    // A simultaneous drag must not also activate a row on touch-up. Keep the
+    // gate through the gesture's final event; the existing cancellation cleanup
+    // releases it on the next main-loop turn, including partial/cancelled drags.
+    private func performDrawerAction(_ action: () -> Void) {
+        guard drawerOpen, !drawerMotion.suppressesActions else { return }
+        action()
+    }
+
     private func drawerRow(id: String, title: String, color: Color?, count: Int) -> some View {
         let selected = (syncManager.selectedCategoryId ?? syncManager.allCategoryPseudoId) == id
         return Button {
-            syncManager.selectCategory(id)
-            toggleDrawer(false)
+            performDrawerAction {
+                syncManager.selectCategory(id)
+                toggleDrawer(false)
+            }
         } label: {
             HStack(spacing: 10) {
                 if let color { Circle().fill(color).frame(width: 9, height: 9) }
@@ -1244,7 +1255,7 @@ struct MessageListView: View {
     private var phoneDrawer: some View {
         GeometryReader { proxy in
             let width = min(324, proxy.size.width * 0.82)
-            PhoneDrawerLayer(motion: drawerMotion, open: drawerOpen, width: width, dismiss: { toggleDrawer(false) }) {
+            PhoneDrawerLayer(motion: drawerMotion, open: drawerOpen, width: width, dismiss: { performDrawerAction { toggleDrawer(false) } }) {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 10) {
                         Image("LoginLogo").resizable().scaledToFit()
@@ -1252,8 +1263,8 @@ struct MessageListView: View {
                         Text("Synca").font(.title2.bold())
                         StoreUpgradeArrow()
                         Spacer()
-                        Button { toggleDrawer(false) } label: { Image(systemName: "xmark").frame(width: 44,height: 44) }
-                            .accessibilityLabel(Text("common.cancel"))
+                        Button { performDrawerAction { toggleDrawer(false) } } label: { Image(systemName: "xmark").frame(width: 44,height: 44) }
+                            .accessibilityLabel(Text("common.cancel")).accessibilityIdentifier("drawer-close")
                     }
                     ScrollView {
                         VStack(spacing: 4) {
@@ -1263,14 +1274,14 @@ struct MessageListView: View {
                             HStack {
                                 Text("message_category.section_title").font(.caption).foregroundStyle(.secondary)
                                 Spacer()
-                                Button { toggleDrawer(false); showCategoryManager = true } label: { Image(systemName: "tag").font(.system(size: 16, weight: .regular)).foregroundStyle(.secondary).frame(width: 44, height: 44).contentShape(Rectangle()) }
+                                Button { performDrawerAction { toggleDrawer(false); showCategoryManager = true } } label: { Image(systemName: "tag").font(.system(size: 16, weight: .regular)).foregroundStyle(.secondary).frame(width: 44, height: 44).contentShape(Rectangle()) }
                                     .accessibilityLabel(Text("message_list.manage_categories"))
                             }.padding(.leading, drawerContentInset)
                             ForEach(syncManager.categories) { category in
                                 drawerRow(id: category.id, title: category.isDefault ? String(syncaLocalized: "message_category.default_badge") : category.name, color: categoryDisplayColor(category.color, hex: category.colorHex), count: todoCount(for: category.id))
                             }
                             Button {
-                                toggleDrawer(false); categoryToEdit = nil; showCreateCategory = true
+                                performDrawerAction { toggleDrawer(false); categoryToEdit = nil; showCreateCategory = true }
                             } label: {
                                 Image(systemName: "plus").foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 44)
                                     .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(.secondary.opacity(0.22)))
@@ -1279,7 +1290,7 @@ struct MessageListView: View {
                         }
                     }
                     Divider()
-                    Button { toggleDrawer(false); showIOSSettings = true } label: {
+                    Button { performDrawerAction { toggleDrawer(false); showIOSSettings = true } } label: {
                         HStack(spacing: 10) {
                             Image(systemName: "person.crop.circle.fill").font(.title2).foregroundStyle(.secondary)
                             Text(api.currentUserEmail ?? String(syncaLocalized: "account.and_plan"))
@@ -1308,6 +1319,7 @@ struct MessageListView: View {
                             categorySwipeIsHorizontal = abs(value.translation.width) > abs(value.translation.height) * 1.5
                         }
                         guard categorySwipeIsHorizontal == true else { return }
+                        drawerMotion.suppressesActions = true
                         drawerMotion.translation = min(0, max(-width, value.translation.width))
                     }
                     .onEnded { value in
@@ -4245,6 +4257,7 @@ private struct RecordViewportFrames: PreferenceKey {
 // The parent holds this reference without observing per-frame updates. Only the
 // lightweight drawer layer redraws while dragging, not the library/feed/editor.
 private final class PhoneDrawerMotion: ObservableObject {
+    @Published var suppressesActions = false
     @Published var translation: CGFloat = 0
 }
 private struct PhoneDrawerLayer<Content: View>: View {
@@ -4258,7 +4271,7 @@ private struct PhoneDrawerLayer<Content: View>: View {
         ZStack(alignment: .leading) {
             Color.black.opacity(0.30 * (1 + offset / width)).ignoresSafeArea()
                 .onTapGesture(perform: dismiss).accessibilityHidden(true)
-            content().offset(x: offset)
+            content().disabled(motion.suppressesActions).offset(x: offset)
         }
     }
 }
