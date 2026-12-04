@@ -38,7 +38,6 @@ jobs:
       SYNCA_WINDOWS_ARCH: ${{ matrix.arch }}
       VITE_SENTRY_DSN: https://0db8bcb9dc4cd2563fdc34bfbab4e7b9@o4512536858132480.ingest.us.sentry.io/4512536866062336
       VITE_SENTRY_ENVIRONMENT: production
-      SYNCA_DIAGNOSTICS_ARCHIVE: ${{ runner.temp }}/synca-diagnostic-symbols
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -51,6 +50,9 @@ jobs:
             desktop/package-lock.json
             web/package-lock.json
             backend/package-lock.json
+      - name: Configure diagnostic archive
+        run: |
+          "SYNCA_DIAGNOSTICS_ARCHIVE=$(Join-Path $env:RUNNER_TEMP 'synca-diagnostic-symbols')" >> $env:GITHUB_ENV
       - name: Install locked dependencies
         run: |
           npm ci --prefix web
