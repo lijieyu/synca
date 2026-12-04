@@ -1986,17 +1986,15 @@ struct MessageListView: View {
             .disabled(loadingPhotos || composition.items.count >= 12)
             #endif
 
-            #if os(iOS)
-            if syncManager.uploadProgress != nil {
-                CompositionCancelButton(onCancel: syncManager.cancelFileUpload)
-            } else { attachmentButton }
-            #else
             attachmentButton
-            #endif
 
             inputField
 
             #if os(iOS)
+            CompositionCancelButton(onCancel: syncManager.cancelFileUpload)
+                .opacity(syncManager.uploadProgress == nil ? 0 : 1)
+                .allowsHitTesting(syncManager.uploadProgress != nil)
+                .accessibilityHidden(syncManager.uploadProgress == nil)
             CompositionSendButton(isSending: syncManager.isSending || loadingPhotos,
                 progress: syncManager.uploadProgress, enabled: canSend, onSend: submitText)
             #else

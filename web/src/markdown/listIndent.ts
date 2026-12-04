@@ -1,4 +1,5 @@
-import type {Command} from '@tiptap/pm/state';
+import {Selection,type Command} from '@tiptap/pm/state';
+import {closeHistory} from '@tiptap/pm/history';
 import {liftListItem} from '@tiptap/pm/schema-list';
 import {Decoration,DecorationSet} from '@tiptap/pm/view';
 import type {Node} from '@tiptap/pm/model';
@@ -50,5 +51,56 @@ export const adjustListIndent=(direction:1|-1):Command=>(state,dispatch)=>{
  const tr=state.tr;
  for(const pos of positions){const item=state.doc.nodeAt(pos)!;const indent=listIndent(listIndent(item.attrs.indent)+direction);if(indent!==listIndent(item.attrs.indent))tr.setNodeMarkup(pos,undefined,{...item.attrs,indent});}
  if(tr.docChanged)dispatch?.(tr.scrollIntoView());
+ return true;
+};
+
+const TEXT_INDENT='    ';
+/** Literal spaces preserve plain-text/Markdown copy and do not create code blocks on reload. */
+export const adjustTextIndent=(direction:1|-1):Command=>(state,dispatch)=>{
+ const {from,to,$from,empty}=state.selection;
+ if(Array.from({length:$from.depth},(_,i)=>$from.node(i+1).type.name).some(name=>name==='tableCell'||name==='tableHeader'))return false;
+ if(empty&&direction===1&&$from.parent.isTextblock){dispatch?.(closeHistory(state.tr).insertText(TEXT_INDENT).scrollIntoView());return true;}
+ const edits:{from:number;to:number;text:string}[]=[];
+ state.doc.nodesBetween(from,to,(node,pos)=>{
+  if(['listItem','table'].includes(node.type.name))return false;
+  if(!node.isTextblock)return;
+  if(!empty&&pos+1>=to)return false;
+  const start=pos+1,text=node.textBetween(0,node.content.size,'\n','\ufffc');
+  const begin=Math.max(0,from-start),end=Math.min(text.length,to-start);
+  const first=begin===0?0:text.lastIndexOf('\n',begin-1)+1;
+  for(let offset=first;offset<=text.length;){
+   if(offset>first&&offset>=end)break;
+   if(direction===1)edits.push({from:start+offset,to:start+offset,text:TEXT_INDENT});
+   else{
+    // At a caret, remove spaces immediately before it first (including mid-line tabs).
+    const preceding=empty?text.slice(offset,begin).match(/ {1,4}$/)?.[0].length??0:0;
+    const count=preceding||text.slice(offset).match(/^(?: {1,4}|\t)/)?.[0].length||0;
+    const at=preceding?begin-count:offset;
+    if(count)edits.push({from:start+at,to:start+at+count,text:''});
+   }
+   const next=text.indexOf('\n',offset);if(next<0)break;offset=next+1;
+  }
+  return false;
+ });
+ const tr=closeHistory(state.tr);
+ for(const edit of edits.reverse())tr.insertText(edit.text,edit.from,edit.to);
+ if(tr.docChanged)dispatch?.(tr.scrollIntoView());
+ return true; // An unindented line must not send focus to the statistics button.
+};
+
+/** One selection may span both lists and plain paragraphs; keep it one undo step. */
+export const adjustEditorIndent=(direction:1|-1):Command=>(state,dispatch)=>{
+ const at=state.selection.$from;
+ if(Array.from({length:at.depth},(_,i)=>at.node(i+1).type.name).some(name=>name==='tableCell'||name==='tableHeader'))return false;
+ let combined=closeHistory(state.tr);
+ const listHandled=adjustListIndent(direction)(state,tr=>{combined=closeHistory(tr);});
+ if(!state.selection.empty||!listHandled){
+  const next=state.apply(combined);
+  adjustTextIndent(direction)(next,tr=>{
+   for(const step of tr.steps)combined.step(step);
+   combined.setSelection(Selection.fromJSON(combined.doc,tr.selection.toJSON()));
+  });
+ }
+ if(combined.docChanged)dispatch?.(combined.scrollIntoView());
  return true;
 };

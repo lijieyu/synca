@@ -318,18 +318,6 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
             />
           </div>
 
-          <div className="composer-transfer-tools" ref={transferStatusRef}>
-            {progress !== null && <button type="button" aria-label={t('common.cancel')} title={t('common.cancel')}
-              onClick={() => uploadController.current?.abort()}><X size={18}/></button>}
-            {!isSending && (failedFile || failedImages) && <>
-              <button type="button" aria-label={t('storage.retry')} title={t('storage.retry_hint')}
-                onClick={() => failedFile ? void sendFile(failedFile.file,failedFile) : void handleSendText(failedImages)}><RotateCcw size={18}/></button>
-              <button type="button" aria-label={t('common.cancel')} title={t('common.cancel')} onClick={() => { keepAttachmentFocus();
-                if(failedFile)setRetryAttachment(null);
-                else if(failedImages){imageDrafts.forgetAttempt(failedImages);retireRetry(failedImages.scope);}
-              }}><X size={18}/></button>
-            </>}
-          </div>
           <textarea
             ref={textareaRef}
             key={scope}
@@ -349,6 +337,18 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
             rows={1}
           />
 
+          <div className="composer-transfer-tools" ref={transferStatusRef}>
+            {progress !== null && <button type="button" aria-label={t('common.cancel')} title={t('common.cancel')}
+              onClick={() => uploadController.current?.abort()}><X size={18}/></button>}
+            {!isSending && (failedFile || failedImages) && <>
+              <button type="button" aria-label={t('storage.retry')} title={t('storage.retry_hint')}
+                onClick={() => failedFile ? void sendFile(failedFile.file,failedFile) : void handleSendText(failedImages)}><RotateCcw size={18}/></button>
+              <button type="button" aria-label={t('common.cancel')} title={t('common.cancel')} onClick={() => { keepAttachmentFocus();
+                if(failedFile)setRetryAttachment(null);
+                else if(failedImages){imageDrafts.forgetAttempt(failedImages);retireRetry(failedImages.scope);}
+              }}><X size={18}/></button>
+            </>}
+          </div>
           <button
             className="send-btn"
             data-sending={isSending || undefined}

@@ -7,7 +7,7 @@ try {
  for (const dark of [false,true]) {
   const page = await browser.newPage();
   await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
-  await page.addInitScript(source=>localStorage.setItem('fixture.r3.cloud:acceptance-editor-r3',JSON.stringify({content:source,revision:1,updatedAt:'2026-12-03T00:00:00Z'})),source);
+  await page.addInitScript(source=>{if(!localStorage.getItem('fixture.r3.cloud:acceptance-editor-r3'))localStorage.setItem('fixture.r3.cloud:acceptance-editor-r3',JSON.stringify({content:source,revision:1,updatedAt:'2026-12-03T00:00:00Z'}));},source);
   await page.goto(origin+'/tests/acceptance-fixture.html'+(dark?'?dark=1':''));
   await page.getByRole('button',{name:/^(便笺|Scratchpad)$/}).click();
   const editor=page.locator('.scratch-editor');
@@ -36,6 +36,20 @@ try {
   await page.waitForTimeout(50);
   const partial=await editor.evaluate(el=>{const data=new DataTransfer();el.dispatchEvent(new ClipboardEvent('copy',{bubbles:true,cancelable:true,clipboardData:data}));return data.getData('text/plain');});
   assert.equal(partial,'通文');
+  // Empty and plain paragraphs consume Tab instead of focusing footer controls.
+  await editor.click();await page.keyboard.press('Meta+End');await page.keyboard.press('Meta+a');await page.keyboard.press('Backspace');
+  await page.keyboard.press('Tab');
+  assert.equal(await editor.evaluate(el=>document.activeElement===el),true);
+  assert.equal(await editor.textContent(),'    ');
+  await page.keyboard.type('空行缩进');
+  await page.keyboard.press('Home');await page.keyboard.press('Shift+Tab');
+  assert.equal(await editor.textContent(),'空行缩进');
+  await page.keyboard.press('Tab');assert.equal(await editor.textContent(),'    空行缩进');
+  await page.keyboard.press('Meta+z');assert.equal(await editor.textContent(),'空行缩进');
+  await page.keyboard.press('Tab');
+  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('fixture.r3.cloud:acceptance-editor-r3')||'null')?.content==='&#x20;   空行缩进');
+  await page.reload();await page.getByRole('button',{name:/^(便笺|Scratchpad)$/}).click();
+  await editor.waitFor();assert.equal(await editor.locator('p').first().textContent(),'    空行缩进');
   await page.close();
  }
  console.log('PASS: persisted list Tab/outdent; Markdown + HTML clipboard; partial selection in light/dark');
