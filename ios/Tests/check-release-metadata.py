@@ -4,12 +4,22 @@ import json
 import plistlib
 import re
 import sys
+import subprocess
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[2]
+# Xcode Cloud archives disable automatic resolution: local cache is not sufficient.
+resolved_path = 'ios/Synca/Synca.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved'
+tracked = subprocess.run(['git', 'ls-files', '--error-unmatch', resolved_path], cwd=root, capture_output=True)
+assert tracked.returncode == 0, 'Swift package lockfile must be committed for Xcode Cloud'
+resolved = json.loads((root / resolved_path).read_text())
+pins = {pin['identity']: pin for pin in resolved['pins']}
+assert 'sentry-cocoa' in pins, 'Sentry dependency missing from lockfile'
+assert re.fullmatch(r'[0-9a-f]{40}', pins['sentry-cocoa']['state']['revision']), 'Invalid Sentry revision'
 version = json.loads((root / 'desktop/app/package.json').read_text())['version']
 spec = (root / 'ios/Synca/project.yml').read_text()
 project = (root / 'ios/Synca/Synca.xcodeproj/project.pbxproj').read_text()
+assert pins['sentry-cocoa']['state']['version'] == re.search(r'repositoryURL = "https://github.com/getsentry/sentry-cocoa";.*?version = ([\d.]+);', project, re.S).group(1), 'Sentry pin differs from Xcode project'
 assert re.search(r'MARKETING_VERSION:\s*' + re.escape(version) + r'\s', spec), 'Native release version differs from desktop'
 assert set(re.findall(r'MARKETING_VERSION = ([\d.]+);', project)) == {version}, 'Generated project version differs from release'
 assert 'UILaunchScreen: {}' in spec, 'XcodeGen must preserve the storyboard-free launch screen'

@@ -1,0 +1,29 @@
+name: Build configuration
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/**'
+      - 'ios/**'
+      - 'desktop/app/package.json'
+  push:
+    branches: [dev, main]
+    paths:
+      - '.github/workflows/**'
+      - 'ios/**'
+      - 'desktop/app/package.json'
+permissions:
+  contents: read
+jobs:
+  configuration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Validate workflow contexts and syntax
+        run: |
+          GOBIN="$RUNNER_TEMP/bin" go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          "$RUNNER_TEMP/bin/actionlint" -shellcheck= -pyflakes=
+      - name: Validate native release metadata and committed dependency lock
+        run: python3 ios/Tests/check-release-metadata.py

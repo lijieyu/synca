@@ -10,3 +10,12 @@ DerivedData/
 # Swift Package Manager
 .build/
 Package.resolved
+
+# App dependency lockfile is required by Xcode Cloud; keep other workspace state ignored.
+!Synca/Synca.xcodeproj/project.xcworkspace/
+Synca/Synca.xcodeproj/project.xcworkspace/*
+!Synca/Synca.xcodeproj/project.xcworkspace/xcshareddata/
+Synca/Synca.xcodeproj/project.xcworkspace/xcshareddata/*
+!Synca/Synca.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
+Synca/Synca.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/*
+!Synca/Synca.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
