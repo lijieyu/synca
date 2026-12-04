@@ -64,6 +64,7 @@
 .ai-page .ai-consent ul { padding-left:20px; margin:12px 0; }
 .ai-page .ai-wrap { overflow-wrap:anywhere; }
 .ai-page .ai-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; }
+.ai-page .ai-consent .ai-actions { justify-content:flex-end; }
 .ai-page .ai-login .auth-container { height:auto; padding:20px 0; }
 .ai-page .ai-nav { display:flex; align-items:center; padding-bottom:24px; }
 .ai-page .ai-brand { display:inline-flex; align-items:center; gap:8px; color:var(--ai-ink); font-size:17px; font-weight:600; text-decoration:none; }
