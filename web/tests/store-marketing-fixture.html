@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data:; connect-src 'self' ws://127.0.0.1:* ws://localhost:*; object-src 'none'; frame-src 'none'; form-action 'none'">
+  <title>Synca · 本地营销数据夹具（非生产账户）</title>
+  <script>
+    // Install BEFORE app imports. Never read, replace or clear the origin's real storage.
+    if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
+      throw new Error('Marketing fixture requires a loopback origin');
+    }
+    class FixtureStorage {
+      #data = new Map();
+      get length() { return this.#data.size; }
+      key(index) { return [...this.#data.keys()][index] ?? null; }
+      getItem(key) { return this.#data.get(String(key)) ?? null; }
+      setItem(key, value) { this.#data.set(String(key), String(value)); }
+      removeItem(key) { this.#data.delete(String(key)); }
+      clear() { this.#data.clear(); }
+    }
+    Object.defineProperty(window, 'localStorage', {value: new FixtureStorage(), configurable: false});
+    Object.defineProperty(window, 'sessionStorage', {value: new FixtureStorage(), configurable: false});
+    window.__storeFixtureStorageIsolated = true;
+    // Set the language before app imports initialize translation detection.
+    const requestedLanguage = new URLSearchParams(location.search).get('lang');
+    const fixtureLanguage = ['zh-Hans', 'zh-Hant', 'en'].includes(requestedLanguage) ? requestedLanguage : 'zh-Hans';
+    localStorage.setItem('synca.language', fixtureLanguage);
+    document.documentElement.lang = fixtureLanguage;
+    document.title = {
+      'zh-Hans': 'Synca · 本地营销数据夹具（非生产账户）',
+      'zh-Hant': 'Synca · 本機行銷資料範例（非正式帳戶）',
+      en: 'Synca · Local marketing fixture (fictional account)',
+    }[fixtureLanguage];
+    // No XHR, beacon or EventSource may reach an account service.
+    XMLHttpRequest.prototype.open = function () { throw new Error('XHR disabled in marketing fixture'); };
+    navigator.sendBeacon = () => false;
+    window.EventSource = class { constructor() { throw new Error('EventSource disabled in marketing fixture'); } };
+    const localFetch = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, location.href);
+      if (url.origin === location.origin && url.pathname === '/sync/events') {
+        return new Response(new ReadableStream({start(controller) {
+          controller.enqueue(new TextEncoder().encode(': local marketing fixture\n\n'));
+          init?.signal?.addEventListener('abort', () => controller.close(), {once: true});
+        }}), {headers: {'content-type': 'text/event-stream'}});
+      }
+      // Only local static module/resources; all API fallthrough fails closed.
+      if (url.origin === location.origin && /^\/(?:src|tests|node_modules|@vite|@id|@fs)\//.test(url.pathname)) {
+        return localFetch(input, {...init, credentials: 'omit'});
+      }
+      throw new Error('Network disabled in marketing fixture: ' + url.pathname);
+    };
+  </script>
+</head>
+<body><div id="root"></div><script type="module" src="./store-marketing-fixture.tsx"></script></body>
+</html>

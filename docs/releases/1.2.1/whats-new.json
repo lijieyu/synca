@@ -1,0 +1,29 @@
+{
+  "zh-Hans": {
+    "shared": [
+      "资料库：按分类保存重要内容，在分类页面快速查看。",
+      "草稿本：支持 Markdown、图文编辑、搜索与字数统计。",
+      "优化图片查看、复制和图文记录体验。",
+      "改善分类切换、侧栏手势及编辑操作的稳定性。"
+    ],
+    "desktop": "截图与标注：框选画面，添加箭头、文字或马赛克，复制到剪贴板或保存。"
+  },
+  "zh-Hant": {
+    "shared": [
+      "資料庫：依分類儲存重要內容，在分類頁面快速查看。",
+      "草稿本：支援 Markdown、圖文編輯、搜尋與字數統計。",
+      "改善圖片檢視、複製和圖文記錄體驗。",
+      "改善分類切換、側欄手勢及編輯操作的穩定性。"
+    ],
+    "desktop": "截圖與標註：選取畫面，加入箭頭、文字或馬賽克，複製到剪貼簿或儲存。"
+  },
+  "en-US": {
+    "shared": [
+      "Library: keep important records organized by category and access them directly from category pages.",
+      "Scratchpad: organize ideas with Markdown, images, search, and text statistics.",
+      "Improved image viewing, copying, and mixed text-and-image records.",
+      "Improved reliability when switching categories, using sidebar gestures, and editing."
+    ],
+    "desktop": "Screenshots and annotations: capture a region, add arrows, text, or pixelation, then copy to the clipboard or save."
+  }
+}

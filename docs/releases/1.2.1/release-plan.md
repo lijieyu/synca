@@ -9,7 +9,7 @@ User authorization: submit iOS/iPadOS, macOS and Windows release; keep scrolling
 - Ordinary capture stays available. Account verification runs after login in the background, not on each screenshot invocation.
 - No price, privacy, territory, entitlement or release-policy changes without a concrete need.
 
-## New public screenshot sequence (draft)
+## Initial screenshot proposal (superseded by final manifest)
 1. 灵感记录，即刻同步 — 在手机和电脑间，接住每一个想法。
 2. 重要内容，放进资料库 — 按分类收好，需要时快速找回。
 3. 想法还没成形，也能先写下来 — 用列表、图片与 Markdown，逐步整理思路。
@@ -32,13 +32,52 @@ Scrolling capture is an unfinished developer-only experiment restricted to the a
 
 ## Delivery gates
 - [x] Desktop regression and account-access tests (161 passed, including exact-email and session revocation cases).
-- [ ] New package contains final commit; production Mac signing and Windows identity validated.
+- [x] Production Mac build 162 contains merge b1cddbb; Windows production identity validated (run 47539591781).
 - [ ] Account login/provider acceptance and ordinary screenshot UI verified.
-- [ ] Store current versions/builds/release states read back.
-- [ ] Artwork drafts shown and approved; actual device capture provenance verified.
-- [ ] Current dimensions and slots recorded in asset manifest; all localized exports inspected.
-- [ ] Existing screenshot replacement set recorded and approved before deleting assets.
-- [ ] Metadata saved, package/build selected, then submitted once per platform.
+- [x] Store versions/builds/review states read back.
+- [x] Approved visual direction and actual component/native fixture capture provenance verified; no live-account sync claim.
+- [x] Current dimensions/slots recorded; 33 localized exports validated and inspected.
+- [x] Authorized screenshot replacements completed; prior Apple assets retained in asset library.
+- [x] Metadata saved, builds selected, final submissions completed once per platform.
 - [ ] Review state and eventual release confirmed separately.
 
-Current state: code and copy prepared; NOT submitted, NOT released. No existing store screenshots replaced.
+Current state (2026-12-06): all three platforms submitted; Apple waiting for review, Windows certification preprocessing. Not yet approved or released. Historical progress below records earlier stages.
+
+## Delivery update — 2026-12-06
+- Account gate committed as `3ca4a017`, desktop suite: 161 passed.
+- PR #169 merged as `b1cddbbac28696bf472d7ce1e2ab23f8d1895bdd`.
+- Windows production-identity packaging requested: GitHub Actions run `47539591781`, source `3ca4a017`; outcome pending.
+- App Store Connect session expired; user reauthentication requested. Browser control also failed to attach to existing store tabs.
+- Screenshot dimensions verified against current Apple documentation; actual backend slots not yet reconciled. No artwork exports or uploads completed.
+
+## Store session update — 2026-12-06
+- Apple login restored. iOS and macOS 1.2.1 drafts created. Existing official release is 1.2.0.
+- iOS draft selected build 161 (PR #168); PR #169 changes desktop files only. English, Simplified Chinese and Traditional Chinese release notes saved.
+- macOS draft: three localized release notes saved; private review note discloses developer-only scrolling capture. Build not selected yet: latest eligible was 160, and required build 162 is still archiving from merge b1cddbb.
+- Microsoft Store Submission 2 draft created: 1152921505702608062. Both production package jobs succeeded in run 47539591781. Package download/identity verification ongoing.
+- Four layout drafts produced at /Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/contact-sheet.jpg. These are simulated UI and MUST NOT be uploaded as final screenshots.
+- No store submission sent, and no existing screenshots deleted or replaced.
+
+## Verified packages and saved drafts — 2026-12-06
+- macOS build 162 completed Archive and TestFlight internal distribution successfully (Xcode Cloud e31ff7c6-e047-4c05-8cb1-5fc8624d5a7b); exact merge b1cddbb. Selected and saved in macOS 1.2.1 draft.
+- iOS 161 remains selected and saved.
+- All three Windows localized What's New fields saved. Both verified production MSIX packages uploaded; Partner Center is analyzing packages, so Save is still disabled. runFullTrust approval warning is displayed. Old 1.2.0 packages are automatically marked for supersession on Save.
+- Windows verification: package-verification.json in artifacts/store-1.2.1/windows. x64 WACK overall PASS (optional Blocked executables FAIL); ARM64 WACK unavailable. Runtime synthetic-account validation passed on both architectures. These checks do not establish Store-signed installation/upgrade acceptance.
+- Awaiting final artwork preparation/acceptance. Public screenshot assets not replaced; not submitted for review.
+
+## Artwork review and Windows package validation — 2026-12-06
+- Windows Submission 2 saved successfully. Overview confirms both Synca-1.2.1-x64.msix and Synca-1.2.1-arm64.msix `Validated`; package section `已更新`. The prior uploader tab was stale; a fresh page exposed enabled Save. No certification submitted yet.
+- Produced 11 Simplified Chinese review exports: desktop 5 (record/library/note/search/standard capture), iPhone 3 and iPad 3 (record/library/note). All exact output dimensions and RGB validated. Sources and originals retained in artifacts/store-1.2.1.
+- Desktop captures use unchanged running product components with isolated fictional data; standard capture uses production renderer and actual drawn annotations, scrolling disabled. Native iPhone/iPad captures use isolated copied native source. These are UI provenance, not live sync/account verification.
+- iPad crops system header and lower blank/composer region; crop details in review/mobile-evidence.json. No screenshot stretching. Both reused simulators shut down after capture.
+- New exports presented for review; final artwork approval and localized English/Traditional Chinese sets still outstanding. No old listing screenshot replaced.
+
+## Final submission — 2026-12-06
+- iOS/iPadOS 1.2.1 (161): App Store Connect shows **正在等待审核** after final Submit for Review.
+- macOS 1.2.1 (162): App Store Connect shows **正在等待审核**.
+- Windows 1.2.1.0: Submission 2 `1152921505702608062` shows **正在认证更新**, submitted complete, preprocessing in progress, step 2/4. Both x64 and ARM64 packages Validated.
+- All preserve automatic release after approval; approval and public availability are not yet confirmed.
+- Apple three locales: iPhone 3, iPad 3, Mac 5 each. Windows three locales: 4 each (tasks/library/scratchpad/search); Mac-specific capture artwork is deliberately not reused for Windows.
+- Final asset manifest: artwork-manifest.json, 33 opaque RGB exports, submission validator passed with no errors. Approved sources/exports remain under `/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/`.
+- Windows runFullTrust explanation and private reviewer information updated for ordinary screenshot/annotation and the developer-only experiment. Public metadata/artwork omit scrolling capture. No entitlement, price, territory, privacy or rating reset changes.
+- Remaining evidence limits: no fresh real Apple/email login acceptance for the gate; no Store-signed Windows upgrade/runtime acceptance; ARM64 WACK unavailable. These are not represented as passed.
