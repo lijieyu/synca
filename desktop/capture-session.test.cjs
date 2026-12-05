@@ -1,5 +1,5 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{EventEmitter}=require('node:events');
-async function fixture(t){
+async function fixture(t,services={}){
  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'synca-multiscreen-'));t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
  const root=path.join(__dirname,'app/capture'),handlers=new Map(),keys=new Map(),windows=[];
  const app=Object.assign(new EventEmitter(),{getPath:()=>directory,getLocale:()=> 'en'});
@@ -14,9 +14,9 @@ async function fixture(t){
  const displays=[{id:1,bounds:{x:0,y:0,width:1000,height:700},size:{width:1000,height:700},scaleFactor:2},{id:2,bounds:{x:-1200,y:-100,width:1200,height:800},size:{width:1200,height:800},scaleFactor:1}];
  const box={module:{exports:{}},__dirname:root,URL,console,setTimeout,clearTimeout,process:{platform:'darwin',resourcesPath:directory},require:id=>id==='electron'?electron:id.endsWith('synca-screen-capture.node')?{captureScreens:async()=>({windows:[],screens:displays.map(d=>({displayId:d.id,width:d.size.width*d.scaleFactor,height:d.size.height*d.scaleFactor,png:Buffer.from('fixture')}))})}:id.startsWith('./')?require(path.join(root,id)):require(id)};
  vm.runInNewContext(fs.readFileSync(path.join(root,'main.cjs'),'utf8'),box);
- const capture=box.module.exports.installCapture(main,{home:'https://synca.example'},{displays:()=>displays,cursor:()=>({x:20,y:20}),configureWindow(){},metrics(){}});
+ const capture=box.module.exports.installCapture(main,{home:'https://synca.example'},{displays:()=>displays,cursor:()=>({x:20,y:20}),configureWindow(){},metrics(){},...services});
  t.after(()=>main.emit('closed'));await capture.start();
- return{capture,windows,keys,handlers,interaction:(w,phase,id=w.id)=>ipcMain.emit('capture:interaction',w.event(),{id,phase}),cancel:()=>ipcMain.emit('capture:cancel',windows[0].event())};
+ return{main,capture,windows,keys,handlers,interaction:(w,phase,id=w.id)=>ipcMain.emit('capture:interaction',w.event(),{id,phase}),cancel:()=>ipcMain.emit('capture:cancel',windows[0].event())};
 }
 test('capture focuses the page and hands keyboard focus across displays before selection',async t=>{
  const f=await fixture(t),[primary,external]=f.windows;
@@ -40,4 +40,16 @@ test('Escape remains routed without window focus, releases registration, and ign
  f.interaction(external,'claim');f.keys.get('Escape')();assert.equal(external.messages.at(-1)[0],'capture:escape');
  const stale=external.id;f.cancel();assert.equal(f.keys.has('Escape'),false);assert.equal(primary.visible,false);assert.equal(external.visible,false);
  await f.capture.start();f.interaction(external,'claim',stale);assert.notEqual(primary.messages.at(-1)[1],false,'old messages cannot lock a fresh capture');
+});
+
+test('unverified accounts never receive scrolling access and IPC is denied',async t=>{
+ const f=await fixture(t),w=f.windows[0];
+ assert.equal(w.messages.find(([name])=>name==='capture:prepare')[1].scrollAllowed,false);
+ assert.equal((await f.handlers.get('capture:scroll-start')(w.event(),{})).error,true);
+ assert.equal(w.visible,true,'regular capture is unaffected');
+});
+test('verified access reaches overlay and account changes close the active selection',async t=>{
+ const f=await fixture(t,{canScrollCapture:()=>true}),w=f.windows[0];
+ assert.equal(w.messages.find(([name])=>name==='capture:prepare')[1].scrollAllowed,true);
+ f.main.emit('capture:session-changed');assert.equal(w.visible,false);
 });

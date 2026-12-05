@@ -12,6 +12,14 @@ function installPlatform(window, ses, restore, settings, cfg) {
     for(const k of Object.keys(prefs)) if(typeof stored[k]===typeof prefs[k]) prefs[k]=stored[k]
   }catch(error){if(error.code!=='ENOENT') console.warn('Desktop preferences reset')}
   let count=0, token=null, generation=0, apnsToken=null, registration=null, changes=null, hasServerCount=false
+  const captureAccess=require('./capture/access.cjs').createCaptureAccess({
+    getToken:()=>token,
+    fetchProfile:async current=>{
+      const response=await ses.fetch(HOME+'/me/access-status',{headers:{Authorization:'Bearer '+current},redirect:'error',signal:AbortSignal.timeout(3000),bypassCustomProtocolHandlers:!cfg.local})
+      if(!response.ok)throw Error('Profile unavailable')
+      return response.json()
+    }
+  })
   const asset=(name)=>nativeImage.createFromPath(path.join(__dirname,'icons',name+'.png'))
   const label=app.getLocale().startsWith('zh')?['打开 Synca','设置','退出','待处理']:['Open Synca','Settings','Quit','pending']
   const tray=process.platform==='win32'?new Tray(asset('tray')):null
@@ -97,6 +105,8 @@ function installPlatform(window, ses, restore, settings, cfg) {
     if(next===token)return
     changes?.stop();changes=null
     generation++;token=next;hasServerCount=false;badge(0)
+    captureAccess.reset();window.emit?.('capture:session-changed')
+    if(next)void captureAccess()
     const epoch=generation
     if(next)changes=createChangeNotifications({token:next,base:HOME,
       fetcher:(url,options)=>ses.fetch(url,{...options,bypassCustomProtocolHandlers:!cfg.local}),
@@ -122,5 +132,6 @@ function installPlatform(window, ses, restore, settings, cfg) {
     else {pendingDownloads.add(target);item.once("done",()=>pendingDownloads.delete(target));item.setSavePath(target)}
   })
   app.once('will-quit',()=>{changes?.stop();tray?.destroy()})
+  return {canScrollCapture:()=>captureAccess.allowed()}
 }
 module.exports={installPlatform}
