@@ -35,12 +35,14 @@ int main(int argc,const char **argv){@autoreleasepool{
   CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.001,true);
   CGEventRef mouse=CGEventCreate(NULL);CGPoint cursor=mouse?CGEventGetLocation(mouse):CGPointMake(-1e9,-1e9);if(mouse)CFRelease(mouse);
   NSDictionary *current=windowAt(center,NO);
-  BOOL valid=[current[(id)kCGWindowNumber] isEqual:identifier]&&NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier==pid;
+  // Scroll at the real pointer only. Retargeting a posted wheel event also
+  // relocates the visible pointer on macOS; never pull it into the selection.
+  BOOL valid=[current[(id)kCGWindowNumber] isEqual:identifier]&&NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier==pid&&CGRectContainsPoint(region,cursor)&&[windowAt(cursor,NO)[(id)kCGWindowNumber] isEqual:identifier];
   if(getenv("SYNCA_SCROLL_DIAGNOSTICS"))fprintf(stderr,"cursor %.0f %.0f original %u pid %d layer %d front %d center %u cursor-window %u\n",cursor.x,cursor.y,identifier.unsignedIntValue,pid,[original[(id)kCGWindowLayer] intValue],NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier,[current[(id)kCGWindowNumber] unsignedIntValue],[windowAt(cursor,NO)[(id)kCGWindowNumber] unsignedIntValue]);
   BOOL ok=YES;
   if(!strncmp(line,"scroll",6)){
    if(!valid||!allowed)ok=NO;
-   else {int amount=MAX(24,MIN(160,(int)(region.size.height*0.22)));CGEventRef event=CGEventCreateScrollWheelEvent(NULL,kCGScrollEventUnitPixel,1,-amount);if(!event)ok=NO;else{CGEventSetLocation(event,center);CGEventPost(kCGSessionEventTap,event);CFRelease(event);}}
+   else {int amount=MAX(24,MIN(160,(int)(region.size.height*0.22)));CGEventRef event=CGEventCreateScrollWheelEvent(NULL,kCGScrollEventUnitPixel,1,-amount);if(!event)ok=NO;else{CGEventPost(kCGSessionEventTap,event);CFRelease(event);}}
   }
   unsigned long long manual=CGEventSourceCounterForEventType(kCGEventSourceStateHIDSystemState,kCGEventScrollWheel);
   printf("{\"ok\":%s,\"valid\":%s,\"allowed\":%s,\"manual\":%llu}\n",ok?"true":"false",valid?"true":"false",allowed?"true":"false",manual);fflush(stdout);
