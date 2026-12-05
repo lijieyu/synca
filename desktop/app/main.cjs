@@ -116,9 +116,10 @@ function createWindow() {
     else quitting=false
   })
   window.on('close', event => { if(!quitting){event.preventDefault();window.hide()} })
-  installPlatform(window,session.defaultSession,restore,showSettings,cfg)
+  const platform=installPlatform(window,session.defaultSession,restore,showSettings,cfg)
   installUpdater(window,cfg,identity.version,()=>{quitting=true})
   capture=installCapture(window,cfg,{
+    canScrollCapture: platform.canScrollCapture,
     appShortcutConflict: shortcuts.captureConflict,
     consumeShortcut: shortcuts.consumeCaptureShortcut,
   })

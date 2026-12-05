@@ -25,6 +25,9 @@ function installCapture(mainWindow,cfg,services={}){
  let scrolling=null,escapeRegistered=false;
  const pool=new Map();
  const ownerPage=mainWindow.webContents;
+ const canScrollCapture=()=>services.canScrollCapture?.()??Promise.resolve(false);
+ const sessionChanged=()=>{cancel();scrolling?.close();};
+ mainWindow.on('capture:session-changed',sessionChanged);
  const trustedMain=e=>e.sender===mainWindow.webContents&&e.senderFrame===e.sender.mainFrame&&new URL(e.senderFrame.url).origin===cfg.home;
  const overlayURL=pathToFileURL(path.join(__dirname,'index.html')).href;
  const overlay=e=>{const entry=active?.entries.find(item=>item.window.webContents===e.sender);if(!entry||e.senderFrame!==e.sender.mainFrame||!isCaptureDocument(e.senderFrame.url,overlayURL))throw Error('Untrusted capture request');return entry;};
@@ -46,7 +49,7 @@ function installCapture(mainWindow,cfg,services={}){
   const state=active;active=null;releaseEscape();if(!state)return;
   for(const entry of state.entries){entry.payload=null;entry.rejectReady?.(Error('Capture cancelled'));entry.resolveReady=entry.rejectReady=null;if(!entry.window.isDestroyed()){entry.window.hide();entry.window.webContents.send('capture:reset');}}
  }
- function dispose(){disposed=true;scrolling?.dispose();ownerPage.removeListener?.('did-finish-load',prepareOverlays);cancel();for(const entry of pool.values())if(!entry.window.isDestroyed())entry.window.destroy();pool.clear();}
+ function dispose(){disposed=true;mainWindow.removeListener?.('capture:session-changed',sessionChanged);scrolling?.dispose();ownerPage.removeListener?.('did-finish-load',prepareOverlays);cancel();for(const entry of pool.values())if(!entry.window.isDestroyed())entry.window.destroy();pool.clear();}
  function getOverlay(display){
   let entry=pool.get(display.id);
   if(entry&&(entry.window.isDestroyed()||JSON.stringify(entry.display)!==JSON.stringify(display.bounds))){if(!entry.window.isDestroyed())entry.window.destroy();pool.delete(display.id);entry=null;}
@@ -98,10 +101,11 @@ function installCapture(mainWindow,cfg,services={}){
    const reused=displays.every(d=>pool.has(d.id));
    const entries=displays.map(getOverlay);state={entries,finishing:false};active=state;
    let frameMs=0,windowMs=0;
-   const [preference,frames]=await withTimeout(Promise.all([
+   const [preference,frames,,scrollAllowed]=await withTimeout(Promise.all([
     mainWindow.webContents.executeJavaScript('localStorage.getItem("synca.language")').catch(()=>null),
     acquireCaptureFrames(displays,{nativeCapture:process.platform==='darwin'&&!services.sources?require(path.join(process.resourcesPath,'native','synca-screen-capture.node')):undefined,getWindows:services.windows??windowBounds,getSources:services.sources??(options=>desktopCapturer.getSources(options))}).then(value=>{frameMs=Date.now()-begun;return value;}),
     Promise.all(entries.map(entry=>entry.loaded)).then(()=>{windowMs=Date.now()-begun;}),
+    canScrollCapture(),
    ]),12000,'Capture preparation timeout');
    if(active!==state||disposed)return;
    activeLanguage=preference==='zh-Hans'?'zh':['zh-Hant','en'].includes(preference)?preference:language();
@@ -110,7 +114,7 @@ function installCapture(mainWindow,cfg,services={}){
    await Promise.all(entries.map(async(entry,index)=>{
     const source=screens.find(item=>String(item.displayId)===String(displays[index].id));if(!source||!source.png?.length||!Number.isInteger(source.width)||!Number.isInteger(source.height)||source.width<=0||source.height<=0)throw Error('Missing screen');
     const frozen=source.png;entry.size={width:source.width,height:source.height};
-    const id=randomUUID();entry.sessionId=id;entry.payload={id,png:'data:image/png;base64,'+frozen.toString('base64'),display:entry.display,windows,cursor,language:activeLanguage,platform:process.platform==='darwin'?'macOS':'Windows'};
+    const id=randomUUID();entry.sessionId=id;entry.payload={id,scrollAllowed,png:'data:image/png;base64,'+frozen.toString('base64'),display:entry.display,windows,cursor,language:activeLanguage,platform:process.platform==='darwin'?'macOS':'Windows'};
     const ready=new Promise((resolve,reject)=>{entry.resolveReady=resolve;entry.rejectReady=reject;});
     entry.window.webContents.send('capture:prepare',entry.payload);
     try{await withTimeout(ready,12000,'Capture frame timeout');}finally{entry.resolveReady=entry.rejectReady=null;}
@@ -187,7 +191,9 @@ function installCapture(mainWindow,cfg,services={}){
  const onCancel=e=>{try{overlay(e);cancel();}catch{}};
  ipcMain.on('capture:cancel',onCancel);
  ipcMain.handle('capture:scroll-start',async(e,value)=>{
-  const entry=overlay(e);if(active.owner&&active.owner!==entry)return{error:true};validateSelection(value,entry.display);
+  const entry=overlay(e),state=active;
+  if(!await canScrollCapture()||active!==state)return{error:true};
+  if(active.owner&&active.owner!==entry)return{error:true};validateSelection(value,entry.display);
   if(value.marks.length||value.rect.width<32||value.rect.height<64)return{error:true};
   const display=screen.getAllDisplays().find(item=>JSON.stringify(item.bounds)===JSON.stringify(entry.display));if(!display)return{error:true};
   const args={rect:value.rect,display:entry.display,displayId:display.id,language:activeLanguage};
