@@ -1,0 +1,300 @@
+{
+  "spec_verified_on": "2026-12-06",
+  "spec_source": "https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/",
+  "status": "ready",
+  "backend_slots_verified": true,
+  "sets": [
+    {
+      "id": "iPhone-zh-Hans",
+      "platform": "iPhone",
+      "slot": "Dynamic Island large display",
+      "locale": "zh-Hans",
+      "width": 1320,
+      "height": 2868,
+      "assets": [
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/iPhone-01-tasks-zh-Hans.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/mobile-evidence.json",
+          "approved_on": "2026-12-06"
+        },
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/iPhone-02-library-zh-Hans.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/mobile-evidence.json",
+          "approved_on": "2026-12-06"
+        },
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/iPhone-03-note-zh-Hans.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/mobile-evidence.json",
+          "approved_on": "2026-12-06"
+        }
+      ]
+    },
+    {
+      "id": "iPad-zh-Hans",
+      "platform": "iPad",
+      "slot": "13-inch",
+      "locale": "zh-Hans",
+      "width": 2752,
+      "height": 2064,
+      "assets": [
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/iPad-01-tasks-zh-Hans.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/mobile-evidence.json",
+          "approved_on": "2026-12-06"
+        },
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/iPad-02-library-zh-Hans.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/mobile-evidence.json",
+          "approved_on": "2026-12-06"
+        },
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/iPad-03-note-zh-Hans.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/mobile-evidence.json",
+          "approved_on": "2026-12-06"
+        }
+      ]
+    },
+    {
+      "id": "Mac-zh-Hans",
+      "platform": "Mac",
+      "slot": "Mac",
+      "locale": "zh-Hans",
+      "width": 2880,
+      "height": 1800,
+      "assets": [
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/desktop-tasks-zh-Hans.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/desktop-evidence.json",
+          "approved_on": "2026-12-06"
+        },
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/desktop-library-zh-Hans.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/desktop-evidence.json",
+          "approved_on": "2026-12-06"
+        },
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/desktop-scratchpad-zh-Hans.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/desktop-evidence.json",
+          "approved_on": "2026-12-06"
+        },
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/desktop-search-zh-Hans.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/desktop-evidence.json",
+          "approved_on": "2026-12-06"
+        },
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/desktop-capture-zh-Hans.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/desktop-evidence.json",
+          "approved_on": "2026-12-06"
+        }
+      ]
+    },
+    {
+      "id": "iPhone-zh-Hant",
+      "platform": "iPhone",
+      "slot": "Dynamic Island large display",
+      "locale": "zh-Hant",
+      "width": 1320,
+      "height": 2868,
+      "assets": [
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/iPhone-01-tasks-zh-Hant.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/mobile-evidence.json",
+          "approved_on": "2026-12-06"
+        },
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/iPhone-02-library-zh-Hant.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/mobile-evidence.json",
+          "approved_on": "2026-12-06"
+        },
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/iPhone-03-note-zh-Hant.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/mobile-evidence.json",
+          "approved_on": "2026-12-06"
+        }
+      ]
+    },
+    {
+      "id": "iPad-zh-Hant",
+      "platform": "iPad",
+      "slot": "13-inch",
+      "locale": "zh-Hant",
+      "width": 2752,
+      "height": 2064,
+      "assets": [
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/iPad-01-tasks-zh-Hant.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/mobile-evidence.json",
+          "approved_on": "2026-12-06"
+        },
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/iPad-02-library-zh-Hant.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/mobile-evidence.json",
+          "approved_on": "2026-12-06"
+        },
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/iPad-03-note-zh-Hant.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/mobile-evidence.json",
+          "approved_on": "2026-12-06"
+        }
+      ]
+    },
+    {
+      "id": "Mac-zh-Hant",
+      "platform": "Mac",
+      "slot": "Mac",
+      "locale": "zh-Hant",
+      "width": 2880,
+      "height": 1800,
+      "assets": [
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/desktop-tasks-zh-Hant.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/desktop-evidence.json",
+          "approved_on": "2026-12-06"
+        },
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/desktop-library-zh-Hant.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/desktop-evidence.json",
+          "approved_on": "2026-12-06"
+        },
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/desktop-scratchpad-zh-Hant.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/desktop-evidence.json",
+          "approved_on": "2026-12-06"
+        },
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/desktop-search-zh-Hant.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/desktop-evidence.json",
+          "approved_on": "2026-12-06"
+        },
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/desktop-capture-zh-Hant.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/desktop-evidence.json",
+          "approved_on": "2026-12-06"
+        }
+      ]
+    },
+    {
+      "id": "iPhone-en-US",
+      "platform": "iPhone",
+      "slot": "Dynamic Island large display",
+      "locale": "en-US",
+      "width": 1320,
+      "height": 2868,
+      "assets": [
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/iPhone-01-tasks-en.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/mobile-evidence.json",
+          "approved_on": "2026-12-06"
+        },
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/iPhone-02-library-en.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/mobile-evidence.json",
+          "approved_on": "2026-12-06"
+        },
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/iPhone-03-note-en.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/mobile-evidence.json",
+          "approved_on": "2026-12-06"
+        }
+      ]
+    },
+    {
+      "id": "iPad-en-US",
+      "platform": "iPad",
+      "slot": "13-inch",
+      "locale": "en-US",
+      "width": 2752,
+      "height": 2064,
+      "assets": [
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/iPad-01-tasks-en.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/mobile-evidence.json",
+          "approved_on": "2026-12-06"
+        },
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/iPad-02-library-en.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/mobile-evidence.json",
+          "approved_on": "2026-12-06"
+        },
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/iPad-03-note-en.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/mobile-evidence.json",
+          "approved_on": "2026-12-06"
+        }
+      ]
+    },
+    {
+      "id": "Mac-en-US",
+      "platform": "Mac",
+      "slot": "Mac",
+      "locale": "en-US",
+      "width": 2880,
+      "height": 1800,
+      "assets": [
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/desktop-tasks-en.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/desktop-evidence.json",
+          "approved_on": "2026-12-06"
+        },
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/desktop-library-en.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/desktop-evidence.json",
+          "approved_on": "2026-12-06"
+        },
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/desktop-scratchpad-en.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/desktop-evidence.json",
+          "approved_on": "2026-12-06"
+        },
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/desktop-search-en.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/desktop-evidence.json",
+          "approved_on": "2026-12-06"
+        },
+        {
+          "path": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/desktop-capture-en.png",
+          "status": "ready",
+          "capture_evidence": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/desktop-evidence.json",
+          "approved_on": "2026-12-06"
+        }
+      ]
+    }
+  ],
+  "assets": [],
+  "review_export_directory": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review",
+  "review_validation": "/Users/haer/Documents/ChatGPT/Synca/artifacts/store-1.2.1/review/export-validation.json",
+  "review_status": "Approved Simplified Chinese compositions; localized editions preserve approved layout and real localized UI."
+}

@@ -46,3 +46,5 @@ npm run build:ui
 : "${SENTRY_AUTH_TOKEN:?Sentry build token required for matching release symbols}"
 node ../scripts/diagnostics/upload-symbols.mjs javascript "$SYNCA_DIAGNOSTICS_ARCHIVE" "synca@$(git rev-parse --short HEAD)" desktop-renderer
 SYNCA_MAS_RUNTIME_DIR="$root/runtime" SYNCA_MAS_PREFLIGHT_OUT="$root" node build-mas-preflight.mjs "$build_mode"
+
+node ../scripts/diagnostics/upload-symbols.mjs native "$SYNCA_DIAGNOSTICS_ARCHIVE/native-symbols"

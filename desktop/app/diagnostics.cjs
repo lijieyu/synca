@@ -15,16 +15,18 @@ function installDiagnostics(app,config){
  if(!app.isPackaged||!config||!['preview','production'].includes(config.environment)||!/^synca@[a-f0-9]{7,40}$/.test(config.release))return;
  const directory=path.join(app.getPath('userData'),'diagnostics');
  let count=0,started=Date.now(),sending=false;
- function remember(kind,error,details){
-  if(Date.now()-started>60000){count=0;started=Date.now();}if(++count>10)return;
+ function remember(kind,error,details,override){
+  if(Date.now()-started>60000){count=0;started=Date.now();}if(++count>10)return false;
   try{
    fs.mkdirSync(directory,{recursive:true,mode:0o700});
-   if(fs.readdirSync(directory).filter(n=>/^[a-f0-9]{32}\.json$/.test(n)).length>=20)return;
-   const event={...safeFailure(kind,error,details,config.release),environment:config.environment};
+   if(fs.readdirSync(directory).filter(n=>/^[a-f0-9]{32}\.json$/.test(n)).length>=20)return false;
+   const event=override||{...safeFailure(kind,error,details,config.release),environment:config.environment};
    const temp=path.join(directory,event.event_id+'.tmp');
    fs.writeFileSync(temp,JSON.stringify(event),{mode:0o600,flag:'wx'});
    fs.renameSync(temp,path.join(directory,event.event_id+'.json'));
+   return true;
   }catch{/* Diagnostics must never block application operations. */}
+  return false;
  }
  async function flush(){
   if(sending)return;sending=true;
@@ -40,6 +42,30 @@ function installDiagnostics(app,config){
     if(response.ok)fs.unlinkSync(file);else break;
    }
   }catch{/* Retry on next startup/timer. */}finally{sending=false;}
+ }
+ // Cocoa runs in this main process; a separate crash helper cannot observe its native stack.
+ if(process.platform==='darwin'&&config.nativeMac===true){
+  let boot='unknown';
+  const identity=require('./build-info.cjs').readBuildInfo(process.resourcesPath,app.getVersion());
+  try {
+   const bridge=require(path.join(process.resourcesPath,'native/synca-native-diagnostics.node'));
+   boot=bridge.start(config.dsn,config.environment,config.release,identity.build,path.join(directory,'native',config.environment));
+  }catch{
+   const event={...safeFailure('native-collector-unavailable',null,null,config.release),environment:config.environment,dist:identity.build};
+   event.exception.values[0].type='NativeCollectorUnavailable';
+   remember(null,null,null,event);
+  }
+  const run=require('./diagnostic-run.cjs').startRun(path.join(directory,'runs',config.environment),{...config,build:identity.build,boot});
+  for(const previous of run.interrupted){
+   const event={...safeFailure('previous-run-interrupted',null,null,previous.release),environment:previous.environment,dist:previous.build,level:'warning'};
+   event.exception.values[0].type='PreviousRunInterrupted';
+   event.tags.reason='unknown';
+   // The detection timestamp is now, not a fabricated crash timestamp.
+   event.contexts={run:{started:previous.started}};
+   if(remember(null,null,null,event))run.acknowledge(previous);
+  }
+  // before-quit/will-quit can be cancelled. Only the final quit is clean.
+  app.on('quit',()=>run.finish());
  }
  // Monitor preserves Node's fatal-exception behavior; do not install a swallowing handler.
  process.on('uncaughtExceptionMonitor',error=>remember('main-exception',error));

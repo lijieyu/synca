@@ -13,7 +13,7 @@ for (const [source, target] of [['changeNotifications', 'change-notifications'],
   }).outputText)
 }
 const diagnosticEnvironment=process.env.VITE_SENTRY_ENVIRONMENT
-await fs.writeFile('app/diagnostics-config.json',JSON.stringify(diagnosticEnvironment?{dsn:process.env.VITE_SENTRY_DSN,environment:diagnosticEnvironment,release:'synca@'+execFileSync('git',['rev-parse','--short','HEAD'],{cwd:root,encoding:'utf8'}).trim()}:null))
+await fs.writeFile('app/diagnostics-config.json',JSON.stringify(diagnosticEnvironment?{nativeMac:process.platform==='darwin',dsn:process.env.VITE_SENTRY_DSN,environment:diagnosticEnvironment,release:'synca@'+execFileSync('git',['rev-parse','--short','HEAD'],{cwd:root,encoding:'utf8'}).trim()}:null))
 const stage=await fs.mkdtemp(path.join(os.tmpdir(),'synca-renderer-'))
 try{
   for(const name of ['src','public','scripts','package.json','index.html','vite.config.ts','tsconfig.json','tsconfig.app.json','tsconfig.node.json']){

@@ -1,3 +1,4 @@
+import {buildNativeDiagnostics} from './build-native-diagnostics.mjs';
 import {buildCaptureHelper,buildWindowsCaptureHelper} from './build-capture-helper.mjs'
 import {buildWindowsBadge} from './build-windows-badge.mjs'
 import { releaseVersion } from './release-version.mjs'
@@ -45,6 +46,7 @@ for (const [platform, arch] of targets) {
   if(platform==='win32')await buildWindowsBadge(resources,arch)
   if (platform === 'darwin') {
     await buildCaptureHelper(resources)
+    await buildNativeDiagnostics(resources)
     const bundle = path.join(directory, cfg.name + '.app')
     execFileSync('codesign', ['--force', '--deep', '--sign', '-', bundle])
     execFileSync('codesign', ['--verify', '--deep', '--strict', bundle])
