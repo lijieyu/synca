@@ -10,6 +10,12 @@ SentryEvent *SyncaSanitizeNativeEvent(SentryEvent *event) {
  for(SentryException *source in event.exceptions){
   if(exceptions.count>=5)break;
   SentryException *exception=[[SentryException alloc] initWithValue:@"[redacted]" type:[types containsObject:source.type]?source.type:@"NativeCrash"];
+  if(source.mechanism){
+   NSSet *mechanisms=[NSSet setWithArray:@[@"mach",@"signal",@"nsexception",@"cpp_exception"]];
+   SentryMechanism *mechanism=[[SentryMechanism alloc] initWithType:[mechanisms containsObject:source.mechanism.type]?source.mechanism.type:@"generic"];
+   if(source.mechanism.handled!=nil)mechanism.handled=@(source.mechanism.handled.boolValue);
+   exception.mechanism=mechanism;
+  }
   if(source.stacktrace){
    NSMutableArray *frames=[NSMutableArray new];
    NSUInteger count=source.stacktrace.frames.count;

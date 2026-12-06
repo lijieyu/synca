@@ -5,9 +5,13 @@ int main(void){@autoreleasepool{
  event.releaseName=@"synca@abcdef1"; event.environment=@"preview";event.dist=@"162";
  event.extra=@{@"note":@"private text"};event.tags=@{@"account":@"private@example.com"};
  SentryException *exception=[[SentryException alloc] initWithValue:@"private text" type:@"SIGABRT"];
+ exception.mechanism=[[SentryMechanism alloc] initWithType:@"mach"];exception.mechanism.handled=@NO;exception.mechanism.data=@{@"private":@"secret"};
  SentryFrame *frame=[[SentryFrame alloc] init];frame.instructionAddress=@"0x1234";frame.fileName=@"/Users/private/notes";
  exception.stacktrace=[[SentryStacktrace alloc] initWithFrames:@[frame] registers:@{@"x1":@"secret"}];event.exceptions=@[exception];
  SentryEvent *clean=SyncaSanitizeNativeEvent(event);
+ NSCAssert([clean.exceptions[0].mechanism.handled isEqual:@NO],@"preserve unhandled crash");
+ NSCAssert([clean.exceptions[0].mechanism.type isEqual:@"mach"],@"allowlisted mechanism");
+ NSCAssert(clean.exceptions[0].mechanism.data==nil,@"no mechanism payload");
  NSCAssert(clean.extra==nil,@"no extras");NSCAssert(clean.user==nil,@"no identity");
  NSCAssert([clean.tags[@"surface"] isEqual:@"desktop-native"],@"surface");
  NSCAssert([clean.exceptions[0].value isEqual:@"[redacted]"],@"redaction");

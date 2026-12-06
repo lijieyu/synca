@@ -17,6 +17,11 @@ pins = {pin['identity']: pin for pin in resolved['pins']}
 assert 'sentry-cocoa' in pins, 'Sentry dependency missing from lockfile'
 assert re.fullmatch(r'[0-9a-f]{40}', pins['sentry-cocoa']['state']['revision']), 'Invalid Sentry revision'
 version = json.loads((root / 'desktop/app/package.json').read_text())['version']
+desktop_project = (root / 'desktop/SyncaElectronTF.xcodeproj/project.pbxproj').read_text()
+assert set(re.findall(r'MARKETING_VERSION = ([\d.]+);', desktop_project)) == {version}, 'Mac archive version differs from release'
+assert json.loads((root / 'desktop/package.json').read_text())['version'] == version, 'Desktop tooling version differs from release'
+lock = json.loads((root / 'desktop/package-lock.json').read_text())
+assert lock['version'] == version and lock['packages']['']['version'] == version, 'Desktop lockfile version differs from release'
 spec = (root / 'ios/Synca/project.yml').read_text()
 project = (root / 'ios/Synca/Synca.xcodeproj/project.pbxproj').read_text()
 assert pins['sentry-cocoa']['state']['version'] == re.search(r'repositoryURL = "https://github.com/getsentry/sentry-cocoa";.*?version = ([\d.]+);', project, re.S).group(1), 'Sentry pin differs from Xcode project'
