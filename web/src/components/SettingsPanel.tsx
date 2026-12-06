@@ -55,7 +55,8 @@ declare global {
       captureStart?: () => Promise<unknown>;
       updateState?: () => Promise<import('./UpdateNotice').UpdateState>;
       updateAction?: (action: 'check' | 'download' | 'install') => Promise<import('./UpdateNotice').UpdateState>;
-      attachmentAction?: (action: 'preview' | 'saveAs' | 'reveal', attachment: NonNullable<RecordMenuOptions['attachment']>) => Promise<void>;
+      nativeAttachmentSave?: boolean;
+      attachmentAction?: (action: 'save' | 'preview' | 'saveAs' | 'reveal', attachment: NonNullable<RecordMenuOptions['attachment']>) => Promise<void>;
       copyRecord?: (options: Pick<RecordMenuOptions, 'text' | 'attachment'>) => Promise<void>;
       preferences: () => Promise<Preferences>;
       change: (key: 'ask' | 'badge', value: boolean) => Promise<Preferences>;

@@ -56,7 +56,7 @@ function installPlatform(window, ses, restore, settings, cfg) {
     return fn(...args)
   })}
   require('./context-menu.cjs').installContextMenus(window, ses, handle, () => token,
-    () => prefs.directory && fs.existsSync(prefs.directory) ? prefs.directory : app.getPath('downloads'), cfg)
+    () => prefs.directory && fs.existsSync(prefs.directory) ? prefs.directory : app.getPath('downloads'), cfg, () => prefs.ask)
   handle('preferences',()=>prefs)
   handle('change',(key,value)=>{
     if(!['ask','badge'].includes(key)||typeof value!=='boolean') throw Error('Invalid preference')

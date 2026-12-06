@@ -37,3 +37,30 @@ test('native attachment bridge rejects unexpected action, foreign URL, traversal
   await assert.rejects(h.invoke('saveAs',asset),/Invalid attachment/)
   assert.deepEqual(h.counts(),{saves:0,fetches:0})
 })
+
+test('Mac and Windows reveal saved files without refetch; missing files download to the chosen folder', async () => {
+ for(const platform of ['darwin','win32']){
+  const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'synca-reveal-'))
+  try{
+   let token='owner',fetches=0
+   const handlers=new Map(),revealed=[],page=new EventEmitter()
+   page.isDestroyed=()=>false;page.getURL=()=> 'https://synca.example';page.send=()=>{}
+   const electron={app:{once(){},getPath:()=>dir},shell:{showItemInFolder:file=>revealed.push(file)},dialog:{showSaveDialog:async()=>({canceled:false,filePath:path.join(dir,'custom.png')})}}
+   const box={module:{exports:{}},process:{platform},URL,Buffer,Blob,AbortSignal,console,require:id=>id==='electron'?electron:id.startsWith('./')?require(path.join(__dirname,'app',id)):require(id)}
+   const source=fs.readFileSync(path.join(__dirname,'app/context-menu.cjs'),'utf8')
+   vm.runInNewContext(source,box)
+   function install(){box.module.exports.installContextMenus({webContents:page,isDestroyed:()=>false},{fetch:async()=>{fetches++;return new Response('image data')}},(name,fn)=>handlers.set(name,fn),()=>token,()=>dir,{home:'https://synca.example'},()=>false)}
+   install()
+   const asset={url:'/api/media/image.png',name:'image.png',kind:'image'}
+   const invoke=action=>handlers.get('attachment-action')(action,asset)
+   await invoke('saveAs');assert.equal(fetches,1);assert.equal(revealed.at(-1),path.join(dir,'custom.png'))
+   install();await invoke('reveal');assert.equal(fetches,1);assert.equal(revealed.at(-1),path.join(dir,'custom.png'))
+   fs.unlinkSync(path.join(dir,'custom.png'));await invoke('reveal');assert.equal(fetches,2);assert.equal(revealed.at(-1),path.join(dir,'image.png'))
+   await invoke('reveal');assert.equal(fetches,2)
+   token='other-owner';await invoke('reveal');assert.equal(fetches,3);assert.equal(revealed.at(-1),path.join(dir,'image (1).png'))
+   const count=revealed.length
+   await assert.rejects(handlers.get('attachment-action')('reveal',{...asset,expiresAt:'2000-01-01'}),/unavailable/)
+   assert.equal(revealed.length,count)
+  }finally{fs.rmSync(dir,{recursive:true,force:true})}
+ }
+})

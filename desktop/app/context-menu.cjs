@@ -6,7 +6,7 @@ const { pipeline } = require('node:stream/promises')
 const { execFile } = require('node:child_process')
 const { promisify } = require('node:util')
 const openApplication = promisify(execFile)
-const attachmentActions = new Set(['preview', 'saveAs', 'reveal'])
+const attachmentActions = new Set(['preview', 'save', 'saveAs', 'reveal'])
 
 function webLink(value) {
   try {
@@ -25,11 +25,13 @@ function attachmentURL(value, home) {
 
 const { safeFileName } = require('./file-names.cjs')
 
-function installContextMenus(window, ses, handle, getSession, getDirectory, cfg) {
+function installContextMenus(window, ses, handle, getSession, getDirectory, cfg, asksForLocation = () => true) {
   const home=cfg.home
   const page = window.webContents
   let currentMenu
   let tempRoot
+  let savedAttachments
+  const savedFiles = () => savedAttachments ||= require('./saved-attachments.cjs').createSavedAttachments(path.join(app.getPath('userData'), 'saved-attachments.json'))
   let tempCreation
   async function temporaryDirectory() {
     tempCreation ||= fs.mkdtemp(path.join(app.getPath('temp'), 'synca-attachments-')).then(dir => (tempRoot = dir))
@@ -42,7 +44,7 @@ function installContextMenus(window, ses, handle, getSession, getDirectory, cfg)
     if (!url || !token || (action === 'preview' && (attachment?.kind !== 'image' || process.platform !== 'darwin'))) throw Error('Invalid attachment')
     const name = safeFileName(attachment.name || new URL(url).pathname.split('/').pop())
     let destination
-    if (action === 'saveAs') {
+    if (action === 'saveAs' || (action === 'save' && asksForLocation())) {
       const chosen = await dialog.showSaveDialog(window, {defaultPath: path.join(getDirectory(), name)})
       if (chosen.canceled || !chosen.filePath) return
       destination = chosen.filePath
@@ -51,6 +53,10 @@ function installContextMenus(window, ses, handle, getSession, getDirectory, cfg)
       !page.isDestroyed() && new URL(page.getURL()).origin === home &&
       (!attachment.expiresAt || Date.parse(attachment.expiresAt) > Date.now())
     if (!sessionIsCurrent()) throw Error('Attachment unavailable')
+    if (action === 'reveal') {
+      const existing = savedFiles().find(token, url)
+      if (existing) { shell.showItemInFolder(existing); return }
+    }
     const response = await ses.fetch(url, {headers: {Authorization: 'Bearer ' + token}, redirect: 'error',
       cache: 'no-store', signal: AbortSignal.timeout(120000), bypassCustomProtocolHandlers: !cfg.local})
     if (!response.ok || !response.body) throw Error('Download failed')
@@ -66,8 +72,10 @@ function installContextMenus(window, ses, handle, getSession, getDirectory, cfg)
       const file = await fs.open(local, 'wx', 0o600)
       await pipeline(Readable.fromWeb(response.body), file.createWriteStream())
       if (!sessionIsCurrent()) throw Error('Attachment unavailable')
-      if (action === 'saveAs') {
-        await fs.copyFile(local, destination)
+      if (['save', 'saveAs', 'reveal'].includes(action)) {
+        if (destination) await fs.copyFile(local, destination)
+        else destination = await require('./saved-attachments.cjs').copyToDownloadDirectory(local, getDirectory(), name)
+        try { savedFiles().remember(token, url, destination) } catch (error) { console.warn('Could not remember saved attachment', error.code) }
         if (sessionIsCurrent()) {
           try { shell.showItemInFolder(destination) } catch {}
           page.send('desktop:download-saved')
@@ -82,7 +90,7 @@ function installContextMenus(window, ses, handle, getSession, getDirectory, cfg)
       await fs.rm(directory, {recursive: true, force: true})
       throw error
     } finally {
-      if (action === 'saveAs') await fs.rm(directory, {recursive: true, force: true})
+      if (['save', 'saveAs', 'reveal'].includes(action)) await fs.rm(directory, {recursive: true, force: true})
     }
   }
 

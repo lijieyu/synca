@@ -613,6 +613,10 @@ class APIClient {
   }
 
   async downloadProtectedFile(url: string, fileName?: string | null, expiresAt?: string | null): Promise<void> {
+    if (window.syncaDesktop?.nativeAttachmentSave && window.syncaDesktop.attachmentAction) {
+      await window.syncaDesktop.attachmentAction('save', {url, name: fileName || 'attachment', kind: 'file', expiresAt: expiresAt || undefined});
+      return;
+    }
     const blob = await this.getProtectedFileBlob(url, { expiresAt });
     await saveDownload(blob, fileName || 'attachment');
   }

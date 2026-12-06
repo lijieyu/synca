@@ -23,6 +23,7 @@ if (process.isMainFrame && location.origin === origin) {
     captureSettings:()=>ipcRenderer.invoke('desktop:capture-settings'),
     captureShortcut:value=>ipcRenderer.invoke('desktop:capture-shortcut',value),
     captureStart:()=>ipcRenderer.invoke('desktop:capture-start'),
+    nativeAttachmentSave:true,
     attachmentAction:(action,attachment)=>ipcRenderer.invoke('desktop:attachment-action',action,attachment),
     copyRecord:options=>ipcRenderer.invoke('desktop:copy-record',options),
     preferences:()=>ipcRenderer.invoke('desktop:preferences'),

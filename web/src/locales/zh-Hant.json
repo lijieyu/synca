@@ -687,6 +687,7 @@
     "start": "開始截圖"
   },
   "image_preview": {
+    "save": "儲存圖片",
     "title": "查看圖片",
     "zoom_out": "縮小",
     "reset": "適應視窗",
