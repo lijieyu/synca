@@ -112,11 +112,11 @@ export class StorageError extends Error {
 }
 export interface UploadOptions { ownerToken?: string | null; isCollected?: boolean; signal: AbortSignal; onProgress: (value: number) => void }
 export interface AttachmentOptions { signal?: AbortSignal; expiresAt?: string | null; cacheImage?: boolean }
-const IMAGE_CACHE_LIMIT_BYTES = 16 * 1024 * 1024;
-const IMAGE_CACHE_ITEM_LIMIT_BYTES = 4 * 1024 * 1024;
-// Keep only the latest uploaded original; downloaded images retain their smaller limits.
+const IMAGE_CACHE_LIMIT_BYTES = 128 * 1024 * 1024;
+const IMAGE_CACHE_ITEM_LIMIT_BYTES = 32 * 1024 * 1024;
+// Bound compressed image bytes separately from browser-managed decoded pixels.
 const UPLOADED_IMAGE_LIMIT_BYTES = 20 * 1024 * 1024;
-const IMAGE_CACHE_TTL_MS = 60 * 1000;
+const IMAGE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 class APIClient {
   // A missing capability is an older server, not an expired account session.
@@ -372,7 +372,7 @@ class APIClient {
   invalidateMarkdownImageIndex(account:string){if(account===localStorage.getItem('userId'))this.markdownImageIndex=null;}
   cachedMarkdownImageAsset(account:string,id:string):SyncaMessage|undefined {
     const entry=this.markdownImageIndex;
-    if(!entry||entry.account!==account||account!==localStorage.getItem('userId')||entry.token!==this.token||entry.version!==this.sessionVersion||entry.expiresAt<=Date.now())return undefined;
+    if(!entry||entry.account!==account||account!==localStorage.getItem('userId')||entry.token!==this.token||entry.version!==this.sessionVersion)return undefined;
     return entry.images?.find(asset=>asset.id.toLowerCase()===id.toLowerCase());
   }
   /** A single session-scoped index serves all Markdown rows; arbitrary source URLs are never fetched. */
@@ -381,7 +381,8 @@ class APIClient {
     if(!token||account!==localStorage.getItem('userId')||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))return null;
     let entry=this.markdownImageIndex;
     if(!entry||entry.account!==account||entry.token!==token||entry.version!==version||entry.expiresAt<=Date.now()){
-      entry={account,token,version,expiresAt:Date.now()+30_000,pending:this.getScratchImages(account)};
+      const previous = entry?.account===account && entry.token===token && entry.version===version ? entry.images : undefined;
+      entry={account,token,version,images:previous,expiresAt:Date.now()+30_000,pending:this.getScratchImages(account)};
       this.markdownImageIndex=entry;
     }
     try {
@@ -466,7 +467,12 @@ class APIClient {
     if (target.origin !== window.location.origin || !target.pathname.startsWith('/api/media/')) return null;
     const expiry = attachmentExpiry ? Date.parse(attachmentExpiry) : Infinity;
     const entry = this.uploadedImage?.url === target.href ? this.uploadedImage : this.imageCache.get(target.href);
-    if (!entry || !(Math.min(expiry, entry.expiresAt) > Date.now())) return null;
+    if (!(expiry > Date.now())) { this.invalidateImageSource(url); return null; }
+    if (!entry || !(entry.expiresAt > Date.now())) return null;
+    if (this.imageCache.has(target.href)) {
+      this.imageCache.delete(target.href);
+      this.imageCache.set(target.href, entry);
+    }
     return entry.objectURL ??= URL.createObjectURL(entry.blob);
   }
 
@@ -475,6 +481,7 @@ class APIClient {
     let target:URL;try{target=new URL(url,window.location.href);}catch{return;}
     if(target.origin!==window.location.origin||!target.pathname.startsWith('/api/media/'))return;
     this.evictImage(target.href);
+    void window.syncaDesktop?.invalidateCachedImage?.(target.href).catch(()=>{});
     if(this.uploadedImage?.url===target.href){if(this.uploadedImage.objectURL)URL.revokeObjectURL(this.uploadedImage.objectURL);this.uploadedImage=null;}
   }
 
@@ -560,7 +567,7 @@ class APIClient {
       throw new Error('Invalid attachment URL');
     }
     const expiresAt = options.expiresAt ? Date.parse(options.expiresAt) : Infinity;
-    if (expiresAt <= Date.now()) throw new StorageError('attachment_expired');
+    if (!(expiresAt > Date.now())) { this.invalidateImageSource(url); throw new StorageError('attachment_expired'); }
     if (options.signal?.aborted) throw new DOMException('Download cancelled', 'AbortError');
     this.ensureImageCacheSession(requestToken);
     if (this.uploadedImage && this.uploadedImage.expiresAt <= Date.now()) {
@@ -575,21 +582,27 @@ class APIClient {
       this.imageCache.set(target.href, cached);
       return cached.blob;
     }
-    this.evictImage(target.href);
+    if (options.cacheImage) this.evictImage(target.href);
     const controller = new AbortController();
     const abort = () => controller.abort();
     options.signal?.addEventListener('abort', abort, { once: true });
     this.attachmentRequests.add(controller);
     try {
-      const response = await fetch(target.href, {
-        headers: { Authorization: `Bearer ${requestToken}` }, signal: controller.signal,
-        cache: 'no-store', redirect: 'error',
-      });
-      if (requestToken !== this.token || requestVersion !== this.sessionVersion) throw new DOMException('Session changed', 'AbortError');
-      if (!response.ok) return await this.decodeResponse<never>(response, requestToken);
-      const blob = await response.blob();
+      let blob: Blob;
+      if (options.cacheImage && window.syncaDesktop?.readCachedImage) {
+        const cached = await window.syncaDesktop.readCachedImage(target.href, options.expiresAt);
+        blob = new Blob([new Uint8Array(cached.bytes)], {type: cached.type});
+      } else {
+        const response = await fetch(target.href, {
+          headers: { Authorization: `Bearer ${requestToken}` }, signal: controller.signal,
+          cache: 'no-store', redirect: 'error',
+        });
+        if (requestToken !== this.token || requestVersion !== this.sessionVersion) throw new DOMException('Session changed', 'AbortError');
+        if (!response.ok) return await this.decodeResponse<never>(response, requestToken);
+        blob = await response.blob();
+      }
       if (requestToken !== this.token || requestVersion !== this.sessionVersion || controller.signal.aborted) throw new DOMException('Download cancelled', 'AbortError');
-      if (expiresAt <= Date.now()) throw new StorageError('attachment_expired');
+      if (!(expiresAt > Date.now())) { this.invalidateImageSource(url); throw new StorageError('attachment_expired'); }
       if (options.cacheImage && blob.type.startsWith('image/') && blob.size <= IMAGE_CACHE_ITEM_LIMIT_BYTES) {
         for (const [key, entry] of this.imageCache) if (entry.expiresAt <= Date.now()) this.evictImage(key);
         let size = [...this.imageCache.values()].reduce((sum, entry) => sum + entry.blob.size, 0);

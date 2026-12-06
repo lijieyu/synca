@@ -56,6 +56,8 @@ declare global {
       updateState?: () => Promise<import('./UpdateNotice').UpdateState>;
       updateAction?: (action: 'check' | 'download' | 'install') => Promise<import('./UpdateNotice').UpdateState>;
       nativeAttachmentSave?: boolean;
+      readCachedImage?: (url:string, expiresAt?:string|null) => Promise<{bytes:Uint8Array;type:string}>;
+      invalidateCachedImage?: (url:string) => Promise<void>;
       attachmentAction?: (action: 'save' | 'preview' | 'saveAs' | 'reveal', attachment: NonNullable<RecordMenuOptions['attachment']>) => Promise<void>;
       copyRecord?: (options: Pick<RecordMenuOptions, 'text' | 'attachment'>) => Promise<void>;
       preferences: () => Promise<Preferences>;

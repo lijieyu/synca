@@ -6,7 +6,7 @@ describe('protected attachment lifecycle', () => {
   beforeEach(() => {
     token = 'account-a';
     vi.stubGlobal('localStorage', { getItem: () => token, removeItem: () => { token = null; } });
-    vi.stubGlobal('window', { location: { href: 'https://synca.test/', origin: 'https://synca.test', reload: vi.fn() } });
+    vi.stubGlobal('window', { location: { href: 'https://synca.test/', origin: 'https://synca.test', reload: vi.fn() }, dispatchEvent: vi.fn() });
     api.resetSession();
   });
   afterEach(() => { api.resetSession(); vi.useRealTimers(); vi.unstubAllGlobals(); });
@@ -30,7 +30,7 @@ describe('protected attachment lifecycle', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(new Blob(['pixels'], { type: 'image/png' }))));
     await api.getProtectedFileBlob(url, { cacheImage: true });
     expect(api.cachedImageSource(url)).not.toBeNull();
-    vi.advanceTimersByTime(60001);
+    vi.advanceTimersByTime(24 * 60 * 60 * 1000 + 1);
     expect(api.cachedImageSource(url)).toBeNull();
     expect(api.cachedImageSource('http://[')).toBeNull();
     expect(api.cachedImageSource('https://other.test/api/media/a')).toBeNull();
@@ -98,7 +98,7 @@ describe('protected attachment lifecycle', () => {
     await expect(api.getProtectedFileBlob(url, { cacheImage: true })).rejects.toMatchObject({ code: 'attachment_expired' });
   });
 
-  it('keeps only one uploaded original and expires it after 60 seconds', async () => {
+  it('keeps only one uploaded original and expires it after 24 hours', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-10-22T00:00:00Z'));
     const fetch = vi.fn().mockResolvedValueOnce(Response.json({ imageUrl: url, type: 'image' }))
@@ -110,7 +110,7 @@ describe('protected attachment lifecycle', () => {
     await api.sendImageMessage(original);
     expect(await api.getProtectedFileBlob(`${url}?second`, { cacheImage: true })).toBe(original);
     expect(await api.getProtectedFileBlob(url, { cacheImage: true })).not.toBe(original);
-    vi.advanceTimersByTime(60001);
+    vi.advanceTimersByTime(24 * 60 * 60 * 1000 + 1);
     expect(await api.getProtectedFileBlob(`${url}?second`, { cacheImage: true })).not.toBe(original);
     expect(fetch).toHaveBeenCalledTimes(4);
   });
@@ -217,7 +217,7 @@ describe('protected attachment lifecycle', () => {
   });
 
   it('does not keep ordinary files or large images in the image cache', async () => {
-    const fetch = vi.fn(async () => new Response(new Uint8Array(4 * 1024 * 1024 + 1), { headers: { 'Content-Type': 'image/png' } }));
+    const fetch = vi.fn(async () => new Response(new Uint8Array(32 * 1024 * 1024 + 1), { headers: { 'Content-Type': 'image/png' } }));
     vi.stubGlobal('fetch', fetch);
     await api.getProtectedFileBlob(url, { cacheImage: true });
     await api.getProtectedFileBlob(url, { cacheImage: true });
@@ -228,8 +228,8 @@ describe('protected attachment lifecycle', () => {
     expect(fetch).toHaveBeenCalledTimes(4);
   });
 
-  it('evicts the oldest images once the 16 MB memory budget is reached', async () => {
-    const fetch = vi.fn(async () => new Response(new Uint8Array(4 * 1024 * 1024), { headers: { 'Content-Type': 'image/png' } }));
+  it('evicts the oldest images once the 128 MB memory budget is reached', async () => {
+    const fetch = vi.fn(async () => new Response(new Uint8Array(32 * 1024 * 1024), { headers: { 'Content-Type': 'image/png' } }));
     vi.stubGlobal('fetch', fetch);
     for (let i = 0; i < 5; i++) await api.getProtectedFileBlob(`${url}?${i}`, { cacheImage: true });
     await api.getProtectedFileBlob(`${url}?4`, { cacheImage: true });

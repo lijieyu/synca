@@ -41,7 +41,7 @@ function badgeLifecycle(t, enabled=true) {
  });
  const session=Object.assign(new EventEmitter(),{fetch:async()=>Response.json({})});
  const electron={app,ipcMain,pushNotifications,powerMonitor:new EventEmitter(),nativeImage:{},Menu:{},dialog:{}};
- const box={module:{exports:{}},__dirname:path.resolve('app'),process:{platform:'darwin'},console,AbortSignal,
+ const box={module:{exports:{}},__dirname:path.resolve('app'),process:{platform:'darwin'},console,AbortSignal,setInterval,clearInterval,
   require:id=>id==='electron'?electron:id==='./context-menu.cjs'?{installContextMenus(){}}:
    id==='./change-notifications.cjs'?{createChangeNotifications:()=>({hint(){},stop(){}})}:
    id.startsWith('./')?require(path.resolve('app',id)):require(id)};
