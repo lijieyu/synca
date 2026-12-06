@@ -431,12 +431,12 @@ struct MessageBubbleView: View {
             } label: {
                 Label("common.copy", image: "CopyOutline")
             }.disabled(!canCopyRecord)
-            moveToLibraryMenuItem
             if isSingleImageRecord {
                 Button { Task { await saveRecordImage() } } label: {
                     Label("common.save", systemImage: "square.and.arrow.down")
                 }.disabled(saveStatus == .saving || resolvingImageSave)
             }
+            moveToLibraryMenuItem
             
             Divider()
             
@@ -506,10 +506,10 @@ struct MessageBubbleView: View {
                 Label("common.delete", image: "DeleteOutline")
             }
         } else if message.isAttachmentExpired {
+            moveToLibraryMenuItem
             Button { showDeleteConfirm = true } label: {
                 Label("common.delete", image: "DeleteOutline")
             }
-            moveToLibraryMenuItem
         } else {
             moveToLibraryMenuItem
         }

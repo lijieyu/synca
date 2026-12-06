@@ -256,13 +256,13 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
       label: t(multiImageCopy?'message_bubble.copy_images_individually':message.type === 'text' && hasSelection ? 'desktop_menu.copy_record' : 'common.copy'), enabled: enabled && !isCopying&&!multiImageCopy});
     if (attachment) {
       if (nativeAttachmentAction) {
-        if (attachment.kind === 'image' && window.syncaDesktop?.platform === 'macOS') items.push({id: 'preview', label: t('message_bubble.open_with_preview'), enabled});
         items.push({id: 'save', label: t('common.save'), enabled},
           {id: 'saveAs', label: t('message_bubble.save_as'), enabled},
           {id: 'reveal', label: t(window.syncaDesktop?.platform === 'macOS' ? 'message_bubble.show_in_finder' : 'desktop_menu.show_folder'), enabled});
+        if (attachment.kind === 'image' && window.syncaDesktop?.platform === 'macOS') items.push({id: 'preview', label: t('message_bubble.open_with_preview'), enabled});
       } else {
-        items.push({id: 'openAttachment', label: t('desktop_menu.open_attachment'), enabled},
-          {id: 'save', label: t('common.save'), enabled});
+        items.push({id: 'save', label: t('common.save'), enabled},
+          {id: 'openAttachment', label: t('desktop_menu.open_attachment'), enabled});
       }
     }
     if (items.length && items.at(-1) !== null) items.push(null);
