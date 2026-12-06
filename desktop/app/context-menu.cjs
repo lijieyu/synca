@@ -68,6 +68,7 @@ function installContextMenus(window, ses, handle, getSession, getDirectory, cfg)
       if (!sessionIsCurrent()) throw Error('Attachment unavailable')
       if (action === 'saveAs') {
         await fs.copyFile(local, destination)
+        if(sessionIsCurrent())page.send('desktop:download-saved')
       } else if (action === 'preview') {
         // Never invoke a file's default handler. Preview receives a local file argument only.
         await openApplication('/usr/bin/open', ['-b', 'com.apple.Preview', local])

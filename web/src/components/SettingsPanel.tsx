@@ -61,11 +61,12 @@ declare global {
       change: (key: 'ask' | 'badge', value: boolean) => Promise<Preferences>;
       directory: () => Promise<Preferences>;
       fixedAppShortcuts?: boolean;
+      downloadFeedback?: boolean;
       shortcuts?: () => Promise<import('../utils/appShortcuts').ShortcutConfig>;
       shortcutChange?: (action: import('../utils/appShortcuts').ShortcutCommand | null, chord: string | null) => Promise<import('../utils/appShortcuts').ShortcutResult>;
       resetShortcuts?: () => Promise<{config: import('../utils/appShortcuts').ShortcutConfig; capture: {shortcut: string; error: boolean}} | {error: import('../utils/appShortcuts').ShortcutError}>;
       shortcutRecord?: (recorder: 'app' | 'capture', active: boolean) => Promise<void>;
-      subscribe: (event: ShortcutCommand | 'refresh' | 'update' | 'shortcut-capture-conflict' | 'shortcut-capture-current', listener: () => void) => () => void;
+      subscribe: (event: ShortcutCommand | 'refresh' | 'update' | 'shortcut-capture-conflict' | 'shortcut-capture-current' | 'download-saved' | 'download-failed', listener: () => void) => () => void;
       clearCompletedAvailable?: (available: boolean) => void;
       session: (token: string | null) => void;
       count: (count: number) => void;

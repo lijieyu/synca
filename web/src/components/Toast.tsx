@@ -7,10 +7,11 @@ interface Props {
   visible: boolean;
   onClose: () => void;
   duration?: number;
+  overlay?: boolean;
   variant?: 'success' | 'error';
 }
 
-export const Toast: React.FC<Props> = ({ message, visible, onClose, variant = 'success', duration = variant === 'success' ? 1500 : 4000 }) => {
+export const Toast: React.FC<Props> = ({ message, visible, onClose, overlay = false, variant = 'success', duration = variant === 'success' ? 1500 : 4000 }) => {
   const notice = useRef<HTMLDivElement>(null);
   const dismiss = useEffectEvent(onClose);
   useEffect(() => {
@@ -61,6 +62,6 @@ export const Toast: React.FC<Props> = ({ message, visible, onClose, variant = 's
   }, [visible, message]);
 
   if (!visible) return null;
-  return createPortal(<div ref={notice} className="app-toast" data-variant={variant}
+  return createPortal(<div ref={notice} className="app-toast" data-variant={variant} data-overlay={overlay || undefined}
     role={variant === 'error' ? 'alert' : 'status'} aria-atomic="true">{message}</div>, document.body);
 };

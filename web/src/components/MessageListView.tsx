@@ -139,7 +139,7 @@ export const MessageListView: React.FC = () => {
   const [collectionCategory, setCollectionCategory] = useState(ALL_CATEGORY_ID);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>(ALL_CATEGORY_ID);
   const [defaultSendCategoryId, setDefaultSendCategoryId] = useState<string | null>(null);
-  const [toast, setToast] = useState<{ message: string; variant?: 'error' }>();
+  const [toast, setToast] = useState<{ message: string; variant?: 'error'; overlay?: boolean; id?: number }>();
   const [showAI, setShowAI] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [showClearModal, setShowClearModal] = useState(false);
@@ -176,6 +176,12 @@ export const MessageListView: React.FC = () => {
 
   const { userId, token, logout, email, plan, accessStatus, refreshAccessStatus } = useAuth();
   const { t } = useTranslation();
+  useEffect(() => {
+    if (!window.syncaDesktop?.downloadFeedback) return;
+    const saved = window.syncaDesktop?.subscribe('download-saved', () => setToast({ message: t('image_preview.save_success'), overlay: true, id: Date.now() }));
+    const failed = window.syncaDesktop?.subscribe('download-failed', () => setToast({ message: t('storage.action_failed'), variant: 'error', overlay: true, id: Date.now() }));
+    return () => { saved?.(); failed?.(); };
+  }, [t]);
 
   const fetchData = async (state?: SyncState) => {
     const revision = ++fetchRevision.current;
@@ -860,7 +866,7 @@ export const MessageListView: React.FC = () => {
           setToast({ message: t('message_edit.saved') });
         }} />}
 
-      {toast && <Toast message={toast.message} variant={toast.variant} visible onClose={() => setToast(undefined)} />}
+      {toast && <Toast key={toast.id} message={toast.message} variant={toast.variant} overlay={toast.overlay} visible onClose={() => setToast(undefined)} />}
 
       {showAI && <Modal title={t('ai.connect')} message="" size="large" className="ai-management-modal" scrollBody hideActions onCancel={() => {setShowAI(false); if(settingsSurface?.action==='ai') settingsSurface.finish();}} onConfirm={() => {setShowAI(false); if(settingsSurface?.action==='ai') settingsSurface.finish();}}><AIPage presentation="dialog" /></Modal>}
 

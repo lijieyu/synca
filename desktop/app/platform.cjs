@@ -125,6 +125,8 @@ function installPlatform(window, ses, restore, settings, cfg) {
   const pendingDownloads=new Set()
   ses.on('will-download',(_event,item,contents)=>{
     if(contents!==window.webContents)return
+    const downloadToken=token;
+    require('./download-feedback.cjs').observeDownload(item,contents,()=>token===downloadToken);
     const dir=prefs.directory&&fs.existsSync(prefs.directory)?prefs.directory:app.getPath('downloads')
     const filename=safeFileName(item.getFilename())
     const target=path.join(dir,filename)
