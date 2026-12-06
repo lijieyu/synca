@@ -6,6 +6,10 @@ import {verifyWindowsInstall} from './windows-install-acceptance.mjs';
 import {extractAll,createPackage} from '@electron/asar';import {_electron} from 'playwright-core';
 if(process.platform!=='win32'||!['x64','arm64'].includes(process.arch))throw Error('Run on Windows x64 or ARM64');
 const arch=process.arch;
+const release=JSON.parse(await fs.readFile(new URL('./app/package.json',import.meta.url),'utf8')).version;
+const [major,minor,patch]=release.split('.').map(Number);
+const futureVersion=`${major}.${minor}.${patch+1}`;
+assert.match(futureVersion,/^\d+\.\d+\.\d+$/);
 const out=path.resolve('dist/evidence');await fs.mkdir(out,{recursive:true});
 const stage=await fs.mkdtemp(path.join(os.tmpdir(),'synca-windows-acceptance-')),appData=path.join(stage,'AppData');await fs.mkdir(appData);
 const evidence={os:os.release(),arch:process.arch,commit:process.env.GITHUB_SHA,scope:'Real Windows binaries; instrumented copies only; synthetic account and loopback service. Not Store certification.',checks:[],failures:[],limitations:['Formal Microsoft Store signed installation and Store-managed upgrade require Partner Center identity and approval']};
@@ -22,7 +26,7 @@ async function instrument(source,name,inPlace=false){
  const entry=`const {app,session,net}=require('electron');const fs=require('node:fs/promises'),path=require('node:path');
 // Observe the real legacy defaults; no userData/sessionData/appData overrides.
 if(app.getVersion()==='1.2.0'){const syncFS=require('node:fs');const profile=app.getPath('userData');if(syncFS.existsSync(profile)&&syncFS.readdirSync(profile).length)throw Error('Legacy profile must be empty on this disposable runner');}
-const proxy=async(request,options={})=>{const url=new URL(typeof request==='string'?request:request.url);if(url.origin!=='https://synca.haerth.cn')return new Response(null,{status:403});if(url.pathname==='/app-updates')return Response.json({schema:1,windowsStore:{version:'1.2.2',storeURL:'https://apps.microsoft.com/detail/9PJ7VZ48QM81'},windows:process.env.SYNCA_CI_RELEASE?{[process.arch]:JSON.parse(await fs.readFile(process.env.SYNCA_CI_RELEASE,'utf8'))}:{}});if(url.pathname.endsWith('-Setup.exe')&&process.env.SYNCA_CI_SETUP)return new Response(await fs.readFile(process.env.SYNCA_CI_SETUP));if(url.pathname.endsWith('/Synca-1.2.2-full.nupkg')&&process.env.SYNCA_CI_PACKAGE)return new Response(await fs.readFile(process.env.SYNCA_CI_PACKAGE));const response=await fetch('http://127.0.0.1:54671'+url.pathname+url.search,{method:options.method??request.method??'GET',headers:options.headers??request.headers,body:options.body,redirect:'error'});return response;};
+const proxy=async(request,options={})=>{const url=new URL(typeof request==='string'?request:request.url);if(url.origin!=='https://synca.haerth.cn')return new Response(null,{status:403});if(url.pathname==='/app-updates')return Response.json({schema:1,windowsStore:{version:${JSON.stringify(futureVersion)},storeURL:'https://apps.microsoft.com/detail/9PJ7VZ48QM81'},windows:process.env.SYNCA_CI_RELEASE?{[process.arch]:JSON.parse(await fs.readFile(process.env.SYNCA_CI_RELEASE,'utf8'))}:{}});if(url.pathname.endsWith('-Setup.exe')&&process.env.SYNCA_CI_SETUP)return new Response(await fs.readFile(process.env.SYNCA_CI_SETUP));if(url.pathname.endsWith('/'+path.basename(process.env.SYNCA_CI_PACKAGE||'missing'))&&process.env.SYNCA_CI_PACKAGE)return new Response(await fs.readFile(process.env.SYNCA_CI_PACKAGE));const response=await fetch('http://127.0.0.1:54671'+url.pathname+url.search,{method:options.method??request.method??'GET',headers:options.headers??request.headers,body:options.body,redirect:'error'});return response;};
 net.fetch=proxy;
 const {autoUpdater}=require('electron');autoUpdater.on('error',error=>console.warn('CI_UPDATE_ERROR',error.stack));for(const name of ['checking-for-update','update-available','update-not-available','update-downloaded'])autoUpdater.on(name,()=>console.warn('CI_UPDATE_EVENT',name));
 require('./local-ui.cjs').installLocalUI=(ses,cfg)=>{
@@ -70,7 +74,7 @@ try{
  assert.equal(await page.evaluate(()=>new Promise((resolve,reject)=>{const req=indexedDB.open('synca-ci-preservation');req.onsuccess=()=>{const db=req.result,r=db.transaction('records').objectStore('records').get('draft');r.onsuccess=()=>{db.close();resolve(r.result)};r.onerror=()=>reject(r.error)}})),'未同步的本地内容');
  assert.equal((await running.evaluate(async({session})=>session.defaultSession.cookies.get({name:'ci-session'})))[0].value,'synthetic-session');
  assert.equal(await fs.readFile(path.join(currentProfile,'local-file.txt'),'utf8'),'本地附件样本');assert.equal(JSON.parse(await fs.readFile(path.join(currentProfile,'desktop-preferences.json'),'utf8')).badge,false);
- await page.locator('[data-message-id]').first().waitFor();evidence.checks.push({name:'1.2.0 → 1.2.1 profile: auth token, cookie, localStorage, IndexedDB, preferences, file',passed:true});
+ await page.locator('[data-message-id]').first().waitFor();evidence.checks.push({name:`1.2.0 → ${release} profile: auth token, cookie, localStorage, IndexedDB, preferences, file`,passed:true});
  await running.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(1440,900));
  await page.screenshot({path:path.join(out,'windows-tasks-zh-CN.png')});
  await page.getByRole('button',{name:'资料库',exact:true}).click();await page.locator('.collection-heading').waitFor();await page.screenshot({path:path.join(out,'windows-library-zh-CN.png')});

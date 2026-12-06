@@ -14,3 +14,6 @@ body > .app-toast:has(~ .app-toast) { display:none; }
 @keyframes appToastIn { from { opacity:0; } to { opacity:1; } }
 @media(prefers-reduced-motion:reduce) { .app-toast { animation:none; } }
 @media(forced-colors:active) { .app-toast { border:1px solid CanvasText; } }
+
+/* Save completion remains visible above the image viewer. */
+.app-toast[data-overlay="true"] { z-index:11000; }

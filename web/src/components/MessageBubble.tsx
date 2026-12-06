@@ -244,7 +244,10 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
     if (hasSelection) items.push({id: 'copySelection', label: t('desktop_menu.copy_selection')});
     if (link) items.push({id: 'openLink', label: t('desktop_menu.open_link')}, {id: 'copyLink', label: t('desktop_menu.copy_link')});
     if (items.length) items.push(null);
-    const imageAttachment=imageContextAttachment(target);
+    const imageAttachment=imageContextAttachment(target) ?? (
+      message.type === 'text' && recordCopy.kind === 'image'
+        ? (() => { const image = row.querySelector('[data-preview-url]'); return image ? imageContextAttachment(image) : undefined; })()
+        : undefined);
     const url = message.type === 'image' ? message.imageUrl : message.fileUrl;
     const attachment = imageAttachment??(!expired && url && message.type !== 'text' ? {
       url, name: message.fileName || url.split('/').pop() || 'attachment', kind: message.type, expiresAt: message.attachmentExpiresAt,
@@ -256,13 +259,14 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
       label: t(multiImageCopy?'message_bubble.copy_images_individually':message.type === 'text' && hasSelection ? 'desktop_menu.copy_record' : 'common.copy'), enabled: enabled && !isCopying&&!multiImageCopy});
     if (attachment) {
       if (nativeAttachmentAction) {
-        if (attachment.kind === 'image' && window.syncaDesktop?.platform === 'macOS') items.push({id: 'preview', label: t('message_bubble.open_with_preview'), enabled});
-        items.push({id: 'save', label: t('common.save'), enabled},
+        items.push({id: 'save', label: t(attachment.kind === 'image' ? 'image_preview.save' : 'common.save'), enabled},
           {id: 'saveAs', label: t('message_bubble.save_as'), enabled},
           {id: 'reveal', label: t(window.syncaDesktop?.platform === 'macOS' ? 'message_bubble.show_in_finder' : 'desktop_menu.show_folder'), enabled});
+        if (attachment.kind === 'image' && window.syncaDesktop?.platform === 'macOS') items.push({id: 'preview', label: t('message_bubble.open_with_preview'), enabled});
+        else items.push({id: 'openAttachment', label: t('desktop_menu.open_attachment'), enabled});
       } else {
-        items.push({id: 'openAttachment', label: t('desktop_menu.open_attachment'), enabled},
-          {id: 'save', label: t('common.save'), enabled});
+        items.push({id: 'save', label: t(attachment.kind === 'image' ? 'image_preview.save' : 'common.save'), enabled},
+          {id: 'openAttachment', label: t('desktop_menu.open_attachment'), enabled});
       }
     }
     if (items.length && items.at(-1) !== null) items.push(null);

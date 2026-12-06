@@ -688,6 +688,7 @@
     "start": "Capture screen"
   },
   "image_preview": {
+    "save": "Save image",
     "title": "Image viewer",
     "zoom_out": "Zoom out",
     "reset": "Fit image",

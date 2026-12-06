@@ -48,6 +48,11 @@ export function ImagePreview({images,initialIndex,token,onClose}:{images:Preview
  const download=async()=>{
   if(downloading)return;setDownloading(true);const controller=new AbortController();downloadRequest.current=controller;
   try{
+   if(token!==localStorage.getItem('authToken'))return;
+   if(window.syncaDesktop?.nativeAttachmentSave && window.syncaDesktop.attachmentAction){
+    await window.syncaDesktop.attachmentAction('save',{url:image.url,name:image.name||'image',kind:'image',expiresAt:image.expiresAt||undefined});
+    return;
+   }
    const blob=await api.getProtectedFileBlob(image.url,{signal:controller.signal,expiresAt:image.expiresAt,cacheImage:true});
    if(controller.signal.aborted||token!==localStorage.getItem('authToken'))return;
    const {saveDownload}=await import('../utils/downloads');

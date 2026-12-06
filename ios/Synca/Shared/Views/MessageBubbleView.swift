@@ -37,6 +37,7 @@ struct MessageBubbleView: View {
         }
     }
     @State private var saveStatus: SaveStatus = .none
+    @State private var resolvingImageSave = false
     @State private var showDeleteConfirm = false
     @State private var photoSaveError: String?
     @State private var loadID = UUID() // #1: 重显失败图片的关键
@@ -107,6 +108,9 @@ struct MessageBubbleView: View {
                         downloadFileButton
                     }
                     if message.type == .text {
+                        #if os(iOS)
+                        if isSingleImageRecord { downloadImageButton }
+                        #endif
                         #if os(macOS)
                         if message.canEditText, let onEdit {
                             Button(action: onEdit) { Image("EditOutline").resizable().frame(width: 16, height: 16) }
@@ -126,13 +130,15 @@ struct MessageBubbleView: View {
                     .help(Text("common.delete"))
                     #endif
                     if message.collectedAt == nil {
-                        Button { Task { await SyncManager.shared.collectMessage(message) } } label: {
-                            Image("LibraryLock").resizable().scaledToFit().frame(width: 18, height: 18)
-                                .frame(width: actionTargetSize, height: actionTargetSize)
-                                .contentShape(Rectangle())
-                        }.buttonStyle(.plain).foregroundStyle(.secondary)
-                         .disabled(message.isAttachmentExpired)
-                         .accessibilityLabel(Text("collections.move"))
+                        if showsInlineLibraryAction {
+                            Button { Task { await SyncManager.shared.collectMessage(message) } } label: {
+                                Image("LibraryLock").resizable().scaledToFit().frame(width: 18, height: 18)
+                                    .frame(width: actionTargetSize, height: actionTargetSize)
+                                    .contentShape(Rectangle())
+                            }.buttonStyle(.plain).foregroundStyle(.secondary)
+                             .disabled(message.isAttachmentExpired)
+                             .accessibilityLabel(Text("collections.move"))
+                        }
                         clearButton
                     }
                 }
@@ -425,6 +431,11 @@ struct MessageBubbleView: View {
             } label: {
                 Label("common.copy", image: "CopyOutline")
             }.disabled(!canCopyRecord)
+            if isSingleImageRecord {
+                Button { Task { await saveRecordImage() } } label: {
+                    Label("common.save", systemImage: "square.and.arrow.down")
+                }.disabled(saveStatus == .saving || resolvingImageSave)
+            }
             moveToLibraryMenuItem
             
             Divider()
@@ -495,10 +506,10 @@ struct MessageBubbleView: View {
                 Label("common.delete", image: "DeleteOutline")
             }
         } else if message.isAttachmentExpired {
+            moveToLibraryMenuItem
             Button { showDeleteConfirm = true } label: {
                 Label("common.delete", image: "DeleteOutline")
             }
-            moveToLibraryMenuItem
         } else {
             moveToLibraryMenuItem
         }
@@ -693,16 +704,14 @@ struct MessageBubbleView: View {
 
     private var downloadImageButton: some View {
         Button {
-            if let urlStr = message.imageUrl, let url = URL(string: urlStr) {
-                Task { await self.saveImage(from: url) }
-            }
+            Task { await saveRecordImage() }
         } label: {
             saveIconLabel
                 .frame(width: actionTargetSize, height: actionTargetSize).contentShape(Rectangle())
                 .accessibilityLabel(Text("common.save"))
         }
         .buttonStyle(.plain)
-        .disabled(saveStatus == .saving)
+        .disabled(saveStatus == .saving || resolvingImageSave)
     }
 
     private var downloadFileButton: some View {
@@ -780,6 +789,42 @@ struct MessageBubbleView: View {
         let result = parsed.clipboardContent(from: source)
         return (result.text, result.ids + (composition?.imageIDs ?? []))
     }
+    private var isSingleImageRecord: Bool {
+        if message.type == .image { return true }
+        guard message.type == .text else { return false }
+        let content = copyContent
+        return content.text.isEmpty && content.ids.count == 1
+    }
+
+    private var showsInlineLibraryAction: Bool {
+        #if os(iOS)
+        return !isSingleImageRecord
+        #else
+        return true
+        #endif
+    }
+
+    private func saveRecordImage() async {
+        guard saveStatus != .saving, !resolvingImageSave, APIClient.shared.currentUserId == message.userId else { return }
+        resolvingImageSave = true
+        defer { resolvingImageSave = false }
+        if message.type == .image, let value = message.imageUrl, let url = URL(string: value) {
+            await saveImage(from: url)
+            return
+        }
+        let content = copyContent
+        guard content.text.isEmpty, content.ids.count == 1 else { return }
+        let store = ScratchpadStore.shared(account: message.userId)
+        await store.loadPreviewImages()
+        guard APIClient.shared.currentUserId == message.userId else { return }
+        guard let asset = store.images.first(where: { $0.id.lowercased() == content.ids[0].lowercased() }),
+              !asset.isAttachmentExpired, let url = store.previewImageURL(id: asset.id) else {
+            SyncManager.shared.showErrorFeedback(String(syncaLocalized: "photo_save.failed"))
+            return
+        }
+        await saveImage(from: url, asset: asset)
+    }
+
     private var canCopyRecord: Bool { !copyContent.text.isEmpty || copyContent.ids.count == 1 }
     private func copyRecord() {
         let value = copyContent
@@ -860,14 +905,18 @@ struct MessageBubbleView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
     }
 
-    private func saveImage(from url: URL) async {
+    private func saveImage(from url: URL, asset: SyncaMessage? = nil) async {
         #if os(macOS)
         if SettingsManager.shared.asksForDownloadLocation { await saveImageAs(from: url); return }
         #endif
         guard saveStatus != .saving else { return }
         saveStatus = .saving
         do {
+            guard !(asset ?? message).isAttachmentExpired else { throw APIError.attachmentExpired }
             let localURL = try await downloadToLocalFile(url: url, suggestedFileName: url.lastPathComponent)
+            guard APIClient.shared.currentUserId == message.userId, !(asset ?? message).isAttachmentExpired else {
+                throw APIError.attachmentExpired
+            }
             #if os(iOS)
             try await PhotoLibrarySaver.saveImage(at: localURL)
             PhotoLibrarySaver.announce(success: true)
