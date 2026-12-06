@@ -387,21 +387,32 @@ private struct RecordThumbnail: View {
     let measured: (CGFloat) -> Void
     @State private var thumbnail: CGImage?
     @State private var loadedURL: URL?
+    @State private var loadedToken: String?
+    private let maximumPixelSize = 640
     var body: some View {
+        let token = APIClient.shared.token
+        let cached = url.flatMap { ImageCache.cachedThumbnail(for: $0, authorizationToken: token, maximumPixelSize: maximumPixelSize) }
+        let displayed = cached ?? (loadedURL == url && loadedToken == token && token != nil ? thumbnail : nil)
         ZStack {
-            if let thumbnail, loadedURL == url {
-                Image(decorative: thumbnail, scale: 1).resizable().scaledToFit()
+            if let displayed {
+                Image(decorative: displayed, scale: 1).resizable().scaledToFit()
             } else {
                 Color.secondary.opacity(0.08)
                 Image(systemName: "photo").foregroundStyle(.secondary)
             }
         }
-        .task(id: url) {
-            thumbnail = nil
-            guard let url, let session = try? APIClient.shared.attachmentSession(for: url),
-                  let image = try? await ImageCache.thumbnail(for: url, authorizationToken: APIClient.shared.token, maximumPixelSize: 640),
-                  !Task.isCancelled, APIClient.shared.isCurrentSession(session) else { return }
-            loadedURL = url; thumbnail = image
+        .task(id: "\(url?.absoluteString ?? "")|\(token ?? "")") {
+            guard let url, let session = try? APIClient.shared.attachmentSession(for: url) else { return }
+            // A remounted row can draw decoded pixels immediately, before this task runs.
+            // Do not clear a successful image while rechecking the cache.
+            let image: CGImage
+            if let cached { image = cached }
+            else {
+                guard let loaded = try? await ImageCache.thumbnail(for: url, authorizationToken: token, maximumPixelSize: maximumPixelSize) else { return }
+                image = loaded
+            }
+            guard !Task.isCancelled, APIClient.shared.isCurrentSession(session), APIClient.shared.token == token else { return }
+            loadedURL = url; loadedToken = token; thumbnail = image
             measured(CGFloat(image.width) / CGFloat(max(1, image.height)))
         }
     }

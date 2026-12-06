@@ -57,6 +57,16 @@ function installPlatform(window, ses, restore, settings, cfg) {
   })}
   require('./context-menu.cjs').installContextMenus(window, ses, handle, () => token,
     () => prefs.directory && fs.existsSync(prefs.directory) ? prefs.directory : app.getPath('downloads'), cfg, () => prefs.ask)
+  const imageCache=require('./image-cache.cjs').createImageCache({
+    directory:path.join(app.getPath('userData'),'protected-image-cache'),home:HOME,getToken:()=>token,
+    fetcher:(url,options)=>ses.fetch(url,{...options,bypassCustomProtocolHandlers:!cfg.local})
+  })
+  handle('image-read',(url,expiresAt)=>imageCache.read(url,expiresAt))
+  handle('image-invalidate',url=>imageCache.invalidate(url))
+  void imageCache.prune().catch(()=>{})
+  const imageCacheCleanup=setInterval(()=>{void imageCache.prune().catch(()=>{})},60000)
+  imageCacheCleanup.unref()
+  app.once('will-quit',()=>{clearInterval(imageCacheCleanup);imageCache.reset()})
   handle('preferences',()=>prefs)
   handle('change',(key,value)=>{
     if(!['ask','badge'].includes(key)||typeof value!=='boolean') throw Error('Invalid preference')
@@ -104,7 +114,7 @@ function installPlatform(window, ses, restore, settings, cfg) {
   function setSession(next){
     if(next===token)return
     changes?.stop();changes=null
-    generation++;token=next;hasServerCount=false;badge(0)
+    imageCache.reset();generation++;token=next;hasServerCount=false;badge(0)
     captureAccess.reset();window.emit?.('capture:session-changed')
     if(next)void captureAccess()
     const epoch=generation

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createServer} from 'vite';
 
 test('Markdown images share downloads and warm sources without crossing cancellation or session boundaries',async()=>{
- const server=await createServer({root:new URL('..',import.meta.url).pathname,server:{middlewareMode:true,hmr:false,ws:false},appType:'custom',optimizeDeps:{noDiscovery:true,include:[]}});
+ const server=await createServer({configFile:false,root:new URL('..',import.meta.url).pathname,server:{middlewareMode:true,hmr:false,ws:false},appType:'custom',optimizeDeps:{noDiscovery:true,include:[]}});
  const savedFetch=globalThis.fetch;let token='a',requests=0,finish;
  globalThis.localStorage={getItem:key=>key==='authToken'?token:key==='userId'?'owner':null};
  globalThis.window={location:{href:'https://synca.test/',origin:'https://synca.test'},dispatchEvent:()=>{}};
@@ -28,4 +28,30 @@ test('Markdown images share downloads and warm sources without crossing cancella
   assert.equal(api.cachedMarkdownImageAsset('owner',id).imageUrl,'/api/media/a');assert.equal(indexReads,1);
   token='c';assert.equal(api.cachedMarkdownImageAsset('owner',id),undefined);
  }finally{globalThis.fetch=savedFetch;delete globalThis.window;delete globalThis.localStorage;await server.close();}
+});
+
+
+test('large record images survive category/library switches, metadata refresh and ordinary saves',async()=>{
+ const server=await createServer({configFile:false,root:new URL('..',import.meta.url).pathname,server:{middlewareMode:true,hmr:false,ws:false},appType:'custom',optimizeDeps:{noDiscovery:true,include:[]}});
+ const savedFetch=globalThis.fetch,savedNow=Date.now;let token='owner-token',now=Date.now(),requests=0;
+ Date.now=()=>now;
+ globalThis.localStorage={getItem:key=>key==='authToken'?token:key==='userId'?'owner':null};
+ globalThis.window={location:{href:'https://synca.test/',origin:'https://synca.test'},dispatchEvent:()=>{}};
+ try{
+  const {api}=await server.ssrLoadModule('/src/api/client.ts');const url='/api/media/large.png';
+  globalThis.fetch=async()=>{requests++;return new Response(new Blob([new Uint8Array(8*1024*1024)],{type:'image/png'}));};
+  await api.getProtectedFileBlob(url,{cacheImage:true});const source=api.cachedImageSource(url);assert.ok(source);
+  for(let i=0;i<8;i++){now+=5*60*1000;assert.equal(api.cachedImageSource(url),source);await api.getProtectedFileBlob(url,{cacheImage:true});}
+  assert.equal(requests,1,'repeated category/library mounts must not download an 8 MiB image again');
+  await api.getProtectedFileBlob(url);assert.equal(api.cachedImageSource(url),source,'ordinary save must not revoke the display source');
+  const id='11111111-1111-4111-8111-111111111111';let finish;
+  api.getScratchImages=async()=>({images:[{id,imageUrl:url}]});await api.markdownImageAsset('owner',id);
+  now+=30001;assert.equal(api.cachedMarkdownImageAsset('owner',id)?.imageUrl,url);
+  api.getScratchImages=()=>new Promise(resolve=>{finish=resolve;});const refresh=api.markdownImageAsset('owner',id);
+  assert.equal(api.cachedMarkdownImageAsset('owner',id)?.imageUrl,url,'keep known metadata during refresh');
+  finish({images:[]});assert.equal(await refresh,null);assert.equal(api.cachedMarkdownImageAsset('owner',id),undefined,'deleted metadata must disappear');
+  assert.equal(api.cachedImageSource(url,new Date(now-1).toISOString()),null);
+  await assert.rejects(api.getProtectedFileBlob(url,{cacheImage:true,expiresAt:new Date(now-1).toISOString()}),{code:'attachment_expired'});
+  token='another-account';assert.equal(api.cachedImageSource(url),null);assert.equal(api.cachedMarkdownImageAsset('owner',id),undefined);
+ }finally{Date.now=savedNow;globalThis.fetch=savedFetch;delete globalThis.window;delete globalThis.localStorage;await server.close();}
 });

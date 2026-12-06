@@ -11,12 +11,12 @@ enum ImageCache {
     private static let cache = BoundedFileCache(
         directory: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("SyncaImageCache", isDirectory: true),
-        maximumBytes: 128 * 1024 * 1024, maximumAge: 7 * 24 * 60 * 60)
+        maximumBytes: 512 * 1024 * 1024, maximumAge: 30 * 24 * 60 * 60)
 
     // NSCache is thread-safe and discards decoded pixels under memory pressure.
     private final class DecodedCache: @unchecked Sendable {
         let values = NSCache<NSString, CGImage>()
-        init() { values.totalCostLimit = 64 * 1024 * 1024; values.countLimit = 80 }
+        init() { values.totalCostLimit = 128 * 1024 * 1024; values.countLimit = 160 }
     }
     private static let decoded = DecodedCache()
 

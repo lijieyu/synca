@@ -8,6 +8,7 @@ import {useTranslation} from 'react-i18next';
 import {imageGallery,openImagePreview} from '../utils/imagePreview';
 import {imageDisplayWidth} from '../utils/imageGeometry';
 import {Toast} from './Toast';
+import {useAttachmentExpired} from '../hooks/useAttachmentExpired';
 import './MarkdownImage.css';
 
 /** Shared authenticated image presentation, including warm decoded sources. */
@@ -17,6 +18,7 @@ export function ProtectedMarkdownImage({asset,alt='',controls,unavailable=false,
  useEffect(()=>{if(!copied)return;const timer=setTimeout(()=>setCopied(false),2000);return()=>clearTimeout(timer);},[copied]);
  const [loadError,setLoadError]=useState(false),[retry,setRetry]=useState(0);
  const token=localStorage.getItem('authToken');
+ const expired=useAttachmentExpired(asset?.attachmentExpiresAt,asset?.attachmentExpired??false);
  const cached=asset?.imageUrl?api.cachedImageSource(asset.imageUrl,asset.attachmentExpiresAt):null;
  const [loaded,setLoaded]=useState<{url:string;assetURL:string;token:string|null}>();
  useEffect(()=>{
@@ -31,7 +33,7 @@ export function ProtectedMarkdownImage({asset,alt='',controls,unavailable=false,
   return()=>{live=false;controller.abort();if(objectURL)URL.revokeObjectURL(objectURL);};
  },[asset?.imageUrl,asset?.attachmentExpiresAt,token,retry]);
  const source=cached??(loaded&&loaded.assetURL===asset?.imageUrl&&loaded.token===token?loaded.url:null);
- const broken=unavailable||loadError;
+ const broken=unavailable||loadError||expired;
  const retryLoad=()=>{if(asset?.imageUrl)api.invalidateImageSource(asset.imageUrl);setLoaded(undefined);setLoadError(false);setRetry(value=>value+1);onRetry?.();};
  const copy=async()=>{if(!asset?.imageUrl||copying)return;setCopying(true);setCopied(false);try{await copyProtectedImage(asset.imageUrl,asset.attachmentExpiresAt,token);setCopied(true);}catch(error){if(!(error instanceof DOMException&&error.name==='AbortError'))setFailed(true);}finally{setCopying(false);}};
  const preview=(element:HTMLImageElement)=>{if(asset?.imageUrl)void openImagePreview(asset.imageUrl,asset.attachmentExpiresAt,imageGallery(element)).catch(()=>setFailed(true));};
@@ -39,7 +41,7 @@ export function ProtectedMarkdownImage({asset,alt='',controls,unavailable=false,
   let item:HTMLElement=image;while(item.parentElement&&!item.parentElement.classList.contains('markdown-image-row'))item=item.parentElement;
   if(item.parentElement?.classList.contains('markdown-image-row'))item.style.setProperty('--image-width',`${imageDisplayWidth(image.naturalWidth,image.naturalHeight)}px`);
  };
- return <><span className="owned-image-frame">{source&&!broken?<img draggable={false} data-image-movable={controls?.draggable||undefined} className="markdown-owned-image message-image" src={source} decoding="async" onError={()=>setLoadError(true)} alt={alt} data-preview-url={asset?.imageUrl} data-preview-expires={asset?.attachmentExpiresAt??undefined} data-preview-name={asset?.fileName??alt} onLoad={event=>size(event.currentTarget)} role="button" tabIndex={0} aria-label={t('image_preview.open','Open image')} onClick={event=>{event.preventDefault();event.stopPropagation();preview(event.currentTarget);}} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();preview(event.currentTarget);}}}/>:broken?<button type="button" className="markdown-image-placeholder" aria-label={t('message_bubble.load_failed_retry')} title={t('message_bubble.load_failed_retry')} onClick={retryLoad}><RotateCw size={22}/></button>:<span className="markdown-image-placeholder" role="img" aria-label={t('message_list.loading')}><ImageIcon size={24} aria-hidden="true"/></span>}{(controls||source&&!broken)&&<span className="image-toolbar">{controls?.before}{source&&!broken&&<button type="button" className="image-copy-button" disabled={copying} aria-label={t(copied?'message_bubble.copied':'image_preview.copy')} title={t(copied?'message_bubble.copied':'image_preview.copy')} onPointerDown={event=>event.stopPropagation()} onClick={event=>{event.preventDefault();event.stopPropagation();void copy();}}>{copied?<Check size={16}/>:<Copy size={16}/>}</button>}{controls?.after}</span>}<span className="copy-announcement" role="status">{copied?t('message_bubble.copied'):''}</span></span><Toast visible={failed} onClose={()=>setFailed(false)} message={t('storage.action_failed')} variant="error"/></>;
+ return <><span className="owned-image-frame">{source&&!broken?<img draggable={false} data-image-movable={controls?.draggable||undefined} className="markdown-owned-image message-image" src={source} decoding="async" onError={()=>setLoadError(true)} alt={alt} data-preview-url={asset?.imageUrl} data-preview-expires={asset?.attachmentExpiresAt??undefined} data-preview-name={asset?.fileName??alt} onLoad={event=>size(event.currentTarget)} role="button" tabIndex={0} aria-label={t('image_preview.open','Open image')} onClick={event=>{event.preventDefault();event.stopPropagation();preview(event.currentTarget);}} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();preview(event.currentTarget);}}}/>:broken?<button type="button" className="markdown-image-placeholder" disabled={expired} aria-label={t(expired?'storage.expired':'message_bubble.load_failed_retry')} title={t(expired?'storage.expired':'message_bubble.load_failed_retry')} onClick={retryLoad}><RotateCw size={22}/></button>:<span className="markdown-image-placeholder" role="img" aria-label={t('message_list.loading')}><ImageIcon size={24} aria-hidden="true"/></span>}{(controls||source&&!broken)&&<span className="image-toolbar">{controls?.before}{source&&!broken&&<button type="button" className="image-copy-button" disabled={copying} aria-label={t(copied?'message_bubble.copied':'image_preview.copy')} title={t(copied?'message_bubble.copied':'image_preview.copy')} onPointerDown={event=>event.stopPropagation()} onClick={event=>{event.preventDefault();event.stopPropagation();void copy();}}>{copied?<Check size={16}/>:<Copy size={16}/>}</button>}{controls?.after}</span>}<span className="copy-announcement" role="status">{copied?t('message_bubble.copied'):''}</span></span><Toast visible={failed} onClose={()=>setFailed(false)} message={t('storage.action_failed')} variant="error"/></>;
 }
 
 export function OwnedMarkdownImage({node,controls}:{node:MarkdownNode;controls?:ImageControls}){

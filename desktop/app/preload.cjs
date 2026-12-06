@@ -24,6 +24,8 @@ if (process.isMainFrame && location.origin === origin) {
     captureShortcut:value=>ipcRenderer.invoke('desktop:capture-shortcut',value),
     captureStart:()=>ipcRenderer.invoke('desktop:capture-start'),
     nativeAttachmentSave:true,
+    readCachedImage:(url,expiresAt)=>ipcRenderer.invoke('desktop:image-read',url,expiresAt),
+    invalidateCachedImage:url=>ipcRenderer.invoke('desktop:image-invalidate',url),
     attachmentAction:(action,attachment)=>ipcRenderer.invoke('desktop:attachment-action',action,attachment),
     copyRecord:options=>ipcRenderer.invoke('desktop:copy-record',options),
     preferences:()=>ipcRenderer.invoke('desktop:preferences'),
