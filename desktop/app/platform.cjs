@@ -1,5 +1,5 @@
 const { createChangeNotifications } = require('./change-notifications.cjs')
-const { app, dialog, ipcMain, Menu, nativeImage, powerMonitor, pushNotifications, Tray } = require('electron')
+const { app, dialog, ipcMain, Menu, nativeImage, powerMonitor, pushNotifications, shell, Tray } = require('electron')
 const fs=require('node:fs')
 const path=require('node:path')
 const { safeFileName } = require('./file-names.cjs')
@@ -126,7 +126,7 @@ function installPlatform(window, ses, restore, settings, cfg) {
   ses.on('will-download',(_event,item,contents)=>{
     if(contents!==window.webContents)return
     const downloadToken=token;
-    require('./download-feedback.cjs').observeDownload(item,contents,()=>token===downloadToken);
+    require('./download-feedback.cjs').observeDownload(item,contents,()=>token===downloadToken, file => shell.showItemInFolder(file));
     const dir=prefs.directory&&fs.existsSync(prefs.directory)?prefs.directory:app.getPath('downloads')
     const filename=safeFileName(item.getFilename())
     const target=path.join(dir,filename)
