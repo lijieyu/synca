@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { inspect, safeIssue, safeEvent, previousDay } from './inspect.mjs';
 
-const config = { token: 'private', org: 'synca', projects: ['web'], environment: 'production', start: '2026-12-01T00:00:00Z', end: '2026-12-02T00:00:00Z' };
+const config = { token: 'private', org: 'synca', projects: ['100'], environment: 'production', start: '2026-12-01T00:00:00Z', end: '2026-12-02T00:00:00Z' };
 test('missing configuration reports unavailable without network', async () => {
   const result = await inspect({}, () => { throw Error('must not fetch'); });
   assert.equal(result.status, 'unavailable');
@@ -18,12 +18,12 @@ test('uses scoped requests, follows pagination, never prints token or issue titl
   const result = await inspect(config, async (url, options) => {
     calls.push(new URL(url));
     assert.equal(options.headers.Authorization, 'Bearer private');
-    return new Response(JSON.stringify([{ id: String(calls.length), title: 'user private text', count: '12', status: 'unresolved', project: { slug: 'web' } }]), { headers: calls.length === 1 ? { Link: '<https://sentry.io/api/0/organizations/synca/issues/?cursor=next>; rel="next"; results="true"; cursor="next"' } : {} });
+    return new Response(JSON.stringify([{ id: String(calls.length), title: 'user private text', count: '12', status: 'unresolved', project: { id: '100', slug: 'web' } }]), { headers: calls.length === 1 ? { Link: '<https://sentry.io/api/0/organizations/synca/issues/?cursor=next>; rel="next"; results="true"; cursor="next"' } : {} });
   });
   assert.equal(result.status, 'ok');
   assert.equal(result.issues.length, 2);
   for (const url of calls) {
-    assert.equal(url.searchParams.get('project'), 'web');
+    assert.equal(url.searchParams.get('project'), '100');
     assert.equal(url.searchParams.get('start'), config.start);
     assert.equal(url.searchParams.get('environment'), 'production');
   }
@@ -52,7 +52,7 @@ test('partial pagination and cross-project data cannot produce a clean report', 
   let count = 0;
   const result = await inspect(config, async () => {
     if (++count === 2) return new Response('', {status:429});
-    return new Response(JSON.stringify([{id:'1',project:{slug:'web'}}]), {headers:{Link:'<https://attacker.example>; rel="next"; results="true"; cursor="next"'}});
+    return new Response(JSON.stringify([{id:'1',project:{id:'100',slug:'web'}}]), {headers:{Link:'<https://attacker.example>; rel="next"; results="true"; cursor="next"'}});
   });
   assert.equal(result.status, 'partial');
   assert.equal(result.reason, 'http_429');
@@ -61,7 +61,7 @@ test('partial pagination and cross-project data cannot produce a clean report', 
 test('selected issue evidence keeps the same environment and time window', async () => {
   let requests = 0;
   const report = await inspect({...config,issueId:'1'}, async url => {
-    if (++requests === 1) return new Response(JSON.stringify([{id:'1',project:{slug:'web'}}]));
+    if (++requests === 1) return new Response(JSON.stringify([{id:'1',project:{id:'100',slug:'web'}}]));
     assert.equal(url.pathname, '/api/0/organizations/synca/issues/1/events/latest/');
     assert.equal(url.searchParams.get('environment'), 'production');
     assert.equal(url.searchParams.get('start'), config.start);
@@ -85,4 +85,15 @@ test('reads native debug images from the actual Sentry issue-event entry shape',
  const result=safeEvent({entries:[{type:'debugmeta',data:{images:[{debug_id:'ca977169-d8b9-3fa8-849b-0f5e9ab25dde',image_addr:'0x102f40000',image_size:4096,code_file:'/private/user/app',candidates:[{location:'private'}]}]}}]});
  assert.deepEqual(result.debugImages,[{id:'ca977169-d8b9-3fa8-849b-0f5e9ab25dde',address:'0x102f40000',size:4096}]);
  assert.ok(!JSON.stringify(result).includes('private'));
+});
+
+test('Mac native and interrupted runs retain build and distinct classifications without content',()=>{
+ const event=safeEvent({dist:'162.99',tags:[{key:'surface',value:'desktop-native'},{key:'kind',value:'native-crash'},{key:'email',value:'private'}],entries:[]});
+ assert.equal(event.build,'162.99');assert.equal(event.tags.surface,'desktop-native');assert.equal(event.tags.kind,'native-crash');assert.ok(!JSON.stringify(event).includes('private'));
+ const interrupted=safeEvent({tags:[{key:'surface',value:'desktop-main'},{key:'kind',value:'previous-run-interrupted'},{key:'reason',value:'unknown'}]});
+ assert.equal(interrupted.tags.kind,'previous-run-interrupted');assert.equal(interrupted.tags.reason,'unknown');
+});
+test('organization project filter rejects slugs before making a misleading 404 request',async()=>{
+ let called=false;const result=await inspect({...config,projects:['javascript-react']},async()=>{called=true;return new Response('[]');});
+ assert.equal(called,false);assert.equal(result.reason,'missing_or_invalid_configuration');
 });

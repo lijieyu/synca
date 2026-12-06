@@ -11,8 +11,8 @@ export function safeIssue(issue) {
 }
 export function safeEvent(event) {
   return pick({ id: safeToken(event.eventID), release: safeToken(typeof event.release === 'string' ? event.release : event.release?.version),
-    tags: Object.fromEntries((event.tags || []).filter(tag => ({surface:['web','desktop-renderer','desktop-main','ios-native'],kind:['main-exception','render-process-gone','child-process-gone'],reason:['crashed','oom','abnormal-exit','launch-failed','integrity-failure']}[tag.key] || []).includes(tag.value)).map(tag=>[tag.key,tag.value])),
-    dateCreated: safeToken(event.dateCreated), platform: safeToken(event.platform),
+    tags: Object.fromEntries((event.tags || []).filter(tag => ({surface:['web','desktop-renderer','desktop-main','ios-native','desktop-native'],kind:['main-exception','render-process-gone','child-process-gone','native-crash','native-collector-unavailable','previous-run-interrupted'],reason:['crashed','oom','abnormal-exit','launch-failed','integrity-failure','unknown']}[tag.key] || []).includes(tag.value)).map(tag=>[tag.key,tag.value])),
+    build: safeToken(typeof event.dist === 'string' ? event.dist : event.dist?.name), dateCreated: safeToken(event.dateCreated), platform: safeToken(event.platform),
     debugImages: (event.entries?.find(entry => entry.type === 'debugmeta')?.data?.images || event.debugMeta?.images || []).slice(0, 300).map(image => pick({ id: /^[a-fA-F0-9-]{32,36}$/.test(image.debug_id || '') ? image.debug_id : undefined, address: address(image.image_addr), size: Number.isSafeInteger(image.image_size) ? image.image_size : undefined })),
     exceptions: (event.entries || []).filter(entry => entry.type === 'exception').flatMap(entry => entry.data?.values || []).map(exception => ({
       type: safeToken(exception.type),
@@ -30,7 +30,7 @@ export function safeEvent(event) {
 
 export async function inspect(config, fetcher = fetch) {
   const { token, org, projects, environment, start, end, issueId } = config;
-  const valid = token && /^[\w-]+$/.test(org || '') && projects?.length && projects.every(p => /^[\w-]+$/.test(p)) &&
+  const valid = token && /^[\w-]+$/.test(org || '') && projects?.length && projects.every(p => /^\d+$/.test(p)) &&
     environment && Number.isFinite(Date.parse(start)) && Number.isFinite(Date.parse(end)) && Date.parse(start) < Date.parse(end);
   if (!valid) return { status: 'unavailable', reason: 'missing_or_invalid_configuration', coverage: 'not_verified' };
   const report = { status: 'ok', window: { start, end }, environment, projects, coverage: 'collection_not_verified_by_query', issues: [] };
