@@ -25,7 +25,8 @@ function attachmentURL(value, home) {
 
 const { safeFileName } = require('./file-names.cjs')
 
-function installContextMenus(window, ses, handle, getSession, getDirectory, cfg, asksForLocation = () => true) {
+function installContextMenus(window, ses, handle, getSession, getDirectory, cfg, asksForLocation = () => true, directoryServices = {}) {
+  const withDirectoryAccess = async (directory, operation) => directoryServices.directoryAccess?.withAccess(directory, operation) ?? operation()
   const home=cfg.home
   const page = window.webContents
   let currentMenu
@@ -54,7 +55,7 @@ function installContextMenus(window, ses, handle, getSession, getDirectory, cfg,
       (!attachment.expiresAt || Date.parse(attachment.expiresAt) > Date.now())
     if (!sessionIsCurrent()) throw Error('Attachment unavailable')
     if (action === 'reveal') {
-      const existing = savedFiles().find(token, url)
+      const existing = await withDirectoryAccess(getDirectory(), () => savedFiles().find(token, url)).catch(() => undefined)
       if (existing) { shell.showItemInFolder(existing); return }
     }
     const response = await ses.fetch(url, {headers: {Authorization: 'Bearer ' + token}, redirect: 'error',
@@ -75,21 +76,26 @@ function installContextMenus(window, ses, handle, getSession, getDirectory, cfg,
       if (['save', 'saveAs', 'reveal'].includes(action)) {
         destination = await require('./save-recovery.cjs').saveWithRecovery({
           isCurrent: sessionIsCurrent,
-          write: async replacement => {
-            const target = replacement || destination
-            if (target) { await fs.copyFile(local, target); return target }
-            return require('./saved-attachments.cjs').copyToDownloadDirectory(local, getDirectory(), name)
+          write: async (replacement, replacementDirectory) => {
+            const target = replacementDirectory ? null : replacement || destination
+            const directory = replacementDirectory || (target ? path.dirname(target) : getDirectory())
+            return withDirectoryAccess(directory, async () => {
+              if (target) { await fs.copyFile(local, target); return target }
+              return require('./saved-attachments.cjs').copyToDownloadDirectory(local, directory,
+                replacementDirectory && destination ? path.basename(destination) : name)
+            })
           },
           choose: async () => {
             const locale = await page.executeJavaScript('document.documentElement.lang').catch(() => app.getLocale())
             const message = /^zh/i.test(locale)
               ? (/Hant|TW|HK/i.test(locale) ? '無法寫入原儲存位置。請選擇儲存位置，以授權並繼續儲存。' : '无法写入原保存位置。请选择保存位置，以授权并继续保存。')
               : 'Cannot write to the previous location. Choose a location to allow access and continue saving.'
+            if (process.platform === 'darwin' && directoryServices.chooseDirectory) return directoryServices.chooseDirectory(message)
             return dialog.showSaveDialog(window, {defaultPath: destination || path.join(getDirectory(), name), message})
           }
         })
         if (!destination) return
-        try { savedFiles().remember(token, url, destination) } catch (error) { console.warn('Could not remember saved attachment', error.code) }
+        try { await withDirectoryAccess(path.dirname(destination), () => savedFiles().remember(token, url, destination)) } catch (error) { console.warn('Could not remember saved attachment', error.code) }
         if (sessionIsCurrent()) {
           try { shell.showItemInFolder(destination) } catch {}
           page.send('desktop:download-saved')
