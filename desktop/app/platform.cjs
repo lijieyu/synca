@@ -50,13 +50,25 @@ function installPlatform(window, ses, restore, settings, cfg) {
     fs.renameSync(file+'.tmp',file);prefs=next;badge(count)
     return prefs
   }
+  const directoryAccess=require('./directory-access.cjs').createDirectoryAccess({app,
+    file:path.join(app.getPath('userData'),'download-directory-access.json')})
+  const getDirectory=()=>prefs.directory || app.getPath('downloads')
+  async function chooseDirectory(message) {
+    const result=await dialog.showOpenDialog(window,{defaultPath:getDirectory(),message,
+      properties:['openDirectory','createDirectory'],securityScopedBookmarks:true})
+    if(result.canceled || !result.filePaths[0])return {canceled:true}
+    const directory=result.filePaths[0]
+    directoryAccess.remember(directory,result.bookmarks?.[0])
+    save({...prefs,directory})
+    return {directory}
+  }
   const trusted=e=>e.sender===window.webContents && e.senderFrame===e.sender.mainFrame && e.senderFrame.url===HOME+'/'
   function handle(name,fn){ipcMain.handle('desktop:'+name,(e,...args)=>{
     if(!trusted(e)) throw Error('Invalid desktop view')
     return fn(...args)
   })}
   require('./context-menu.cjs').installContextMenus(window, ses, handle, () => token,
-    () => prefs.directory && fs.existsSync(prefs.directory) ? prefs.directory : app.getPath('downloads'), cfg, () => prefs.ask)
+    getDirectory, cfg, () => prefs.ask, {directoryAccess,chooseDirectory})
   const imageCache=require('./image-cache.cjs').createImageCache({
     directory:path.join(app.getPath('userData'),'protected-image-cache'),home:HOME,getToken:()=>token,
     fetcher:(url,options)=>ses.fetch(url,{...options,bypassCustomProtocolHandlers:!cfg.local})
@@ -73,8 +85,8 @@ function installPlatform(window, ses, restore, settings, cfg) {
     return save({...prefs,[key]:value})
   })
   handle('directory',async()=>{
-    const result=await dialog.showOpenDialog(window,{properties:['openDirectory','createDirectory']})
-    return result.canceled?prefs:save({...prefs,directory:result.filePaths[0]})
+    await chooseDirectory()
+    return prefs
   })
   ipcMain.on('desktop:count',(e,n)=>{
     if(!trusted(e)||!token||!Number.isSafeInteger(n)||n<0)return
@@ -137,10 +149,13 @@ function installPlatform(window, ses, restore, settings, cfg) {
     if(contents!==window.webContents)return
     const downloadToken=token;
     require('./download-feedback.cjs').observeDownload(item,contents,()=>token===downloadToken, file => shell.showItemInFolder(file));
-    const dir=prefs.directory&&fs.existsSync(prefs.directory)?prefs.directory:app.getPath('downloads')
+    const dir=getDirectory()
+    let stopAccess
+    try { stopAccess=directoryAccess.acquire(dir) } catch {}
+    if(stopAccess)item.once('done',stopAccess)
     const filename=safeFileName(item.getFilename())
     const target=path.join(dir,filename)
-    if(prefs.ask||fs.existsSync(target)||pendingDownloads.has(target))item.setSaveDialogOptions({defaultPath:target})
+    if(!stopAccess||prefs.ask||fs.existsSync(target)||pendingDownloads.has(target))item.setSaveDialogOptions({defaultPath:target})
     else {pendingDownloads.add(target);item.once("done",()=>pendingDownloads.delete(target));item.setSavePath(target)}
   })
   app.once('will-quit',()=>{changes?.stop();tray?.destroy()})

@@ -24,3 +24,11 @@ test('non-permission failures do not request authorization; repeated denial does
     assert.equal(panels,code==='EPERM'?1:0)
   }
 })
+test('directory reauthorization retries with the selected folder rather than overwriting a filename',async()=>{
+ let calls=0
+ const result=await saveWithRecovery({isCurrent:()=>true,choose:async()=>({directory:'/authorized'}),write:async(file,directory)=>{
+  if(++calls===1)throw Object.assign(Error('denied'),{code:'EACCES'})
+  assert.equal(file,undefined);assert.equal(directory,'/authorized');return directory+'/image (1).png'
+ }})
+ assert.equal(result,'/authorized/image (1).png')
+})

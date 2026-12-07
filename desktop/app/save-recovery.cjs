@@ -4,9 +4,9 @@ async function saveWithRecovery({write, choose, isCurrent}) {
     if (!['EACCES', 'EPERM', 'EROFS', 'ENOENT'].includes(error.code)) throw error
     if (!isCurrent()) throw Error('Attachment unavailable')
     const chosen = await choose()
-    if (chosen.canceled || !chosen.filePath) return null
+    if (chosen.canceled || (!chosen.filePath && !chosen.directory)) return null
     if (!isCurrent()) throw Error('Attachment unavailable')
-    return write(chosen.filePath)
+    return write(chosen.filePath, chosen.directory)
   }
 }
 module.exports = {saveWithRecovery}
