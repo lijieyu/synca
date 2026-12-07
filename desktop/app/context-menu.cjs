@@ -73,8 +73,22 @@ function installContextMenus(window, ses, handle, getSession, getDirectory, cfg,
       await pipeline(Readable.fromWeb(response.body), file.createWriteStream())
       if (!sessionIsCurrent()) throw Error('Attachment unavailable')
       if (['save', 'saveAs', 'reveal'].includes(action)) {
-        if (destination) await fs.copyFile(local, destination)
-        else destination = await require('./saved-attachments.cjs').copyToDownloadDirectory(local, getDirectory(), name)
+        destination = await require('./save-recovery.cjs').saveWithRecovery({
+          isCurrent: sessionIsCurrent,
+          write: async replacement => {
+            const target = replacement || destination
+            if (target) { await fs.copyFile(local, target); return target }
+            return require('./saved-attachments.cjs').copyToDownloadDirectory(local, getDirectory(), name)
+          },
+          choose: async () => {
+            const locale = await page.executeJavaScript('document.documentElement.lang').catch(() => app.getLocale())
+            const message = /^zh/i.test(locale)
+              ? (/Hant|TW|HK/i.test(locale) ? '無法寫入原儲存位置。請選擇儲存位置，以授權並繼續儲存。' : '无法写入原保存位置。请选择保存位置，以授权并继续保存。')
+              : 'Cannot write to the previous location. Choose a location to allow access and continue saving.'
+            return dialog.showSaveDialog(window, {defaultPath: destination || path.join(getDirectory(), name), message})
+          }
+        })
+        if (!destination) return
         try { savedFiles().remember(token, url, destination) } catch (error) { console.warn('Could not remember saved attachment', error.code) }
         if (sessionIsCurrent()) {
           try { shell.showItemInFolder(destination) } catch {}

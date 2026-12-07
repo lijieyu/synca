@@ -64,3 +64,33 @@ test('Mac and Windows reveal saved files without refetch; missing files download
   }finally{fs.rmSync(dir,{recursive:true,force:true})}
  }
 })
+
+test('permission recovery keeps downloaded bytes, resumes save and reveals only on success', async () => {
+ const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'synca-save-recovery-'))
+ try {
+  let fetches=0,panels=0,token='owner',cancel=false
+  const handlers=new Map(),page=new EventEmitter(),revealed=[],sent=[]
+  page.isDestroyed=()=>false;page.getURL=()=> 'https://synca.example';page.send=event=>sent.push(event)
+  page.executeJavaScript=async()=> 'zh-Hans'
+  const target=path.join(dir,'allowed.png')
+  const electron={app:{once(){},getPath:()=>dir},shell:{showItemInFolder:file=>revealed.push(file)},dialog:{showSaveDialog:async(_window,options)=>{
+   panels++;assert.match(options.message,/授权/);return cancel?{canceled:true}:{filePath:target}
+  }}}
+  const actual=require('./app/saved-attachments.cjs')
+  const box={module:{exports:{}},process:{platform:'darwin'},URL,Buffer,Blob,AbortSignal,console,require:id=>id==='electron'?electron:
+   id==='./saved-attachments.cjs'?{...actual,copyToDownloadDirectory:async()=>{throw Object.assign(Error('sandbox denied'),{code:'EPERM'})}}:
+   id.startsWith('./')?require(path.join(__dirname,'app',id)):require(id)}
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'app/context-menu.cjs'),'utf8'),box)
+  box.module.exports.installContextMenus({webContents:page,isDestroyed:()=>false},{fetch:async()=>{fetches++;return new Response('original image bytes')}},
+   (name,fn)=>handlers.set(name,fn),()=>token,()=>dir,{home:'https://synca.example'},()=>false)
+  const asset={url:'/api/media/image.png',name:'image.png',kind:'image'}
+  await handlers.get('attachment-action')('save',asset)
+  assert.equal(fs.readFileSync(target,'utf8'),'original image bytes')
+  assert.equal(fetches,1);assert.equal(panels,1);assert.deepEqual(revealed,[target]);assert.deepEqual(sent,['desktop:download-saved'])
+  cancel=true
+  await handlers.get('attachment-action')('save',asset)
+  assert.equal(revealed.length,1);assert.equal(sent.length,1)
+  const tempDirs=fs.readdirSync(dir).filter(name=>name.startsWith('synca-attachments-'))
+  for (const root of tempDirs) assert.equal(fs.readdirSync(path.join(dir,root)).length,0)
+ } finally {fs.rmSync(dir,{recursive:true,force:true})}
+})
