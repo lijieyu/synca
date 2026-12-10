@@ -2,10 +2,13 @@ const ignoredTags = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT', 'IFRAME'
 const blockTags = new Set(['P', 'DIV', 'SECTION', 'ARTICLE', 'BLOCKQUOTE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']);
 
 /** Convert only semantic HTML lists. Template contents remain inert and are never attached. */
-export function richListMarkdown(html: string): string | null {
+export function richListMarkdown(html: string, plainText?: string): string | null {
   if (!html || html.length > 1_000_000) return null;
   const template = document.createElement('template');
   template.innerHTML = html;
+  // ProseMirror editors supply their own text payload. Synca's is already Markdown;
+  // converting its HTML lists again discards headings, marks and block spacing.
+  if (plainText && template.content.querySelector('[data-pm-slice]')) return plainText;
   // Preserve the original plain text when list HTML also contains code blocks.
   if (template.content.querySelector('pre')) return null;
   if (!template.content.querySelector('ul > li, ol > li')) return null;
@@ -39,7 +42,7 @@ export function richListMarkdown(html: string): string | null {
 /** Replace the selection while keeping React in charge of the plain-text value. */
 export function pasteRichList(event: React.ClipboardEvent<HTMLTextAreaElement>, update: (text: string) => void, afterPaste?: () => void): boolean {
   if (event.clipboardData.files.length) return false;
-  const markdown = richListMarkdown(event.clipboardData.getData('text/html'));
+  const markdown = richListMarkdown(event.clipboardData.getData('text/html'), event.clipboardData.getData('text/plain'));
   if (markdown === null) return false;
   event.preventDefault();
   const input = event.currentTarget;
