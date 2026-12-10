@@ -84,6 +84,8 @@ struct MarkdownDocumentView: View {
         switch node.type {
         case "heading":
             return AnyView(inlineContent(node.children ?? [], heading: node.depth).accessibilityAddTraits(.isHeader).padding(.top, 3))
+        case "paragraph" where node.children?.isEmpty == true:
+            return AnyView(Text(" ").font(.body).accessibilityHidden(true))
         case "paragraph", "tableCell": return inlineContent(node.children ?? [])
         case "blockquote":
             return AnyView(HStack(alignment: .top, spacing: 10) {

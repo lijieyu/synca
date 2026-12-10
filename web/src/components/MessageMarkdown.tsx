@@ -28,6 +28,7 @@ export function MessageMarkdown({text,onTaskToggle,taskPending,taskLabel,renderO
   switch(node.type){
    case 'text':case 'html':return node.value;
    case 'paragraph':{
+    if(!node.children?.length)return <p aria-hidden="true"><br/></p>;
     if(!node.children?.some(child=>child.type==='image'&&ownedImage.test(child.url??'')))return <p>{renderChildren(node,listDepth)}</p>;
     const groups:{images:boolean;nodes:MarkdownNode[]}[]=[];
     for(const child of node.children){const images=child.type==='image'&&ownedImage.test(child.url??'');const last=groups.at(-1);if(last?.images&&child.type==='text'&&!child.value?.trim())continue;if(last?.images===images)last.nodes.push(child);else groups.push({images,nodes:[child]});}
