@@ -68,7 +68,17 @@ type MD={type:string;children?:MD[];value?:string;[key:string]:unknown};
 /** Serialize semantics rather than DOM. Unknown nodes fail loudly instead of erasing content. */
 export function editorToMarkdown(doc:EditorNode,options:{clipboard?:boolean}={}):string {
  function node(n:EditorNode):MD {
-  const children=()=> (n.content??[]).map(node);
+  const children=()=> {
+   const result:MD[]=[];
+   for(const child of n.content??[]){
+    const next=node(child),last=result.at(-1);
+    // Adjacent unordered list fragments have identical semantics. Joining their
+    // AST nodes prevents the serializer from alternating '-' and '*'.
+    if(next.type==='list'&&!next.ordered&&last?.type==='list'&&!last.ordered)last.children!.push(...next.children!);
+    else result.push(next);
+   }
+   return result;
+  };
   switch(n.type){
    case 'doc':return {type:'root',children:children()};
    case 'text':{
@@ -109,7 +119,15 @@ export function editorToMarkdown(doc:EditorNode,options:{clipboard?:boolean}={})
    default:throw new Error(`Unsupported editor node: ${n.type}`);
   }
  }
- return toMarkdown(node(doc) as unknown as Root,{extensions:[gfmToMarkdown()],bullet:'-',emphasis:'*',strong:'*',fences:true,
+ let result=toMarkdown(node(doc) as unknown as Root,{extensions:[gfmToMarkdown()],bullet:'-',emphasis:'*',strong:'*',fences:true,
   handlers:{listItem:(n,parent,state,info)=>{const value=defaultHandlers.listItem(n,parent,state,info),indent=Number((n as unknown as MD).indent)||0;return options.clipboard&&indent?value.split('\n').map(line=>line?'  '.repeat(indent)+line:line).join('\n'):value;},html:(n,_parent,state)=>state.stack.includes('tableCell')?String((n as {value:string}).value).replace(/(?<!\\)\|/g,'\\|').replace(/\r?\n/g,'&#xA;'):String((n as {value:string}).value),underline:(n,_parent,state,info)=>'<u>'+state.containerPhrasing(n as never,info)+'</u>'},
  }).replace(/\n$/,'');
+ // The serializer trims one trailing newline. Encode trailing empty paragraphs
+ // explicitly using the same two-newline-per-paragraph convention as gaps.
+ const blocks=doc.content??[];
+ let trailing=0;
+ for(let i=blocks.length-1;i>=0&&blocks[i].type==='paragraph'&&!blocks[i].content?.length;i--)trailing++;
+ if(blocks.length===1&&trailing===1)return '';
+ if(trailing)result=result.replace(/\n*$/,'')+'\n'.repeat(2*trailing);
+ return result;
 }

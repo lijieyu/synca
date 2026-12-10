@@ -52,7 +52,7 @@ function parseDocument(source:string,editing:boolean):MarkdownDocument {
   if(editing&&(node.type==='linkReference'||node.type==='imageReference'))result.reference={identifier:node.identifier,label:node.label??undefined,referenceType:node.referenceType};
   if(start!==undefined&&end!==undefined)result.position={start:{offset:start},end:{offset:end}};
   if('value'in node)result.value=node.value;
-  if('children'in node)result.children=underlines(node.children.flatMap(normalize));
+  if('children'in node)result.children=underlines(['blockquote','listItem'].includes(node.type)?blocks(node.children):node.children.flatMap(normalize));
   // Leading EM SPACEs encode independent item offsets in ordinary Markdown.
   // Older readers retain them as harmless visible spacing, not private tags.
   if(node.type==='listItem'){
@@ -82,7 +82,41 @@ function parseDocument(source:string,editing:boolean):MarkdownDocument {
    if(!definition||!safeLink(definition.url))return editing?[{type:'sourceInline',source:source.slice(start,end)}]:result.children??[];
    result.type='link';result.url=definition.url;if(definition.title)result.title=definition.title;
   }
+  if(node.type==='list'&&result.children?.length){
+   const groups:MarkdownNode[]=[];let run:MarkdownNode[]=[];let consumed=0;
+   const flush=()=>{if(run.length){groups.push({...result,...(result.ordered?{start:(result.start??1)+consumed}:{}),children:run});consumed+=run.length;run=[];}};
+   for(const child of result.children){
+    const previous=run.at(-1);
+    const count=previous?gap(previous.position?.end.offset,child.position?.start.offset):0;
+    if(count){flush();groups.push(...empty(count));}
+    run.push(child);
+   }
+   flush();return groups;
+  }
   return [result];
+ }
+ // CommonMark ignores extra blank lines. Synca retains the empty paragraphs
+ // its editor writes (four line endings = one blank paragraph between blocks).
+ // Only whitespace gaps between parsed blocks are considered, never code/text.
+ const empty=(count:number):MarkdownNode[]=>Array.from({length:count},()=>({type:'paragraph',children:[]}));
+ function gap(start:number|undefined,end:number|undefined):number{
+  if(start===undefined||end===undefined)return 0;
+  const text=source.slice(start,end).replace(/^[ \t]*> ?/gm,'');
+  return /^[\s]*$/.test(text)?Math.max(0,Math.floor(((text.match(/\r\n|\n|\r/g)??[]).length-2)/2)):0;
+ }
+ function blocks(nodes:InputNode[]):MarkdownNode[]{
+  const result:MarkdownNode[]=[];
+  nodes.forEach((node,index)=>{
+   if(index)result.push(...empty(gap(nodes[index-1].position?.end.offset,node.position?.start.offset)));
+   result.push(...normalize(node));
+  });
+  const joined:MarkdownNode[]=[];
+  for(const current of result){
+   const last=joined.at(-1);
+   if(current.type==='list'&&!current.ordered&&last?.type==='list'&&!last.ordered)last.children!.push(...current.children!);
+   else joined.push(current);
+  }
+  return joined;
  }
  function underlines(children:MarkdownNode[]):MarkdownNode[]{
   let opening=-1;
@@ -100,8 +134,14 @@ function parseDocument(source:string,editing:boolean):MarkdownDocument {
   }
   return children;
  }
- const children=tree.children.flatMap(normalize);
- const plain=children.every(node=>node.type==='paragraph'&&node.children?.every(child=>child.type==='text'));
+ const children=blocks(tree.children);
+ const edge=(text:string)=>/^\s*$/.test(text)?Math.floor((text.match(/\r\n|\n|\r/g)??[]).length/2):0;
+ if(tree.children.length){
+  children.unshift(...empty(edge(source.slice(0,tree.children[0].position?.start.offset))));
+  children.push(...empty(edge(source.slice(tree.children.at(-1)?.position?.end.offset))));
+ }else children.push(...empty(edge(source)));
+
+ const plain=children.every(node=>node.type==='paragraph'&&Boolean(node.children?.length)&&node.children?.every(child=>child.type==='text'));
  return {version:1,type:'root',plain,children};
 }
 

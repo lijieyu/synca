@@ -4,11 +4,11 @@
   "inputs": {
     "web/package-lock.json": "4856af277cc3c33a0f693ee071c507ed35135f03afaf970d6271ab45c703a660",
     "web/scripts/build-native-note.mjs": "4cd41a66ddc853dbd5d3f4945d01a01e265d6c82378dac6fd5292115c0f69448",
-    "web/src/markdown/editorDocument.ts": "d1f9c06bb41caabaf214eef07088f485270d8ec48406e63901403b794990c656",
+    "web/src/markdown/editorDocument.ts": "b97eb3537850cf09faa6314baefb9443116085e0b2cb5a59948d8de95089a3fa",
     "web/src/markdown/editorExtensions.ts": "adb51a987ad0fcbfe173347fc065918efcaa83b4758430b47060ff3eec06e116",
     "web/src/markdown/editorSearch.ts": "fa11a76b0597964c861f6b0ad679b8c2d2e1470f33472daef0a2da999857f7c2",
     "web/src/markdown/listIndent.ts": "e11953c684b8a4f5c8338940b622312c5c3ec650828ef3184dd7003a33f8ef0f",
-    "web/src/markdown/parse.ts": "8f809b0e52195ea97e9946381cc779ead222cd2addabd169e8464fa3eedfd77f",
+    "web/src/markdown/parse.ts": "9168bdf0c47deedeaff6b9810ca1258ea03649015f51d0f11544cf91980ce738",
     "web/src/native-note/editor.ts": "1cf6673824034c37c8e8bc3a1790fdb939b503cdc618bf6a6f395f5ee06072e5",
     "web/src/utils/editorImageActions.ts": "d22f82a535be66cc77a28fa062e9fc84f67d083305d5799e4de495675455124a",
     "web/src/utils/imageDropTarget.ts": "56943fa30569237bbc53e12f3ace64d316fc5f3b5ad3117b643c92f81696c213",
@@ -18,6 +18,6 @@
   },
   "output": {
     "path": "ios/Synca/iOS/NoteEditor/SyncaNote.js",
-    "sha256": "16185fa1455a4e155ddd6d2994777e1727352c2dd4b713e0578d1d0afd8a3e76"
+    "sha256": "8608b24daf5573a4d2109d7a7af282ffa1e6a24ac68a9e95d205e79d4cd18b67"
   }
 }
