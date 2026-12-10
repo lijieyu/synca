@@ -27,3 +27,16 @@ No user note or database data was changed. Fixtures are synthetic. Existing note
 In the updated scratchpad, copy a consecutive list: bullets should all be `-`, without artificial blank rows between fragments. Leave a blank paragraph between two lists, switch pages/reopen and copy again: the gap must remain. Check headings, nested indentation and code-block spacing remain unchanged.
 
 Older client versions still use their old parser; update clients before cross-device acceptance.
+
+## Follow-up: preserve marker choice (supersedes marker normalization above)
+
+User narrowed the fix: do not force `-`; support `-`, `*`, `+`, preserving deliberate blank paragraphs without artificial ones.
+
+- Removed unconditional merging of adjacent unordered-list nodes from parser/export.
+- Retain the original Markdown bullet as editor list metadata. Typing and internal rich clipboard also retain it; HTML without marker metadata uses the default marker.
+- Export adjacent unordered lists with a single newline, without manufacturing blank paragraphs or alternating their markers.
+- Added missing `+` recognition to Web/native plain-Markdown paste handlers.
+- Stop inserting synthetic trailing paragraphs after lists; preserve user-created paragraphs.
+- Native editor now uses the same plain-text clipboard serializer as Web/desktop and restores its own rich clipboard slices directly.
+
+Validation on the corrected implementation: 160 Node tests; TypeScript/production build; actual Web clipboard and all three typed/pasted markers; native production-bundle clipboard, plus-only paste and existing editor regressions; light/dark placeholder/clearing/undo/page-switch tests; list indentation/copy regression. All passed. Physical iPhone/Windows application execution was not performed; shared source and shipped native editor assets were exercised.

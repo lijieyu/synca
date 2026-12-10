@@ -3,7 +3,7 @@ import {closeHistory} from '@tiptap/pm/history';
 import {Plugin} from '@tiptap/pm/state';
 import {Slice} from '@tiptap/pm/model';
 import {editorExtensions, OwnedImage, moveImage} from '../markdown/editorExtensions';
-import {editorToMarkdown, isOwnedImage, markdownToEditor} from '../markdown/editorDocument';
+import {editorToMarkdown, isOwnedImage, markdownToEditor, type EditorNode} from '../markdown/editorDocument';
 import {NoteSearch, noteSearchKey} from '../markdown/editorSearch';
 import {deleteOwnedImage} from '../utils/editorImageActions';
 import {imageInsertion} from '../utils/imageGeometry';
@@ -109,6 +109,10 @@ window.startNote=({source,labels,session})=>{
     }})]
    })],
    editorProps:{attributes:{role:'textbox','aria-label':labels.editor,'aria-multiline':'true',spellcheck:'true','data-placeholder':labels.placeholder},
+    clipboardTextSerializer:slice=>{
+     const content=slice.content.toJSON() as EditorNode[]|null;
+     return content?editorToMarkdown({type:'doc',content:slice.content.firstChild?.isInline?[{type:'paragraph',content}]:content},{clipboard:true}):'';
+    },
     handleDOMEvents:{
      compositionstart:()=>{composing=true;send('composition',{active:true});return false;},
      compositionend:()=>{setTimeout(()=>{composing=false;if(published!==current){published=current;send('edit',{source:current,generation});}send('composition',{active:false});},0);return false;}
@@ -116,10 +120,11 @@ window.startNote=({source,labels,session})=>{
     handlePaste:(view,event)=>{
      const at=view.state.selection.$from,text=event.clipboardData?.getData('text/plain');
      if(!text||at.parent.type.spec.code)return false;
+     if(event.clipboardData?.getData('text/html').includes('data-pm-slice='))return false;
      if(Array.from({length:at.depth},(_,i)=>at.node(i+1).type.name).some(name=>name==='tableCell'||name==='tableHeader')){
       view.dispatch(view.state.tr.insertText(text).scrollIntoView());return true;
      }
-     if(/(^|\n)(#{1,6} |[-*>] |\d+\. |```|\|)|\*\*|!\[/.test(text)){
+     if(/(^|\n)(#{1,6} |[-+*>] |\d+\. |```|\|)|\*\*|!\[/.test(text)){
       const root=view.state.schema.nodeFromJSON(markdownToEditor(text));
       view.dispatch(view.state.tr.replaceSelection(new Slice(root.content,0,0)).scrollIntoView());return true;
      }

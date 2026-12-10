@@ -171,7 +171,7 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
     const files=[...(event.clipboardData?.files??[])].filter(f=>f.type.startsWith('image/'));
     if(files.length){void upload(files);return true;}
     const text=event.clipboardData?.getData('text/plain');
-    if(text&&/(^|\n)(#{1,6} |[-*>] |\d+\. |```|\|)|\*\*|!\[/.test(text)){
+    if(text&&/(^|\n)(#{1,6} |[-+*>] |\d+\. |```|\|)|\*\*|!\[/.test(text)){
      const content=editor?.schema.nodeFromJSON(markdownToEditor(text));
      if(content){editor?.view.dispatch(editor.state.tr.replaceSelection(new Slice(content.content,0,0)).scrollIntoView());return true;}
     }

@@ -4,7 +4,7 @@ import {editorToMarkdown,markdownToEditor,type EditorNode} from '../src/markdown
 const p=(text=''):EditorNode=>({type:'paragraph',...(text?{content:[{type:'text',text}]}:{})});
 const list=(...text:string[]):EditorNode=>({type:'bulletList',content:text.map(t=>({type:'listItem',content:[p(t)]}))});
 const shape=(n:EditorNode):unknown=>[n.type,n.text??'',(n.content??[]).map(shape)];
-test('adjacent bullet fragments become one consistently marked list without changing source document',()=>{
+test('adjacent default bullet fragments do not introduce blank lines or mutate the document',()=>{
  const doc={type:'doc',content:[list('one'),list('two','three')]};const before=JSON.stringify(doc);
  assert.equal(editorToMarkdown(doc),'- one\n- two\n- three');assert.equal(JSON.stringify(doc),before);
 });
@@ -17,9 +17,9 @@ test('intentional empty paragraphs survive repeated save/reload and clipboard ro
   }
  }
 });
-test('legacy mixed markers preserve deliberate gap and normalize artificial boundaries',()=>{
+test('legacy mixed markers retain their spelling and deliberate gap without artificial boundaries',()=>{
  const saved=editorToMarkdown(markdownToEditor('### Title\n\n- one\n\n* two\n\n\n\n- three\n- four'));
- assert.equal(saved,'### Title\n\n- one\n- two\n\n\n\n- three\n- four');
+ assert.equal(saved,'### Title\n\n- one\n* two\n\n\n\n- three\n- four');
  assert.equal(editorToMarkdown(markdownToEditor(saved)),saved);
 });
 test('normal loose lists and fenced code blank lines keep their semantics',()=>{
@@ -39,4 +39,15 @@ test('ordered list gap retains subsequent numbering and CRLF behaves like LF',()
 });
 test('a pristine empty editor stays empty rather than persisting an artificial blank paragraph',()=>{
  assert.equal(editorToMarkdown(markdownToEditor('')),'');
+});
+
+test('all three pasted markers survive edits, save/reopen and copy without added blank lines',()=>{
+ const source='- first\n* second\n+ third\n\n\n\n* fourth';
+ let doc=markdownToEditor(source);
+ for(let i=0;i<4;i++){
+  assert.equal(editorToMarkdown(doc),source);
+  assert.equal(editorToMarkdown(doc,{clipboard:true}),source);
+  doc=markdownToEditor(editorToMarkdown(doc));
+ }
+ assert.deepEqual(doc.content?.filter(n=>n.type==='bulletList').map(n=>n.attrs?.bullet),['-','*','+','*']);
 });
