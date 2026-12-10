@@ -10,21 +10,31 @@ try {
  await page.goto(origin+'/tests/acceptance-fixture.html');
  await page.getByRole('button',{name:/^(便笺|Scratchpad)$/}).click();
  const editor=page.locator('.scratch-editor');await editor.locator('h3').waitFor();
- assert.equal(await editor.locator(':scope > ul').count(),2);
- assert.equal(await editor.locator(':scope > p').count(),2);
+ assert.equal(await editor.locator(':scope > ul').count(),3);
+ assert.equal(await editor.locator(':scope > p').count(),1);
  assert.ok(await editor.locator(':scope > p').first().evaluate(el=>el.getBoundingClientRect().height)>10);
  await editor.evaluate(el=>{const range=document.createRange();range.selectNodeContents(el);const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range)});
  await page.waitForTimeout(50);
  const copy=await editor.evaluate(el=>{const data=new DataTransfer();el.dispatchEvent(new ClipboardEvent('copy',{bubbles:true,cancelable:true,clipboardData:data}));return data.getData('text/plain')});
- assert.equal(copy,'### Spacing\n\n- first\n- second\n\n\n\n- third\n- fourth\n\n');
+ assert.equal(copy,'### Spacing\n\n- first\n* second\n\n\n\n- third\n- fourth');
  const reopened=await page.evaluate(async copy=>{
   const {markdownToEditor,editorToMarkdown}=await import('/src/markdown/editorDocument.ts');
   const doc=markdownToEditor(copy);return {types:doc.content.map(n=>n.type),copy:editorToMarkdown(doc,{clipboard:true})};
  },copy);
- assert.deepEqual(reopened.types,['heading','bulletList','paragraph','bulletList','paragraph']);assert.equal(reopened.copy,copy);
+ assert.deepEqual(reopened.types,['heading','bulletList','bulletList','paragraph','bulletList']);assert.equal(reopened.copy,copy);
  for(const mode of ['light','dark']){
   await page.emulateMedia({colorScheme:mode});
   await page.screenshot({path:`/tmp/synca-list-spacing-${mode}.png`});
  }
- console.log('PASS real editor copy preserves blank paragraph and unified bullets');
+ for(const marker of ['-','*','+']){
+  await editor.click();await page.keyboard.press('Meta+a');await page.keyboard.press('Backspace');
+  await editor.evaluate((el,source)=>{const data=new DataTransfer();data.setData('text/plain',source);el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));},marker+' pasted');
+  assert.equal(await editor.locator('ul').getAttribute('data-bullet'),marker);
+  await page.keyboard.press('Meta+a');
+  const copied=await editor.evaluate(el=>{const data=new DataTransfer();el.dispatchEvent(new ClipboardEvent('copy',{bubbles:true,cancelable:true,clipboardData:data}));return data.getData('text/plain')});
+  assert.equal(copied,marker+' pasted');
+  await page.keyboard.press('Backspace');await editor.pressSequentially(marker+' typed');
+  assert.equal(await editor.locator('ul').getAttribute('data-bullet'),marker);
+ }
+ console.log('PASS real editor copy preserves blank paragraph and original bullet markers');
 }finally{await browser.close()}

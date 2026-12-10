@@ -9,6 +9,7 @@ export interface MarkdownNode {
  value?:string;
  depth?:number;
  ordered?:boolean;
+ bullet?:'-'|'*'|'+';
  start?:number;
  checked?:boolean;
  indent?:number;
@@ -62,7 +63,9 @@ function parseDocument(source:string,editing:boolean):MarkdownDocument {
    if(match&&text){result.indent=match[0].length;text.value=text.value!.slice(match[0].length);}
   }
   if(node.type==='heading')result.depth=node.depth;
-  if(node.type==='list'){result.ordered=node.ordered??false;if(node.start!=null)result.start=node.start;}
+  if(node.type==='list'){result.ordered=node.ordered??false;if(node.start!=null)result.start=node.start;
+   if(!node.ordered&&start!==undefined){const marker=source[start];if(marker==='-'||marker==='*'||marker==='+')result.bullet=marker;}
+  }
   if(node.type==='listItem'&&typeof node.checked==='boolean'){
    result.checked=node.checked;
    if(start!==undefined&&end!==undefined){
@@ -110,13 +113,7 @@ function parseDocument(source:string,editing:boolean):MarkdownDocument {
    if(index)result.push(...empty(gap(nodes[index-1].position?.end.offset,node.position?.start.offset)));
    result.push(...normalize(node));
   });
-  const joined:MarkdownNode[]=[];
-  for(const current of result){
-   const last=joined.at(-1);
-   if(current.type==='list'&&!current.ordered&&last?.type==='list'&&!last.ordered)last.children!.push(...current.children!);
-   else joined.push(current);
-  }
-  return joined;
+  return result;
  }
  function underlines(children:MarkdownNode[]):MarkdownNode[]{
   let opening=-1;

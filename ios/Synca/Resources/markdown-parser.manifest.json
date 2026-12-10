@@ -5,10 +5,10 @@
     "web/package-lock.json": "4856af277cc3c33a0f693ee071c507ed35135f03afaf970d6271ab45c703a660",
     "web/scripts/build-markdown-parser.mjs": "2ea19624abb6749301be105b69c0269cba7d7b8863fde1f249f3ab49a212d9d1",
     "web/src/markdown/native.ts": "becdc5a93405f1a9dc0d55c69134ec5f87a7ab108bb81b8c0ab3f753896f2863",
-    "web/src/markdown/parse.ts": "9168bdf0c47deedeaff6b9810ca1258ea03649015f51d0f11544cf91980ce738"
+    "web/src/markdown/parse.ts": "affce85295ff2927c7837b4919597a2f88b02c9f8df30af46106dab4d5599fb7"
   },
   "output": {
     "path": "ios/Synca/Resources/markdown-parser.js",
-    "sha256": "640b7c5d92b8b81d9d9972240c385747794e0e8259a3dfdbc19658b20ccf1697"
+    "sha256": "3e0c903efa61de089c048c4bbe6c7f80a540e1d1f5acce6ed370791bbcf8e3b6"
   }
 }

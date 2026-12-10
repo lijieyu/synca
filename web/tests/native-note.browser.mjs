@@ -70,5 +70,20 @@ try{
  assert.equal(await page.evaluate(()=>window.injected),undefined);
  assert.equal((await events()).filter(e=>e.type==='error').length,0);assert.deepEqual(errors,[]);
  assert.ok(origins.every(url=>url.startsWith('https://note.test/')||ids.some(id=>url==='synca-note://asset/'+id)));
+ await page.reload();
+ const spacing='- one\n* two\n+ three\n\n\n\n- four';
+ await page.evaluate(source=>window.startNote({source,session:'spacing',labels:{editor:'Note'}}),spacing);
+ const editor=page.locator('.tiptap');
+ assert.equal(await editor.locator(':scope > p').count(),1);
+ await editor.focus();
+ await editor.evaluate(el=>{const r=document.createRange();r.selectNodeContents(el);const s=window.getSelection();s.removeAllRanges();s.addRange(r)});
+ await page.waitForTimeout(50);
+ const copied=await editor.evaluate(el=>{const data=new DataTransfer();el.dispatchEvent(new ClipboardEvent('copy',{bubbles:true,cancelable:true,clipboardData:data}));return data.getData('text/plain')});
+ assert.equal(copied,spacing);
+ await page.reload();
+ await page.evaluate(()=>window.startNote({source:'',session:'plus',labels:{editor:'Note'}}));
+ await editor.focus();
+ await editor.evaluate(el=>{const data=new DataTransfer();data.setData('text/plain','+ pasted');el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));});
+ assert.equal(await editor.locator('ul').getAttribute('data-bullet'),'+');
  console.log('PASS production iOS editor bundle: untouched source, headings, tasks, table, code, search, current-selection images, delete/undo and inert unknown Markdown');
 }finally{await browser.close();}

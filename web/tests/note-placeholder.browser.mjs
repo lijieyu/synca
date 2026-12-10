@@ -53,7 +53,8 @@ try{
    assert.ok(!/记下想法/.test(await rootHint()),'Keep empty formatted blocks distinct from a blank note');
    await editor.press('Backspace');
    const emptyBlocks=await editor.evaluate(el=>el.editor.getJSON());
-   assert.ok(emptyBlocks.content.length>1,'Trailing paragraph reproduces the multi-paragraph empty note');
+   assert.ok(emptyBlocks.content.length>=1,'Exiting a cleared block leaves an editable paragraph');
+   if(!shortcut.startsWith('>'))assert.equal(emptyBlocks.content.length,1,'Lists must not create an extra trailing blank paragraph');
    assert.ok(emptyBlocks.content.every(node=>node.type==='paragraph'&&!node.content?.length));
    await page.screenshot({path:output+`/${dark?'dark':'light'}-cleared-${shortcut.startsWith('1')?'ordered':shortcut.startsWith('>')?'quote':shortcut.includes('[')?'task':'bullet'}.png`});
    assert.match(await rootHint(),/记下想法/,'Deleting and exiting '+shortcut+' must restore the note hint');

@@ -45,7 +45,7 @@ export function markdownToEditor(source:string):EditorNode {
   switch(node.type){
    case 'paragraph':case 'heading':return textBlocks(node);
    case 'blockquote':return [{type:'blockquote',content:children()}];
-   case 'list':return [{type:node.ordered?'orderedList':'bulletList',attrs:node.ordered?{start:node.start??1}:{},content:children()}];
+   case 'list':return [{type:node.ordered?'orderedList':'bulletList',attrs:node.ordered?{start:node.start??1}:{bullet:node.bullet??'-'},content:children()}];
    case 'listItem':{const content=children();if(content[0]?.type!=='paragraph')content.unshift({type:'paragraph'});return [{type:'listItem',attrs:{checked:node.checked??null,indent:node.indent??0},content}];}
    case 'code':return [{type:'codeBlock',attrs:{language:node.lang??null,meta:node.meta??null},content:node.value?[{type:'text',text:node.value}]:[]}];
    case 'thematicBreak':return [{type:'horizontalRule'}];
@@ -68,17 +68,7 @@ type MD={type:string;children?:MD[];value?:string;[key:string]:unknown};
 /** Serialize semantics rather than DOM. Unknown nodes fail loudly instead of erasing content. */
 export function editorToMarkdown(doc:EditorNode,options:{clipboard?:boolean}={}):string {
  function node(n:EditorNode):MD {
-  const children=()=> {
-   const result:MD[]=[];
-   for(const child of n.content??[]){
-    const next=node(child),last=result.at(-1);
-    // Adjacent unordered list fragments have identical semantics. Joining their
-    // AST nodes prevents the serializer from alternating '-' and '*'.
-    if(next.type==='list'&&!next.ordered&&last?.type==='list'&&!last.ordered)last.children!.push(...next.children!);
-    else result.push(next);
-   }
-   return result;
-  };
+  const children=()=> (n.content??[]).map(node);
   switch(n.type){
    case 'doc':return {type:'root',children:children()};
    case 'text':{
@@ -94,7 +84,7 @@ export function editorToMarkdown(doc:EditorNode,options:{clipboard?:boolean}={})
    case 'paragraph':return {type:'paragraph',children:children()};
    case 'heading':return {type:'heading',depth:n.attrs?.level??1,children:children()};
    case 'blockquote':return {type:'blockquote',children:children()};
-   case 'bulletList':case 'orderedList':return {type:'list',ordered:n.type==='orderedList',start:n.type==='orderedList'?n.attrs?.start??1:null,spread:false,children:children()};
+   case 'bulletList':case 'orderedList':return {type:'list',ordered:n.type==='orderedList',bullet:n.attrs?.bullet??'-',start:n.type==='orderedList'?n.attrs?.start??1:null,spread:false,children:children()};
    case 'listItem':{
     const content=children(),indent=typeof n.attrs?.indent==='number'?Math.max(0,Math.min(8,Math.floor(n.attrs.indent))):0;
     if(indent&&!options.clipboard&&content[0]?.type==='paragraph')content[0].children=[{type:'text',value:'\u2003'.repeat(indent)},...(content[0].children??[])];
@@ -120,7 +110,17 @@ export function editorToMarkdown(doc:EditorNode,options:{clipboard?:boolean}={})
   }
  }
  let result=toMarkdown(node(doc) as unknown as Root,{extensions:[gfmToMarkdown()],bullet:'-',emphasis:'*',strong:'*',fences:true,
-  handlers:{listItem:(n,parent,state,info)=>{const value=defaultHandlers.listItem(n,parent,state,info),indent=Number((n as unknown as MD).indent)||0;return options.clipboard&&indent?value.split('\n').map(line=>line?'  '.repeat(indent)+line:line).join('\n'):value;},html:(n,_parent,state)=>state.stack.includes('tableCell')?String((n as {value:string}).value).replace(/(?<!\\)\|/g,'\\|').replace(/\r?\n/g,'&#xA;'):String((n as {value:string}).value),underline:(n,_parent,state,info)=>'<u>'+state.containerPhrasing(n as never,info)+'</u>'},
+  // Different bullet markers may delimit adjacent lists, but do not represent
+  // an empty paragraph. Avoid adding a blank line just for that boundary.
+  join:[(left,right)=>left.type==='list'&&right.type==='list'&&!left.ordered&&!right.ordered?0:undefined],
+  handlers:{list:(n,parent,state,info)=>{
+   if(n.ordered)return defaultHandlers.list(n,parent,state,info);
+   const previous=state.options.bullet;
+   const marker=(n as unknown as MD).bullet;
+   state.options.bullet=marker==='*'||marker==='+'?marker:'-';
+   state.bulletLastUsed=undefined;
+   try{return defaultHandlers.list(n,parent,state,info);}finally{state.options.bullet=previous;}
+  },listItem:(n,parent,state,info)=>{const value=defaultHandlers.listItem(n,parent,state,info),indent=Number((n as unknown as MD).indent)||0;return options.clipboard&&indent?value.split('\n').map(line=>line?'  '.repeat(indent)+line:line).join('\n'):value;},html:(n,_parent,state)=>state.stack.includes('tableCell')?String((n as {value:string}).value).replace(/(?<!\\)\|/g,'\\|').replace(/\r?\n/g,'&#xA;'):String((n as {value:string}).value),underline:(n,_parent,state,info)=>'<u>'+state.containerPhrasing(n as never,info)+'</u>'},
  }).replace(/\n$/,'');
  // The serializer trims one trailing newline. Encode trailing empty paragraphs
  // explicitly using the same two-newline-per-paragraph convention as gaps.
