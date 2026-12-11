@@ -88,3 +88,8 @@
   padding-top: var(--window-controls-height);
 }
 .win-window .desktop-auth { height: calc(100dvh - var(--window-controls-height)); }
+
+/* Portaled menus can overlap the draggable header; exclude their whole surface. */
+:is(.mac-window, .win-window) .category-assignment-menu {
+  app-region: no-drag;
+}
