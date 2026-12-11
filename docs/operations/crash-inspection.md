@@ -71,3 +71,7 @@ node --env-file=/Users/haer/.config/synca/diagnostics.env scripts/diagnostics/in
 - Mac 原生事件仅保留类型、机器地址、镜像 UUID/基名、release/build；不上传寄存器、用户文本、账号或文件绝对路径。自有桥接模块 dSYM 随 Mac CI 上传；Electron/Chromium 内部帧尚需对应运行时符号，不能宣称全部可还原。
 - 组织 issues API 的 project 参数使用数字 ID。已修正 Mini 私有配置与脚本校验。Preview 查询已验证；production 当前仍返回 404，必须报 unavailable，不能报告零崩溃。
 - 验证详情见 `docs/verification/2026-12-06-mac-native-diagnostics.md`。现有 build 162 的历史退出没有可用证据，仍无法确定原因。
+
+## 无有效 JavaScript 堆栈的事件
+
+Web/Electron 采集补充固定 `diagnostic_kind`、`diagnostic_stack` 及 SDK 来源白名单。它们不包含原始错误文字；巡检脚本保留同样字段。`opaque-script-error` 只能说明命中了浏览器固定错误文本，不能据此定位业务代码；`resize-observer-loop` 也不能直接证明用户操作失败。`unclassified` 或旧版无字段仍需查证，不要推测性修复或关闭告警。JAVASCRIPT-REACT-6 历史两条事件无法追补被清洗的信息；详见 `docs/verification/2026-12-11-web-error-diagnostic-gap.md`。该改动的上线状态以发布记录为准。
