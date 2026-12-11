@@ -21,3 +21,9 @@ Retain only exact fixed classifications (opaque-script-error, resize-observer-lo
 ## Follow-up
 
 After an authorized release, inspect real subsequent production events for diagnostic_kind, diagnostic_stack and mechanism. An opaque-script-error still lacks source details by browser design; do not invent them. An unclassified event still requires a reproducible scenario or separately privacy-reviewed diagnostic extension. Preserve the unresolved status until actual root cause and correction are supported by evidence.
+
+## Additional event audit
+
+Separately queried both daily windows and inspected only safe metadata. December 9 event 040edd484ca245e79c5a6f0e58a2a39c (synca@4faa0c9e) and December 10 event f36af75a6c7d44f292ec7db8ff4dda6a (synca@355e97fa) both contain only an exception entry. Both have value `[redacted]`, mechanism `generic`, handled=false, no rawStacktrace frames, no filename/absolute path/function/context, and no Sentry processing errors. There is no retained original stack to re-symbolicate. No evidence of a source-map processing failure was returned.
+
+The SDK name sentry.javascript.react and issue prefix JAVASCRIPT-REACT identify the project/SDK, not proof of a React render crash. Matching sanitized exceptions may group distinct underlying failures; two events in one issue do not establish the same causal bug. Checked the error capture, Apple SDK loading, toast and record-layout paths; none provides a verified association with either historical event. Those examined paths did not change between the two observed releases. No speculative app behavior change made.
