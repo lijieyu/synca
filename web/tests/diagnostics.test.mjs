@@ -43,3 +43,37 @@ test('real SDK envelope applies privacy projection before transport', async () =
   assert.ok(encoded.includes('index-ABC.js'));
   await client.close();
 });
+
+test('distinguishes opaque browser errors without exposing their messages', () => {
+  const make = value => sanitizeDiagnosticEvent({exception:{values:[{type:'Error',value,
+    mechanism:{type:'auto.browser.global_handlers.onerror',handled:false},
+    stacktrace:{frames:[{filename:'https://synca.example/private-note',lineno:0,colno:0}]}}]}});
+  const opaque = make('Script error.');
+  assert.equal(opaque.tags.diagnostic_kind, 'opaque-script-error');
+  assert.equal(opaque.tags.diagnostic_stack, 'unavailable');
+  assert.equal(opaque.exception.values[0].mechanism.type, 'auto.browser.global_handlers.onerror');
+  assert.equal(make('ResizeObserver loop completed with undelivered notifications.').tags.diagnostic_kind, 'resize-observer-loop');
+  assert.equal(make('my secret note').tags.diagnostic_kind, 'unclassified');
+  assert.ok(!JSON.stringify(make('my secret note')).includes('my secret note'));
+});
+
+test('diagnostic classification uses exact signatures and preserves usable app frames', () => {
+  const result = sanitizeDiagnosticEvent({exception:{values:[{type:'TypeError', value:'Script error. private text',
+    mechanism:{type:'private custom mechanism',handled:false},
+    stacktrace:{frames:[{filename:'https://synca.example/assets/index-ABC.js',lineno:42,colno:5}]}}]}});
+  assert.equal(result.tags.diagnostic_kind, 'unclassified');
+  assert.equal(result.tags.diagnostic_stack, 'app-location');
+  assert.equal(result.exception.values[0].mechanism.type, 'generic');
+  assert.equal(result.exception.values[0].stacktrace.frames[0].lineno, 42);
+});
+
+test('SDK error conversion reproduces a zero-location event for distinct browser errors', async () => {
+  const { _enhanceEventWithInitialFrame } = await import('../node_modules/@sentry/browser/build/npm/esm/dev/integrations/globalhandlers.js');
+  const { eventFromUnknownInput } = await import('../node_modules/@sentry/browser/build/npm/esm/dev/eventbuilder.js');
+  const convert = message => _enhanceEventWithInitialFrame(eventFromUnknownInput(defaultStackParser, message), 'https://synca.example/', 0, 0);
+  const opaque = sanitizeDiagnosticEvent(convert('Script error.'));
+  const resize = sanitizeDiagnosticEvent(convert('ResizeObserver loop completed with undelivered notifications.'));
+  assert.deepEqual(opaque.exception, resize.exception);
+  assert.notEqual(opaque.tags.diagnostic_kind, resize.tags.diagnostic_kind);
+  assert.equal(opaque.tags.diagnostic_stack, 'unavailable');
+});

@@ -24,7 +24,7 @@ if (enabled) {
       const clean = sanitizeDiagnosticEvent(event);
       if (!clean) return null;
       return { ...clean, release: __DIAGNOSTIC_RELEASE__, environment,
-        tags: { surface: window.syncaDesktop ? 'desktop-renderer' : 'web' } };
+        tags: { ...clean.tags, surface: window.syncaDesktop ? 'desktop-renderer' : 'web' } };
     },
   });
 }

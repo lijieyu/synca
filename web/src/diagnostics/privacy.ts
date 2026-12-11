@@ -1,5 +1,13 @@
 import type { ErrorEvent } from '@sentry/react';
 
+const mechanisms = new Set(['auto.browser.global_handlers.onerror', 'auto.browser.global_handlers.onunhandledrejection', 'auto.function.react.error_handler']);
+const signatures = new Map([
+  ['Script error.', 'opaque-script-error'],
+  ['Script error', 'opaque-script-error'],
+  ['ResizeObserver loop limit exceeded', 'resize-observer-loop'],
+  ['ResizeObserver loop completed with undelivered notifications.', 'resize-observer-loop'],
+]);
+
 const errorTypes = new Set(['Error', 'TypeError', 'RangeError', 'ReferenceError', 'SyntaxError', 'URIError', 'EvalError', 'AggregateError']);
 function assetLocation(filename: string | undefined) {
   if (!filename) return undefined;
@@ -20,10 +28,17 @@ export function sanitizeDiagnosticEvent(event: ErrorEvent): ErrorEvent | null {
     timestamp: event.timestamp,
     platform: 'javascript',
     level: 'error',
+    // Fixed classifications only: never send arbitrary exception text or URLs.
+    tags: {
+      diagnostic_kind: signatures.get(event.exception.values[0]?.value || '') || 'unclassified',
+      diagnostic_stack: event.exception.values.some(exception => exception.stacktrace?.frames?.some(
+        frame => assetLocation(frame.filename) && Number.isInteger(frame.lineno) && frame.lineno! > 0,
+      )) ? 'app-location' : 'unavailable',
+    },
     exception: { values: event.exception.values.slice(0, 5).map(exception => ({
       type: errorTypes.has(exception.type || '') ? exception.type : 'Error',
       value: '[redacted]',
-      mechanism: exception.mechanism ? { type: 'generic', handled: exception.mechanism.handled === true } : undefined,
+      mechanism: exception.mechanism ? { type: mechanisms.has(exception.mechanism.type) ? exception.mechanism.type : 'generic', handled: exception.mechanism.handled === true } : undefined,
       stacktrace: { frames: (exception.stacktrace?.frames || []).slice(-50).map(frame => ({
         ...(assetLocation(frame.filename) ? { filename: assetLocation(frame.filename) } : {}),
         ...(/^[\w.$<>]{1,160}$/.test(frame.function || '') ? { function: frame.function } : {}),

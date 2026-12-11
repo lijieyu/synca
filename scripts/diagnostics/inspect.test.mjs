@@ -97,3 +97,15 @@ test('organization project filter rejects slugs before making a misleading 404 r
  let called=false;const result=await inspect({...config,projects:['javascript-react']},async()=>{called=true;return new Response('[]');});
  assert.equal(called,false);assert.equal(result.reason,'missing_or_invalid_configuration');
 });
+
+test('inspection retains only fixed diagnostic classes for future root-cause checks', () => {
+  const exception = safeEvent({entries:[{type:'exception',data:{values:[{type:'Error',mechanism:{type:'auto.browser.global_handlers.onerror'}}]}}]});
+  assert.equal(exception.exceptions[0].mechanism, 'auto.browser.global_handlers.onerror');
+  const event = safeEvent({tags:[
+    {key:'diagnostic_kind',value:'opaque-script-error'},
+    {key:'diagnostic_stack',value:'unavailable'},
+    {key:'private',value:'secret'},
+  ]});
+  assert.deepEqual(event.tags, {diagnostic_kind:'opaque-script-error',diagnostic_stack:'unavailable'});
+  assert.deepEqual(safeEvent({tags:[{key:'diagnostic_kind',value:'secret note'}]}).tags, {});
+});
