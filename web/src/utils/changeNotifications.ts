@@ -74,6 +74,8 @@ export function createChangeNotifications(options: ChangeOptions) {
       clearTimeout(idleTimer); abort.abort();
       void reader?.cancel().catch(() => {});
       if (!stopped) {
+        // Check the API on a dropped stream; transport loss alone is not a sync failure.
+        hint();
         const delay = reconnectDelay + Math.random() * Math.min(reconnectDelay / 4, 1000);
         reconnectDelay = Math.min(reconnectDelay * 2, 60_000);
         connectTimer = setTimeout(() => void connect(), delay);

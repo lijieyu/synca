@@ -132,7 +132,10 @@ function installPlatform(window, ses, restore, settings, cfg) {
     const epoch=generation
     if(next)changes=createChangeNotifications({token:next,base:HOME,
       fetcher:(url,options)=>ses.fetch(url,{...options,bypassCustomProtocolHandlers:!cfg.local}),
-      onChange:()=>refresh(epoch),onUnauthorized:()=>{if(epoch===generation)setSession(null)}
+      onChange:async()=>{
+        try { const ok=await refresh(epoch);if(!ok&&epoch===generation)refreshView();return ok }
+        catch(error){if(epoch===generation)refreshView();throw error}
+      },onUnauthorized:()=>{if(epoch===generation)setSession(null)}
     })
     if(next)void bindPush(generation)
     else if(apnsToken){pushNotifications.unregisterForAPNSNotifications();apnsToken=null;registration=null}

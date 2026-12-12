@@ -602,3 +602,7 @@
 
 "collections.section_expanded" = "已展開";
 "collections.section_collapsed" = "已收合";
+
+"sync.recovery_notice" = "同步暫未完成，內容可能不是最新。";
+"sync.recovery_retry" = "重試";
+"sync.recovery_retrying" = "正在重試…";

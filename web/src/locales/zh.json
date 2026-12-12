@@ -716,5 +716,8 @@
     "image_missing": "部分图片已过期或不可用，请移除后保存。",
     "delete_empty_title": "删除这条记录？",
     "delete_empty_body": "文字和图片已全部移除。删除后无法恢复。"
-  }
+  },
+  "sync.recovery_notice": "同步暂未完成，内容可能不是最新。",
+  "sync.recovery_retry": "重试",
+  "sync.recovery_retrying": "正在重试…"
 }

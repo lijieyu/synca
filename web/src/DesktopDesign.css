@@ -222,3 +222,19 @@
   .desk-detail .settings-title .settings-close,
   .desk-detail .settings-title .settings-back { width:36px; min-width:36px; height:36px; min-height:36px; border-radius:8px; }
 }
+
+/* Persistent sync failures are independent of short-lived success toasts. */
+.sync-recovery-notice {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 8px 24px; flex: 0 0 auto; font-size: 13px;
+  color: var(--text-secondary); background: var(--panel-bg-color);
+  border-bottom: 1px solid var(--border-color);
+}
+.sync-recovery-notice button {
+  flex: 0 0 auto; min-height: 44px; padding: 4px 12px;
+  color: inherit; background: transparent; border: 1px solid currentColor;
+  border-radius: 8px; font: inherit; cursor: pointer;
+}
+.sync-recovery-notice button:disabled { opacity: .5; cursor: wait; }
+.sync-recovery-notice button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+@media (max-width: 639px) { .sync-recovery-notice { padding-inline: 16px; } }

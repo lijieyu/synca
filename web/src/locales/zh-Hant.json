@@ -716,5 +716,8 @@
     "image_missing": "部分圖片已過期或無法使用，請移除後儲存。",
     "delete_empty_title": "刪除這則記錄？",
     "delete_empty_body": "文字和圖片已全部移除。刪除後無法復原。"
-  }
+  },
+  "sync.recovery_notice": "同步暫未完成，內容可能不是最新。",
+  "sync.recovery_retry": "重試",
+  "sync.recovery_retrying": "正在重試…"
 }

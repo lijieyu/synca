@@ -75,8 +75,17 @@ final class SyncIntegrationTests: XCTestCase {
             delegate.application(UIApplication.shared,didReceiveRemoteNotification:["aps":["content-available":1]],fetchCompletionHandler:{ continuation.resume(returning:$0) })
         }
         XCTAssertEqual(failure,.failed)
+        XCTAssertTrue(sync.syncFailed)
         XCTAssertEqual(sync.messages,snapshot)
         XCTAssertEqual(sync.unclearedCount,1)
+        SyncFixtureProtocol.setPhase(1)
+        let recovered = await sync.incrementalSync(manual: true)
+        XCTAssertTrue(recovered)
+        XCTAssertFalse(sync.syncFailed)
+        SyncFixtureProtocol.setPhase(2)
+        _ = await sync.incrementalSync()
+        XCTAssertTrue(sync.syncFailed)
         sync.reset()
+        XCTAssertFalse(sync.syncFailed)
     }
 }
