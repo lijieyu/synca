@@ -603,4 +603,4 @@
 "collections.section_expanded" = "Expanded";
 "collections.section_collapsed" = "Collapsed";
 
-"sync.recovery_notice" = "Sync failed. Tap Refresh to retry.";
+"sync.recovery_notice" = "Sync failed. Tap Refresh to retry";
