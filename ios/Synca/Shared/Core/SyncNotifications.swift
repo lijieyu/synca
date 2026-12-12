@@ -99,6 +99,8 @@ final class SyncNotifications {
                     if line.utf8.count > 16384 { throw URLError(.badServerResponse) }
                 }
             } catch { if Task.isCancelled || !active { return } }
+            // Confirm API availability rather than waiting for the periodic check.
+            hint()
             do { try await Task.sleep(nanoseconds: UInt64((delay + Double.random(in: 0...min(delay / 4, 1))) * 1_000_000_000)) } catch { return }
             delay = min(delay * 2, 60)
         }

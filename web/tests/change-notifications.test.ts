@@ -15,3 +15,10 @@ test('reads split SSE frames, reconnects after EOF, and aborts on stop',async()=
  const client=createChangeNotifications({token:'test',fetcher,retry:10,interval:100000,onChange:async()=>{changes++;return true;}});
  await wait(60);assert(connections>=2);assert(changes>=2);client.stop();assert(signal?.aborted);
 });
+
+test('a disconnected stream checks API availability without waiting for the periodic interval', async()=>{
+ let calls=0;let disconnect:()=>void=()=>{};
+ const fetcher:typeof fetch=async()=>new Response(new ReadableStream({start(c){disconnect=()=>c.error(new Error('connection lost'));}}),{headers:{'Content-Type':'text/event-stream'}});
+ const client=createChangeNotifications({token:'fixture',fetcher,interval:300000,retry:10000,onChange:async()=>{calls++;return true;}});
+ try {await wait(20);const before=calls;disconnect();await wait(20);assert(calls>before);} finally {client.stop();}
+});

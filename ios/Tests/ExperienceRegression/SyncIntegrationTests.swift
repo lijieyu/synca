@@ -75,8 +75,24 @@ final class SyncIntegrationTests: XCTestCase {
             delegate.application(UIApplication.shared,didReceiveRemoteNotification:["aps":["content-available":1]],fetchCompletionHandler:{ continuation.resume(returning:$0) })
         }
         XCTAssertEqual(failure,.failed)
+        XCTAssertTrue(sync.syncFailed)
+        XCTAssertNotNil(sync.errorMessage)
+        sync.errorMessage = nil
+        _ = await sync.incrementalSync()
+        XCTAssertNil(sync.errorMessage, "Repeated background failures do not repeat the toast")
+        _ = await sync.incrementalSync(manual: true)
+        XCTAssertNotNil(sync.errorMessage, "Manual refresh failure provides feedback again")
         XCTAssertEqual(sync.messages,snapshot)
         XCTAssertEqual(sync.unclearedCount,1)
+        SyncFixtureProtocol.setPhase(1)
+        let recovered = await sync.incrementalSync(manual: true)
+        XCTAssertTrue(recovered)
+        XCTAssertFalse(sync.syncFailed)
+        XCTAssertNil(sync.errorMessage)
+        SyncFixtureProtocol.setPhase(2)
+        _ = await sync.incrementalSync()
+        XCTAssertTrue(sync.syncFailed)
         sync.reset()
+        XCTAssertFalse(sync.syncFailed)
     }
 }

@@ -717,5 +717,6 @@
     "image_missing": "Some images have expired or are unavailable. Remove them before saving.",
     "delete_empty_title": "Delete this record?",
     "delete_empty_body": "All text and images have been removed. Deletion cannot be undone."
-  }
+  },
+  "sync.recovery_notice": "Sync failed. Tap Refresh to retry"
 }

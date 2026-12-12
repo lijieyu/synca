@@ -602,3 +602,5 @@
 
 "collections.section_expanded" = "已展開";
 "collections.section_collapsed" = "已收合";
+
+"sync.recovery_notice" = "同步失敗，請點擊重新整理重試";

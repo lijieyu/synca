@@ -128,9 +128,21 @@ export const MessageListView: React.FC = () => {
   const [messages, setMessages] = useState<SyncaMessage[]>([]);
   const [categories, setCategories] = useState<MessageCategory[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const syncFailedRef = useRef(false);
+  const scratchActiveRef = useRef(false);
+  const reportSyncFailure = (failed: boolean, manual = false) => {
+    const firstFailure = !syncFailedRef.current;
+    syncFailedRef.current = failed;
+    if (failed && (firstFailure || manual) && !scratchActiveRef.current) {
+      setToast({ message: t('sync.recovery_notice'), variant: 'error', id: Date.now() });
+    } else if (!failed) {
+      setToast(current => current?.message === t('sync.recovery_notice') ? undefined : current);
+    }
+  };
   const [composerFocusRequest, requestComposerFocus] = useState(0);
   const [noteFocusRequest,requestNoteFocus]=useState(0);
   const [showScratchpad, setShowScratchpad] = useState(false);
+  scratchActiveRef.current = showScratchpad;
   const [scratchpadMounted,setScratchpadMounted]=useState(false);
   const [scratchSearch,setScratchSearch]=useState<{text?:string;nonce:number}>();
   const selectScratchSearch=useCallback((text?:string)=>{setScratchpadMounted(true);setShowScratchpad(true);setShowSearch(false);setScratchSearch({text,nonce:Date.now()});setSearchTarget(null);},[]);
@@ -183,7 +195,7 @@ export const MessageListView: React.FC = () => {
     return () => { saved?.(); failed?.(); };
   }, [t]);
 
-  const fetchData = async (state?: SyncState) => {
+  const fetchData = async (state?: SyncState, manual = false) => {
     const revision = ++fetchRevision.current;
     const previousState = confirmedSyncState.current;
     const reset = state && previousState && (state.latestMessage ?? '') < (previousState.latestMessage ?? '');
@@ -209,7 +221,10 @@ export const MessageListView: React.FC = () => {
       syncedCategories.current = categoriesRes.categories;
       if (categoriesChanged) setCategories(categoriesRes.categories);
       if (!state || !previousState || state.access !== previousState.access) {
-        if (await refreshAccessStatus() === false) return false;
+        if (await refreshAccessStatus() === false) {
+          if (revision === fetchRevision.current && token === localStorage.getItem('authToken')) reportSyncFailure(true, manual);
+          return false;
+        }
       }
       if (revision !== fetchRevision.current || token !== localStorage.getItem('authToken')) return false;
       if (state) confirmedSyncState.current = state;
@@ -238,8 +253,10 @@ export const MessageListView: React.FC = () => {
       }
 
       setCollectionCategory(current => current === ALL_CATEGORY_ID || categoriesRes.categories.some(c => c.id === current) ? current : ALL_CATEGORY_ID);
+      reportSyncFailure(false);
       return true;
     } catch (error) {
+      if (revision === fetchRevision.current && token === localStorage.getItem('authToken') && !(error instanceof DOMException && error.name === 'AbortError')) reportSyncFailure(true, manual);
       console.error(error);
       return false;
     } finally {
@@ -249,6 +266,7 @@ export const MessageListView: React.FC = () => {
   };
 
   useEffect(() => {
+    reportSyncFailure(false);
     didRestorePreferencesRef.current = false;
     messageCheckpoint.current = null;
     setMessages([]); setShowSearch(false); setSearchTarget(null); setSearchQuery('');
@@ -259,12 +277,17 @@ export const MessageListView: React.FC = () => {
     const check = async () => {
       if (document.hidden) return true;
       if (pendingFetches.current || categoryWritePending.current || categoryDragPending.current) return false;
-      const state = await api.getSyncState();
+      let state: SyncState;
+      try { state = await api.getSyncState(); }
+      catch (error) {
+        if (token === localStorage.getItem('authToken') && !(error instanceof DOMException && error.name === 'AbortError')) reportSyncFailure(true);
+        return false;
+      }
       if (token !== localStorage.getItem('authToken')) return true;
       if (pendingFetches.current || categoryWritePending.current || categoryDragPending.current) return false;
       const previous = confirmedSyncState.current;
-      if (previous && previous.messages === state.messages && previous.categories === state.categories && previous.access === state.access) return true;
-      return fetchData(state);
+      if (!syncFailedRef.current && previous && previous.messages === state.messages && previous.categories === state.categories && previous.access === state.access) return true;
+      return fetchData(syncFailedRef.current ? undefined : state);
     };
     const start = () => {
       subscription?.stop(); subscription = undefined;
@@ -273,6 +296,9 @@ export const MessageListView: React.FC = () => {
         onUnauthorized: () => { void api.getSyncState().catch(() => {}); },
       });
     };
+    const offline = () => { if (token === localStorage.getItem('authToken')) reportSyncFailure(true); };
+    if (!navigator.onLine) offline();
+    window.addEventListener('offline', offline);
     start();
     const unsubscribe = window.syncaDesktop?.subscribe('refresh', () => subscription?.hint());
     document.addEventListener('visibilitychange', start);
@@ -282,6 +308,7 @@ export const MessageListView: React.FC = () => {
       subscription?.stop(); unsubscribe?.();
       document.removeEventListener('visibilitychange', start);
       window.removeEventListener('online', start);
+      window.removeEventListener('offline', offline);
     };
   }, [email, token]);
 
@@ -341,7 +368,7 @@ export const MessageListView: React.FC = () => {
     if(showScratchpad){window.dispatchEvent(new Event('synca:scratch-refresh'));return;}
     // Keep in-flight category edits/order and concurrent sync responses authoritative.
     if (pendingFetches.current || categoryWritePending.current || categoryDragPending.current) return;
-    if (!await fetchData()) return;
+    if (!await fetchData(undefined, true)) return;
     setToast({ message: t('message_list.sync_success', 'Synced') });
   };
 
