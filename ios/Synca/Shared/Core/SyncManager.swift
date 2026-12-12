@@ -185,21 +185,24 @@ final class SyncManager: ObservableObject {
             normalizeCategorySelections()
             let appendedRemotely = hasCompletedInitialLoad && allMessages.contains { !existingIDs.contains($0.id) && !$0.isDeleted }
             guard await AccessManager.shared.refresh() else {
-                if ticket.generation == syncState.generation { syncFailed = true }
+                if ticket.generation == syncState.generation { reportSyncFailure(manual: manual) }
                 return false
             }
             guard ticket.generation == syncState.generation else { return false }
             if appendedRemotely {
                 remoteAppendEvent = UUID()
             }
-            syncFailed = false
+            clearSyncFailure()
             if manual && showSuccessStatus { updateStatus(.success) }
             return true
         } catch {
             guard ticket.generation == syncState.generation else { return false }
             if isCancellationError(error) { return false }
             handleError(error, contextKey: "sync.error_context.sync", silent: true)
-            if manual { updateStatus(.idle) }
+            if manual {
+                if api.isAuthenticated { reportSyncFailure(manual: true) }
+                updateStatus(.idle)
+            }
             return false
         }
     }
@@ -250,7 +253,7 @@ final class SyncManager: ObservableObject {
             unclearedCount = messages.filter { !$0.isCleared && $0.collectedAt == nil && !$0.isDeleted }.count
             if state == nil || state?.access != confirmedServerState?.access {
                 guard await AccessManager.shared.refresh() else {
-                    if ticket.generation == syncState.generation { syncFailed = true }
+                    if ticket.generation == syncState.generation { reportSyncFailure(manual: manual) }
                     return false
                 }
             }
@@ -258,14 +261,17 @@ final class SyncManager: ObservableObject {
             if appendedRemotely && hasCompletedInitialLoad {
                 remoteAppendEvent = UUID()
             }
-            syncFailed = false
+            clearSyncFailure()
             if manual { updateStatus(.success) }
             return true
         } catch {
             guard ticket.generation == syncState.generation else { return false }
             if isCancellationError(error) { return false }
             handleError(error, contextKey: "sync.error_context.sync", silent: true)
-            if manual { updateStatus(.idle) }
+            if manual {
+                if api.isAuthenticated { reportSyncFailure(manual: true) }
+                updateStatus(.idle)
+            }
             return false
         }
     }
@@ -1003,6 +1009,19 @@ final class SyncManager: ObservableObject {
         }
     }
 
+    private func reportSyncFailure(manual: Bool = false) {
+        let shouldNotify = !syncFailed || manual
+        syncFailed = true
+        if shouldNotify && !showingScratchpad {
+            errorMessage = String(syncaLocalized: "sync.recovery_notice")
+        }
+    }
+
+    private func clearSyncFailure() {
+        syncFailed = false
+        if errorMessage == String(syncaLocalized: "sync.recovery_notice") { errorMessage = nil }
+    }
+
     private func handleError(_ error: Error, contextKey: String, silent: Bool = false) {
         let context = String(syncaLocalized: String.LocalizationValue(contextKey), bundle: .main)
         if isCancellationError(error) {
@@ -1021,7 +1040,7 @@ final class SyncManager: ObservableObject {
             return
         }
 
-        if contextKey == "sync.error_context.sync" { syncFailed = true }
+        if contextKey == "sync.error_context.sync" { reportSyncFailure() }
 
         let nsError = error as NSError
         let errorDescription = nsError.localizedDescription

@@ -1,20 +1,20 @@
-# Persistent sync failure feedback
+# Sync failure toast and refresh retry
 
-Scope: Web, shared Electron renderer/main process (Mac and Windows), and native iOS. The user explicitly excluded new restart recovery. No draft storage, offline send queue, deletion recovery, deployment or release changes are included.
+Final user decision: no new draft restart recovery and no persistent notice bar or separate Retry button. Use the existing Refresh action. On failure, show “同步失败，请点击刷新重试。” in the existing error toast. Continuous background failures notify once; a failed manual refresh notifies again. Successful recovery resets the notification gate.
 
-Behavior:
-- Ordinary records and Library retain their content when refresh fails, with a persistent, localized Retry notice. Scratchpad retains its existing independent sync feedback.
-- A successful reconnect signal or unchanged server version cannot by itself clear a failure. Data/access refresh must succeed.
-- Dropped notification streams prompt an API availability check; stream loss alone does not prove a data sync failure. Existing retry backoff remains.
-- Native manual retry is guarded against duplicate requests. A persistent notice replaces duplicate sync error toasts; it is announced once on transition while active. Account reset clears the failure state.
-- Web ignores late failures from another login. Desktop initial offline snapshots remain usable, with failed access refresh preventing a false success.
+Scope: Web, shared Electron renderer/main process (Mac and Windows), and native iOS. Scratchpad retains its independent feedback. No deployment/release change.
 
-Verification:
-- Web TypeScript app/node checks passed with build-info output under /tmp.
-- `node --test web/tests/change-notifications.test.ts`: 3 passed, including stream disconnect, coalescing/retry and stop.
-- `node tests/sync-recovery.browser.mjs` from web: passed against real shared UI with synthetic data, covering failure persistence, retained records, failed retry, partial profile failure, manual recovery, automatic recovery with unchanged server state, stale old-account response, English/Chinese, light/dark and 390px viewport. Screenshots under `/tmp/synca-sync-recovery`.
-- `node build-ui.mjs` from desktop passed after final transport changes; `node --check desktop/app/platform.cjs` passed. No Windows machine or signed Mac package runtime acceptance in this task.
-- Native scheduler executable passed retry/coalescing, cancellation and cursor overlap.
-- Native integration fixture uses actual SyncManager/APIClient with intercepted synthetic HTTP and disables telemetry only in the temporary fixture. No production data is accessed. Final results recorded below.
+Retained reliability work:
+- Failed refresh preserves visible records. Reconnect or an unchanged server version alone does not clear a failure; the refresh must succeed.
+- Dropped notification streams prompt an API availability check with existing backoff. Stream loss alone does not prove a data sync failure.
+- Account reset clears failure state; stale previous-account responses are ignored. Native refresh guards duplicate requests.
+- Existing error toast timing, accessibility announcement/haptic behavior, and layout are reused.
 
-Final native result: `TEST SUCCEEDED`, `/tmp/synca-recovery-native-final.xcresult`, existing iPhone 17 simulator (iOS 27). The selected real SyncManager integration case passed, covering full/incremental sync, retained data after HTTP 503, failure visibility, successful recovery and reset. The temporary fixture was refreshed with the final native source before this run. Native UI source compiled; no iPhone screenshot or signed-device acceptance is claimed.
+Current verification:
+- Web TypeScript check passed.
+- Browser regression passed: toast dismissal, no repeated background toast, manual Refresh retry and feedback, retained records, partial profile failure, manual/automatic recovery with unchanged state, stale-account isolation, English/Chinese, light/dark and 390px viewport. Synthetic account only. Screenshots: `/tmp/synca-sync-recovery`.
+- Electron shared UI build passed; actual signed Mac and Windows runtime acceptance is not claimed.
+- The underlying native sync recovery integration and scheduler tests passed before this toast presentation adjustment. New assertions cover background-toast suppression and repeated manual feedback. An iPad was found in use by another task, so this turn cancelled its iPhone test launch and uses build-for-testing only. No claim of executing the final native test revision.
+- The native test fixture disables telemetry only in its temporary copy, with intercepted synthetic HTTP. Product telemetry remains unchanged.
+
+Final native build: `TEST BUILD SUCCEEDED` in `/tmp/synca-sync-toast-native-build.log` (application and updated test target compiled, no simulator launched).

@@ -17,19 +17,24 @@ try {
    api.listMessages=api.listMessageChanges=api.getSyncState=async()=>{throw new TypeError('offline fixture')};
   });
   await page.locator('.header-actions button').nth(1).click();
-  const notice=page.locator('.sync-recovery-notice');await notice.waitFor();
-  assert.match(await notice.innerText(),/同步暂未完成|Sync incomplete/);
+  const notice=page.locator('.app-toast[data-variant=error]');await notice.waitFor();
+  assert.equal(await page.locator('.sync-recovery-notice').count(),0);
+  assert.match(await notice.innerText(),/同步失败|Sync failed/);
   assert(await page.locator('.message-bubble').count()>0,'existing records retained');
-  await page.waitForTimeout(1800);assert(await notice.isVisible(),'warning outlives toast');
-  await notice.getByRole('button').click();assert(await notice.isVisible(),'failed retry keeps warning');
+  await notice.waitFor({state:'hidden',timeout:6000});
+  await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await page.waitForTimeout(1200);
+  assert.equal(await notice.count(),0,'continuous background failure does not repeat toast');
+  await page.locator('.header-actions button').nth(1).click();await notice.waitFor();
+  await page.waitForTimeout(300);
   await page.screenshot({path:out+`/desktop-${dark?'dark':'light'}.png`});
   await page.setViewportSize({width:390,height:844});
   assert(await notice.evaluate(el=>el.getBoundingClientRect().right<=innerWidth),'fits narrow viewport');
   await page.screenshot({path:out+`/mobile-web-${dark?'dark':'light'}.png`});
   await page.evaluate(()=>{const f=window.syncFixture;f.api.listMessages=f.list;f.api.listMessageChanges=f.delta;f.api.getMyProfile=async()=>{throw new TypeError('profile fixture')};});
-  await notice.getByRole('button').click();assert(await notice.isVisible(),'partial success remains failure');
+  await page.locator('.header-actions button').nth(1).click();assert(await notice.isVisible(),'partial success remains failure');
   await page.evaluate(()=>{const f=window.syncFixture;f.api.getMyProfile=f.profile;f.api.getSyncState=f.state;});
-  await notice.getByRole('button').click();await notice.waitFor({state:'hidden'});
+  await page.locator('.header-actions button').nth(1).click();await notice.waitFor({state:'hidden'});
   await page.evaluate(()=>window.dispatchEvent(new Event('offline')));await notice.waitFor();
   await page.evaluate(()=>{const f=window.syncFixture;f.api.getSyncState=async()=>{throw new TypeError('offline')};window.dispatchEvent(new Event('online'));});
   assert(await notice.isVisible(),'reconnection event alone cannot clear warning');
@@ -53,5 +58,5 @@ try {
   assert.equal(await notice.count(),0,'stale failure cannot leak across account switch');
   await context.close();
  }
- console.log('PASS: failure persistence, retained records, failed retry, partial failure, manual and automatic recovery with unchanged state; light/dark and narrow layouts');
+ console.log('PASS: toast dismissal, no background toast loop, refresh retries, retained records, partial failure, recovery, stale session protection; light/dark and narrow layouts');
 } finally {await browser.close();await server.close();}

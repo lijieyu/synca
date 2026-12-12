@@ -603,6 +603,4 @@
 "collections.section_expanded" = "Expanded";
 "collections.section_collapsed" = "Collapsed";
 
-"sync.recovery_notice" = "Sync incomplete. Content may be out of date.";
-"sync.recovery_retry" = "Retry";
-"sync.recovery_retrying" = "Retrying…";
+"sync.recovery_notice" = "Sync failed. Tap Refresh to retry.";

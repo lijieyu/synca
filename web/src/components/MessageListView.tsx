@@ -128,16 +128,21 @@ export const MessageListView: React.FC = () => {
   const [messages, setMessages] = useState<SyncaMessage[]>([]);
   const [categories, setCategories] = useState<MessageCategory[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [syncFailed, setSyncFailed] = useState(false);
   const syncFailedRef = useRef(false);
-  const [retryingSync, setRetryingSync] = useState(false);
-  const reportSyncFailure = (failed: boolean) => {
+  const scratchActiveRef = useRef(false);
+  const reportSyncFailure = (failed: boolean, manual = false) => {
+    const firstFailure = !syncFailedRef.current;
     syncFailedRef.current = failed;
-    setSyncFailed(failed);
+    if (failed && (firstFailure || manual) && !scratchActiveRef.current) {
+      setToast({ message: t('sync.recovery_notice'), variant: 'error', id: Date.now() });
+    } else if (!failed) {
+      setToast(current => current?.message === t('sync.recovery_notice') ? undefined : current);
+    }
   };
   const [composerFocusRequest, requestComposerFocus] = useState(0);
   const [noteFocusRequest,requestNoteFocus]=useState(0);
   const [showScratchpad, setShowScratchpad] = useState(false);
+  scratchActiveRef.current = showScratchpad;
   const [scratchpadMounted,setScratchpadMounted]=useState(false);
   const [scratchSearch,setScratchSearch]=useState<{text?:string;nonce:number}>();
   const selectScratchSearch=useCallback((text?:string)=>{setScratchpadMounted(true);setShowScratchpad(true);setShowSearch(false);setScratchSearch({text,nonce:Date.now()});setSearchTarget(null);},[]);
@@ -190,7 +195,7 @@ export const MessageListView: React.FC = () => {
     return () => { saved?.(); failed?.(); };
   }, [t]);
 
-  const fetchData = async (state?: SyncState) => {
+  const fetchData = async (state?: SyncState, manual = false) => {
     const revision = ++fetchRevision.current;
     const previousState = confirmedSyncState.current;
     const reset = state && previousState && (state.latestMessage ?? '') < (previousState.latestMessage ?? '');
@@ -217,7 +222,7 @@ export const MessageListView: React.FC = () => {
       if (categoriesChanged) setCategories(categoriesRes.categories);
       if (!state || !previousState || state.access !== previousState.access) {
         if (await refreshAccessStatus() === false) {
-          if (revision === fetchRevision.current && token === localStorage.getItem('authToken')) reportSyncFailure(true);
+          if (revision === fetchRevision.current && token === localStorage.getItem('authToken')) reportSyncFailure(true, manual);
           return false;
         }
       }
@@ -251,7 +256,7 @@ export const MessageListView: React.FC = () => {
       reportSyncFailure(false);
       return true;
     } catch (error) {
-      if (revision === fetchRevision.current && token === localStorage.getItem('authToken') && !(error instanceof DOMException && error.name === 'AbortError')) reportSyncFailure(true);
+      if (revision === fetchRevision.current && token === localStorage.getItem('authToken') && !(error instanceof DOMException && error.name === 'AbortError')) reportSyncFailure(true, manual);
       console.error(error);
       return false;
     } finally {
@@ -262,7 +267,6 @@ export const MessageListView: React.FC = () => {
 
   useEffect(() => {
     reportSyncFailure(false);
-    setRetryingSync(false);
     didRestorePreferencesRef.current = false;
     messageCheckpoint.current = null;
     setMessages([]); setShowSearch(false); setSearchTarget(null); setSearchQuery('');
@@ -364,11 +368,8 @@ export const MessageListView: React.FC = () => {
     if(showScratchpad){window.dispatchEvent(new Event('synca:scratch-refresh'));return;}
     // Keep in-flight category edits/order and concurrent sync responses authoritative.
     if (pendingFetches.current || categoryWritePending.current || categoryDragPending.current) return;
-    setRetryingSync(true);
-    try {
-      if (!await fetchData()) return;
-      setToast({ message: t('message_list.sync_success', 'Synced') });
-    } finally { if (token === localStorage.getItem('authToken')) setRetryingSync(false); }
+    if (!await fetchData(undefined, true)) return;
+    setToast({ message: t('message_list.sync_success', 'Synced') });
   };
 
   const buildCategoryManagerRows = () =>
@@ -834,10 +835,6 @@ export const MessageListView: React.FC = () => {
             {!showScratchpad && !showCollections && <button className="header-btn" disabled={!completed.length || clearing} onClick={requestClearCompleted} aria-label={t('message_list.clear_completed')} {...shortcutAttributes('clear-completed', t('message_list.clear_completed'))}><BroomIcon size={18} /></button>}
           </div>
         </header>
-        {!showScratchpad && syncFailed && <div className="sync-recovery-notice">
-          <span role="status">{t('sync.recovery_notice')}</span>
-          <button type="button" disabled={retryingSync} onClick={() => void handleRefresh()}>{t(retryingSync ? 'sync.recovery_retrying' : 'sync.recovery_retry')}</button>
-        </div>}
         {scratchpadMounted&&<div className="scratch-panel" style={{display:showScratchpad?'flex':'none',flex:1,minHeight:0}}>{userId?<React.Suspense fallback={<AppLoading contained/>}><Scratchpad key={userId} account={userId} active={showScratchpad} focusRequest={noteFocusRequest} searchText={scratchSearch?.text} searchNonce={scratchSearch?.nonce}/></React.Suspense>:<AppLoading contained/>}</div>}
         {!showScratchpad && <>
           <div className="message-list" ref={listRef} onScroll={recordScroll} tabIndex={-1} role="region" aria-label={heading}>

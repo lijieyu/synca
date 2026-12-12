@@ -196,23 +196,6 @@ struct MessageListView: View {
             rootContent
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 4) {
-                if syncManager.syncFailed && !syncManager.showingScratchpad {
-                    HStack(spacing: 12) {
-                        Text("sync.recovery_notice").font(.footnote).fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                        Button {
-                            Task { await syncManager.refresh() }
-                        } label: {
-                            Text(syncManager.isRefreshing ? "sync.recovery_retrying" : "sync.recovery_retry")
-                                .font(.footnote).frame(minHeight: 44)
-                        }
-                        .disabled(syncManager.isRefreshing)
-                    }
-                    .padding(.horizontal, 16)
-                    .foregroundStyle(.secondary)
-                    .background(.regularMaterial)
-                    .accessibilityElement(children: .contain)
-                }
                 #if os(macOS)
                 if let progress = syncManager.uploadProgress {
                     HStack(spacing: 12) {
@@ -457,15 +440,6 @@ struct MessageListView: View {
         }
         .onChange(of: syncManager.unclearedCount) { _ in
             self.updateBadge()
-        }
-        .onChange(of: syncManager.syncFailed) { failed in
-            #if os(iOS)
-            if failed && !syncManager.showingScratchpad && UIApplication.shared.applicationState == .active {
-                UINotificationFeedbackGenerator().notificationOccurred(.warning)
-                UIAccessibility.post(notification: .announcement,
-                    argument: String(syncaLocalized: "sync.recovery_notice"))
-            }
-            #endif
         }
         .onChange(of: syncManager.sessionExpired) { expired in
             if expired {
