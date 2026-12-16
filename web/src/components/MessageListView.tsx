@@ -828,7 +828,7 @@ export const MessageListView: React.FC = () => {
               </p>
             ))}
           </div>
-          {showScratchpad&&<div id="scratch-header-formats"/>}
+          <div id="scratch-header-formats"/>
           <div className="header-actions">
             <span id="scratch-header-tools" className="scratch-header-tools" style={{display:showScratchpad?'flex':'none'}}/>
             <button className="header-btn search-trigger" data-pointer-opened={searchPointerOpened} onPointerDown={() => setSearchPointerOpened(true)} onKeyDown={() => setSearchPointerOpened(false)} onClick={() => setShowSearch(true)} aria-label={t('search.title')} {...shortcutAttributes('search', t('search.title'))}><Search size={18} strokeWidth={1.7} /></button>
