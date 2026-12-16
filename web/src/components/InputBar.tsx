@@ -9,6 +9,8 @@ import { ImagePlus, Paperclip, X, RotateCcw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { pasteRichList } from '../utils/richListMarkdown';
 import { MESSAGE_TEXT_LIMIT, messageTextLength } from '../utils/messageText';
+import {RecordDialog} from './RecordDialog';
+import {Maximize2} from 'lucide-react';
 import { Toast } from './Toast';
 import { PlanDialog } from './PlanDialog';
 import { useAuth } from '../contexts/AuthContext';
@@ -56,6 +58,9 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
   const tooManyImages = images.length > MAX_DRAFT_IMAGES;
   const activeScope = useRef<string|null>(isActive ? scope : null);
   React.useLayoutEffect(()=>{ activeScope.current=isActive ? scope : null; },[scope,isActive]);
+  const [expandedScope,setExpandedScope]=useState<string|null>(null);
+  const expanded=isActive&&expandedScope===scope;
+  useEffect(()=>{if(!expanded)setExpandedScope(null);},[expanded]);
   const [isSending, setIsSending] = useState(false);
   const [toastErrorKey, setToastErrorKey] = useState<string>();
   const [limitReason, setLimitReason] = useState<'upload' | 'quota' | null>(null);
@@ -289,11 +294,29 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
   const transfer = transferProgress(isSending, progress);
   const canSend = hasContent && !isSending && !overLimit && !tooManyImages;
 
+  const previews=images.length>0&&<ul className="composer-images">{images.map((file,index)=>
+    <ComposerImage key={index} file={file} disabled={isSending} onRemove={()=>{
+      retireRetry(scope);
+      imageDrafts.remove(scope,index);
+      if(!expanded)textareaRef.current?.focus({preventScroll:true});
+    }}/>)}</ul>;
+  const collapse=()=>{
+    setExpandedScope(null);
+    requestAnimationFrame(()=>{
+      if(activeScope.current===scope&&!document.querySelector('[aria-modal=true]'))textareaRef.current?.focus({preventScroll:true});
+    });
+  };
+
   return (
     <>
+      {expanded&&<RecordDialog composing value={text} count={characterCount} imageCount={images.length}
+        busy={isSending} disabled={isSending} canSubmit={canSend} onClose={collapse}
+        onSubmit={()=>{collapse();void handleSendText();}} onImages={stageImages}
+        onChange={value=>{retireRetry(scope);drafts.set(scope,value,value.length,value.length);}}>
+        {previews}
+      </RecordDialog>}
       <div className="input-bar">
-        {images.length>0 && <ul className="composer-images">{images.map((file,index)=><ComposerImage key={index} file={file} disabled={isSending}
-          onRemove={()=>{retireRetry(scope);imageDrafts.remove(scope,index);textareaRef.current?.focus({preventScroll:true});}}/>)}</ul>}
+        {!expanded&&previews}
         <div className="input-shell">
           <div className="photo-upload">
             <ImagePlus size={24} />
@@ -337,6 +360,10 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
             rows={1}
           />
 
+          <button type="button" className="expand-record" disabled={isSending} aria-haspopup="dialog"
+            aria-label={t('format.expand')} title={t('format.expand')} onClick={()=>setExpandedScope(scope)}>
+            <Maximize2 size={17}/>
+          </button>
           <div className="composer-transfer-tools" ref={transferStatusRef}>
             {progress !== null && <button type="button" aria-label={t('common.cancel')} title={t('common.cancel')}
               onClick={() => uploadController.current?.abort()}><X size={18}/></button>}

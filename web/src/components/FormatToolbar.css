@@ -1,0 +1,40 @@
+.format-bar {
+ display:flex; align-items:center; gap:2px; color:var(--text-secondary);
+ padding:6px 8px; background:var(--panel-bg-color); border-bottom:1px solid var(--border-color);
+ overflow-x:auto; scrollbar-width:thin; -webkit-app-region:no-drag;
+}
+.format-bar > span { flex:none; width:1px; height:16px; margin:0 5px; background:var(--border-color) }
+.format-bar button,.format-style select {
+ display:grid; place-items:center; flex:none; height:30px; width:30px; border:0; border-radius:6px;
+ padding:0; color:inherit; background:transparent; cursor:pointer; font:inherit; font-size:13px;
+}
+.format-bar button:disabled,.format-style select:disabled {opacity:.4;cursor:default}
+.format-bar button:enabled:hover,.format-style select:enabled:hover {background:var(--desktop-hover,var(--selection-bg));color:var(--text-main)}
+.format-bar button[aria-pressed=true] {color:var(--accent-color); background:var(--selection-bg)}
+.format-style {position:relative;flex:none}
+.format-style select {appearance:none;display:block;width:auto;padding:0 23px 0 7px;color:var(--text-main)}
+.format-style svg {position:absolute;right:5px;top:9px;pointer-events:none}
+.format-link input {flex:1;min-width:0;border:0;background:transparent;color:var(--text-main);font:inherit;padding:4px 8px}
+.format-bar :is(button,select,input):focus-visible {outline:2px solid var(--accent-color);outline-offset:-2px}
+.scratch-header-tools .header-btn[aria-pressed=true] {color:var(--accent-color);background:var(--selection-bg)}
+#scratch-header-formats:empty {display:none}
+@media(min-width:640px){
+ .header:has(#scratch-header-formats:not(:empty)) .stream-heading {flex:0 1 auto;flex-wrap:nowrap}
+ #scratch-header-time .scratch-sync-warning:not([data-visible=true]) {display:none}
+ #scratch-header-formats {flex:1;min-width:32px;display:flex;justify-content:center;position:relative;z-index:5}
+ .win-window #scratch-header-formats {margin-right:26px}
+ #scratch-header-formats .format-bar {position:relative;overflow:visible;border:0;background:transparent;padding:0}
+ #scratch-header-formats .format-overflow,#scratch-header-formats .format-link {
+  position:absolute;top:calc(100% + 8px);right:0;display:flex;align-items:center;gap:2px;
+  background:var(--panel-bg-color);border:1px solid var(--border-color);border-radius:10px;
+  box-shadow:0 5px 20px #0002;padding:6px;-webkit-app-region:no-drag;
+ }
+ #scratch-header-formats .format-overflow {flex-wrap:wrap;width:max-content;max-width:244px}
+ #scratch-header-formats .format-link {width:300px;top:22px;right:50%;transform:translateX(50%)}
+}
+@media(min-width:640px) and (max-width:900px){
+ .header:has(#scratch-header-formats:not(:empty)) .scratch-save-status {min-width:0}
+ .header:has(#scratch-header-formats:not(:empty)) .scratch-save-status > :first-child {display:none}
+ #scratch-header-formats .format-overflow {right:50%;transform:translateX(50%)}
+}
+@media(max-width:639px){.scratch-format-toggle,#scratch-header-formats {display:none}}

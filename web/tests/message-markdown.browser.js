@@ -50,15 +50,15 @@ async (page) => {
     if (await long.locator('.message-expand').getAttribute('aria-expanded') !== 'true') throw new Error('expand failed');
     await long.locator('.message-expand').click();
     await first.getByRole('button', {name:'编辑文本', exact:true}).click();
-    if (await p.locator('.message-editor-input').inputValue() !== source) throw new Error('editor changed source');
+    if (await p.locator('.message-editor-input strong').innerText() !== '设计评审') throw new Error('editor lost formatting');
     const paste = async (selector, withFile=false) => p.locator(selector).evaluate((el, withFile) => {
-      el.focus();el.setSelectionRange(0,el.value.length);
+      el.focus();if(el.isContentEditable)getSelection().selectAllChildren(el);else el.setSelectionRange(0,el.value.length);
       const data=new DataTransfer();data.setData('text/plain','one\nchild');data.setData('text/html','<ul><li>one<ul><li>child</li></ul></li></ul>');
       if(withFile)data.items.add(new File(['fixture'],'notes.txt',{type:'text/plain'}));
       el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));
     }, withFile);
     await paste('.message-editor-input');
-    await p.waitForFunction(() => document.querySelector('.message-editor-input').value === '- one\n  - child');
+    await p.waitForFunction(() => document.querySelector('.message-editor-input li li')?.textContent === 'child');
     await p.getByRole('button', {name:'取消', exact:true}).click();
     await p.getByRole('button', {name:/放弃/, exact:false}).last().click();
     await paste('.input-bar textarea');

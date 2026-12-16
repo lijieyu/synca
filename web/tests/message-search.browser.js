@@ -16,12 +16,12 @@ async (page) => {
  for(const id of ['text74','text10']) {
   await p.locator('[data-message-id="'+id+'"] button[aria-label="编辑文本"]').click();
   const editor=p.locator('.message-editor-input');await editor.waitFor();
-  assert(await editor.evaluate(el=>el.selectionStart===el.value.length&&el.selectionEnd===el.value.length),'editor caret did not open at end');
+  await p.waitForFunction(()=>{const el=document.querySelector('.message-editor-input'),sel=getSelection();return document.activeElement===el&&sel.isCollapsed&&sel.anchorNode===el.lastElementChild.lastChild&&sel.anchorOffset===sel.anchorNode.length;});
   assert(await editor.evaluate(el=>el.scrollHeight-el.clientHeight-el.scrollTop<2),'editor final line is hidden');
   await p.waitForTimeout(300);await p.screenshot({path:'/tmp/synca-round2-editor-'+id+'.png'});
-  await editor.press('Home');const caret=await editor.evaluate(el=>el.selectionStart);
+  await editor.press('Home');const caret=await editor.evaluate(()=>getSelection().anchorOffset);
   await editor.dispatchEvent('compositionstart');await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await p.waitForTimeout(150);
-  assert(await editor.evaluate(el=>el.selectionStart)===caret,'editor rerender stole composing caret');
+  assert(await editor.evaluate(()=>getSelection().anchorOffset)===caret,'editor rerender stole composing caret');
   await editor.dispatchEvent('compositionend');await p.getByRole('button',{name:'取消',exact:true}).click();
  }
  const trigger=p.getByRole('button',{name:'搜索记录',exact:true});
