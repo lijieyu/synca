@@ -46,17 +46,20 @@ export default async (page, { desktop, screenshot }) => {
   await bubble.locator('input[aria-label="同步"]:checked').waitFor();
   check(await bubble.locator('.message-expand').getAttribute('aria-expanded') === 'true', 'toggle collapsed message');
   check(await task.evaluate(el => el === document.activeElement), 'toggle lost keyboard focus');
-  const checkedSource = source.replace('- [ ] 同步', '- [x] 同步');
   if(screenshot) await page.screenshot({path:screenshot});
   await bubble.getByRole('button',{name:'编辑文本',exact:true}).click();
   const editor=page.locator('.message-editor-input');
-  check(await editor.inputValue()===checkedSource,'editor source');
-  const amended=checkedSource.replace('~~草案~~','~~已归档~~');
-  await editor.fill(amended); await editor.press('Control+Enter');
+  await editor.locator('s').waitFor();
+  check(await editor.locator('input:checked').count()===2,'checked tasks in editor');
+  check(await editor.locator('s').innerText()==='草案','strikethrough in editor');
+  await editor.locator('s').selectText();
+  await page.keyboard.insertText('已归档');
+  await editor.press('Control+Enter');
   await editor.waitFor({state:'detached'});
   await page.reload();
   await page.locator('.message-markdown del').filter({hasText:'已归档'}).waitFor();
   await bubble.getByRole('button',{name:'编辑文本',exact:true}).click();
-  check(await editor.inputValue()===amended,'saved source after reload');
+  check(await editor.locator('s').innerText()==='已归档','saved strike after reload');
+  check(await editor.locator('input:checked').count()===2&&await editor.locator('table').count()===1,'tasks and table after reload');
   await page.getByRole('button',{name:'取消',exact:true}).click();
 }

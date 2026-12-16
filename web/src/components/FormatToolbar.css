@@ -1,0 +1,21 @@
+.format-bar {
+ display:flex; align-items:center; gap:2px; color:var(--text-secondary);
+ padding:6px 8px; background:var(--panel-bg-color); border-bottom:1px solid var(--border-color);
+ overflow-x:auto; scrollbar-width:thin; -webkit-app-region:no-drag;
+}
+.format-bar > span { flex:none; width:1px; height:16px; margin:0 5px; background:var(--border-color) }
+.format-bar button,.format-style select {
+ display:grid; place-items:center; flex:none; height:30px; width:30px; border:0; border-radius:6px;
+ padding:0; color:inherit; background:transparent; cursor:pointer; font:inherit; font-size:13px;
+}
+.format-bar button:disabled,.format-style select:disabled {opacity:.4;cursor:default}
+.format-bar button:enabled:hover,.format-style select:enabled:hover {background:var(--desktop-hover,var(--selection-bg));color:var(--text-main)}
+.format-bar button[aria-pressed=true] {color:var(--accent-color); background:var(--selection-bg)}
+.format-style {position:relative;flex:none}
+.format-style select {appearance:none;display:block;width:auto;padding:0 23px 0 7px;color:var(--text-main)}
+.format-style svg {position:absolute;right:5px;top:9px;pointer-events:none}
+.format-link input {flex:1;min-width:0;border:0;background:transparent;color:var(--text-main);font:inherit;padding:4px 8px}
+.format-bar :is(button,select,input):focus-visible {outline:2px solid var(--accent-color);outline-offset:-2px}
+.scratch-content .format-bar {position:sticky;top:0;z-index:3;padding-inline:max(16px,calc((100% - var(--stream-max-width,760px))/2));background:var(--bg-color)}
+.scratch-header-tools .header-btn[aria-pressed=true] {color:var(--accent-color);background:var(--selection-bg)}
+@media(max-width:639px){.scratch-format-toggle,.scratch-content .format-bar {display:none}}

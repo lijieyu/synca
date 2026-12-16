@@ -1,7 +1,8 @@
+import {FormatToolbar} from './FormatToolbar';
 import {NoteStatistics} from './NoteStatistics';
 import {createPortal} from 'react-dom';
 import {imageRowDrop} from '../utils/imageDropTarget';
-import {forwardRef,useEffect,useImperativeHandle,useRef,useState} from 'react';
+import {forwardRef,useEffect,useLayoutEffect,useImperativeHandle,useRef,useState} from 'react';
 import {EditorContent,NodeViewWrapper,ReactNodeViewRenderer,useEditor,type NodeViewProps} from '@tiptap/react';
 import {Slice} from '@tiptap/pm/model';
 import {TextSelection} from '@tiptap/pm/state';
@@ -28,6 +29,8 @@ interface Props {
  onError:(error:unknown)=>void;
  disabled?:boolean;
  showStatistics?:boolean;
+ showFormats?:boolean;
+ record?:{countId:string;overLimit:boolean;submit:()=>void};
  focusRequest?:number;
  label:string;
  placeholder:string;
@@ -149,11 +152,11 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
  }
 
  const editor=useEditor({
-  extensions:[...editorExtensions(t('message_task.label')).map(extension=>extension.name==='ownedImage'?OwnedImage.extend({addNodeView(){return ReactNodeViewRenderer(ImageView);}}):extension),NoteSearch,NotePlaceholder.configure({headingLabel:level=>headingLabel.current(level)})],
+  extensions:[...editorExtensions(t('message_task.label')).map(extension=>!props.record&&extension.name==='ownedImage'?OwnedImage.extend({addNodeView(){return ReactNodeViewRenderer(ImageView);}}):extension),NoteSearch,NotePlaceholder.configure({headingLabel:level=>headingLabel.current(level)})],
   content:initialDocument,
   editable:!props.disabled,
   editorProps:{
-   attributes:{class:'message-markdown scratch-editor',role:'textbox','aria-multiline':'true','aria-label':props.label,'data-placeholder':props.placeholder,spellcheck:'true'},
+   attributes:{class:'message-markdown scratch-editor'+(props.record?' message-editor-input':''),...(props.record?{'data-initial-focus':'','aria-describedby':props.record.countId,'aria-invalid':String(props.record.overLimit)}:{}),role:'textbox','aria-multiline':'true','aria-label':props.label,'data-placeholder':props.placeholder,spellcheck:'true'},
    // Keep the default HTML clipboard payload; plain-text destinations receive Markdown.
    clipboardTextSerializer:slice=>{
     const content=slice.content.toJSON() as EditorNode[]|null;
@@ -161,6 +164,15 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
     return editorToMarkdown({type:'doc',content:slice.content.firstChild?.isInline?[{type:'paragraph',content}]:content},{clipboard:true});
    },
    handlePaste:(view,event)=>{
+    if(latest.current.record){
+     const files=[...event.clipboardData?.files??[]].filter(file=>file.type.startsWith('image/'));
+     if(files.length){
+      void upload(files);
+      const text=event.clipboardData?.getData('text/plain');
+      if(text)view.dispatch(view.state.tr.insertText(text).scrollIntoView());
+      return true;
+     }
+    }
     if(view.state.selection.$from.parent.type.spec.code)return false;
     // Let ProseMirror restore its own open slice instead of reparsing its Markdown
     // fallback as a whole document (which can change partial-list nesting).
@@ -178,11 +190,17 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
     return false;
    },
    handleKeyDown:(view,event)=>{
+    if(latest.current.record&&event.key==='Enter'&&(event.metaKey||event.ctrlKey)){
+     if(event.isComposing||view.composing||event.keyCode===229)return false;
+     latest.current.record.submit();
+     return true;
+    }
     const at=view.state.selection.$from;
     if(event.key==='Enter'&&!event.metaKey&&!event.ctrlKey&&Array.from({length:at.depth},(_,i)=>at.node(i+1).type.name).some(n=>n==='tableCell'||n==='tableHeader')){view.dispatch(view.state.tr.insertText('\n'));return true;}
     return false;
    },
    handleClick:(view,pos,event)=>{
+    if(!view.editable)return false;
     if(!(event.target instanceof HTMLInputElement)||event.target.type!=='checkbox')return false;
     const at=view.state.doc.resolve(pos);
     for(let d=at.depth;d>0;d--)if(at.node(d).type.name==='listItem'&&typeof at.node(d).attrs.checked==='boolean'){
@@ -207,6 +225,11 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
     return true;
    },
   },
+  onCreate:({editor})=>{
+   if(!latest.current.record||editor.isDestroyed)return;
+   const dialog=editor.view.dom.closest("[role=dialog]");
+   if(dialog&&(document.activeElement===dialog||document.activeElement===document.body))editor.view.focus();
+  },
   onTransaction:({transaction,editor})=>{
    for(const pending of uploads.current)pending.pos=transaction.mapping.map(pending.pos,1);
    if(dragged.current!==null){const mapped=transaction.mapping.mapResult(dragged.current,1);if(mapped.deleted){finishDrag();editor.view.dom.removeAttribute('data-image-dragging');}else dragged.current=mapped.pos;}
@@ -230,6 +253,18 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
    const chain=editor.chain();if(!latest.current.disabled)chain.focus();chain.insertContentAt(Math.min(pending.pos,editor.state.doc.content.size),{type:'imageRow',content:assets.map(asset=>({type:'ownedImage',attrs:{src:`synca-image:${asset.id}`,alt:asset.fileName??'',title:null}}))}).run();
   }catch(error){if(!editor.isDestroyed)latest.current.onError(error);}finally{uploads.current.delete(pending);}
  }
+ // Set the initial caret synchronously so delayed autofocus cannot replace a new selection.
+ const recordMode=Boolean(props.record);
+ useLayoutEffect(()=>{
+  if(!recordMode||!editor||editor.isDestroyed)return;
+  const view=editor.view;
+  view.dispatch(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)).setMeta('addToHistory',false));
+  view.focus();
+  view.dom.scrollTop=view.dom.scrollHeight;
+ },[editor,recordMode]);
+ useEffect(()=>{
+  surface.current?.querySelector('.message-editor-input')?.setAttribute('aria-invalid',String(props.record?.overLimit));
+ },[editor,props.record?.overLimit]);
  const revealMatch=()=>requestAnimationFrame(()=>{
   if(!editor||editor.isDestroyed)return;
   const scope=editor.view.dom.closest('.scratchpad'),overlay=scope?.querySelector<HTMLElement>('.scratch-searchbar'),scroller=scope?.querySelector<HTMLElement>('.scratch-content');
@@ -294,5 +329,11 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
   window.addEventListener('blur',stop);document.addEventListener('dragend',stop);document.addEventListener('keydown',escape);
   return()=>{document.removeEventListener('pointerdown',resetClick,true);document.removeEventListener('click',click,true);finishDrag(false);clearDragging();window.removeEventListener('blur',stop);document.removeEventListener('dragend',stop);document.removeEventListener('keydown',escape);};
  },[editor]);
- return <div ref={surface} className={`scratch-editor-surface${props.showStatistics?' scratch-editor-with-statistics':''}`}>{createPortal(<div ref={dropIndicator} className="scratch-image-drop-indicator" aria-hidden="true"/>,document.body)}<EditorContent editor={editor}/>{props.showStatistics&&!props.disabled&&editor&&<NoteStatistics editor={editor}/>}<input ref={fileInput} type="file" accept="image/*" multiple hidden onChange={event=>{void upload([...event.target.files??[]]);event.target.value='';}}/></div>;
+ return <div ref={surface} className={`scratch-editor-surface${props.showStatistics?' scratch-editor-with-statistics':''}`}>
+  {createPortal(<div ref={dropIndicator} className="scratch-image-drop-indicator" aria-hidden="true"/>,document.body)}
+  {props.showFormats&&editor&&<FormatToolbar editor={editor} disabled={props.disabled}/>}
+  <EditorContent editor={editor}/>
+  {props.showStatistics&&!props.disabled&&editor&&<NoteStatistics editor={editor}/>}
+  {!props.record&&<input ref={fileInput} type="file" accept="image/*" multiple hidden onChange={event=>{void upload([...event.target.files??[]]);event.target.value='';}}/>}
+ </div>;
 });
