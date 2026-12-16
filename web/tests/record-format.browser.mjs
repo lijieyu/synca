@@ -13,7 +13,16 @@ try {
   await page.locator('[data-category-id=work]').click();
   const input=page.locator('.input-shell textarea'),expand=page.locator('.expand-record');
   const field=page.locator('.message-editor-input');
-  const format=name=>page.locator('.format-bar:visible [data-format="'+name+'"]').click();
+  const format=async name=>{
+   const tools=page.locator('.format-bar:visible');
+   const action=tools.locator('[data-format="'+name+'"]');
+   if(!await action.count())await tools.locator('[aria-expanded]').click();
+   await action.click();
+  };
+  const primary=async tools=>{
+   await tools.locator('[data-format=rule]').waitFor();
+   assert.deepEqual(await tools.locator('[data-format]').evaluateAll(items=>items.map(item=>item.dataset.format)),['bold','bullet','ordered','task','quote','rule']);
+  };
   const source='## 项目计划\n\n- 确认设计\n- 完成验收';
   await input.fill(source);
   const box=await input.boundingBox();
@@ -23,6 +32,7 @@ try {
   assert.equal(await field.locator('li').count(),2);
   await page.waitForTimeout(300);
   assert.equal(await field.evaluate(el=>el===document.activeElement?"focused":document.activeElement.className),"focused");
+  await primary(page.locator('.message-text-editor .format-bar'));
   await page.screenshot({path:'/tmp/record-format-'+dark+'.png'});
   await page.keyboard.press('Escape');
   assert.equal(await input.inputValue(),source);
@@ -39,14 +49,37 @@ try {
   await field.locator('li input').click();
   await page.keyboard.press('Escape');
   assert.match(await input.inputValue(),/^- \[x\] /);
-  for(let level=1;level<=6;level++){
+  const checkHeadingMenu=async select=>{
+   await select.waitFor();
+   assert.deepEqual(await select.locator('option:not([hidden])').evaluateAll(options=>options.map(o=>o.value)),['0','1','2','3','4']);
+  };
+  for(let level=1;level<=4;level++){
    await input.fill('标题层级');
    await expand.click();await field.waitFor();
+   await checkHeadingMenu(page.locator('.format-style select'));
    await page.locator('.format-style select').selectOption(String(level));
    await field.locator('h'+level).waitFor();
    await page.keyboard.press('Escape');
    assert.equal((await input.inputValue()).trimEnd(),'#'.repeat(level)+' 标题层级');
    await expand.click();await field.locator('h'+level).waitFor();
+   await page.keyboard.press('Escape');
+  }
+  for(const level of [5,6]){
+   const markdown='#'.repeat(level)+' 深层标题';
+   await input.fill(markdown);
+   await expand.click();
+   await field.locator('h'+level).click();
+   const select=page.locator('.message-text-editor .format-style select');
+   await checkHeadingMenu(select);
+   assert.equal(await select.inputValue(),String(level));
+   await page.keyboard.press('End');
+   await page.keyboard.insertText('更新');
+   await page.keyboard.press('Escape');
+   assert.equal((await input.inputValue()).trimEnd(),markdown+'更新');
+   await expand.click();
+   await field.locator('h'+level).click();
+   await select.selectOption('0');
+   await field.locator('p').filter({hasText:'深层标题更新'}).waitFor();
    await page.keyboard.press('Escape');
   }
   await input.fill('链接文字');
@@ -88,10 +121,27 @@ try {
   await page.locator('.input-bar .composer-image img').waitFor();
   await page.getByRole('button',{name:/^(便笺|Scratchpad)$/}).click();
   const note=page.locator('.scratch-content h2');
+  await note.waitFor();
   const initialY=(await note.boundingBox()).y;
-  await page.locator('.scratch-format-toggle').click();
   const bar=page.locator('#scratch-header-formats .format-bar');
-  await bar.locator('select').waitFor();
+  await primary(bar);
+  const toggle=page.locator('.scratch-format-toggle');
+  const reopen=async()=>{
+   await page.reload();
+   await page.getByRole('button',{name:/^(便笺|Scratchpad)$/}).click();
+   await toggle.waitFor();
+  };
+  await toggle.click();
+  await reopen();
+  assert.equal(await toggle.getAttribute('aria-pressed'),'false');
+  await toggle.click();
+  await reopen();
+  await primary(bar);
+  await page.locator('[data-category-id=work]').click();
+  await bar.waitFor({state:'detached'});
+  await page.getByRole('button',{name:/^(便笺|Scratchpad)$/}).click();
+  await primary(bar);
+  await note.waitFor();
   assert.equal((await note.boundingBox()).y,initialY);
   for(const width of [1280,860,640]){
    await page.setViewportSize({width,height:500});
@@ -114,11 +164,13 @@ try {
   await page.locator('.scratch-format-toggle').click();
   assert.equal(await page.locator('#scratch-header-formats .format-bar').count(),0);
   await page.locator('.scratch-format-toggle').click();
-  for(let level=1;level<=6;level++){
+  await bar.locator('select').waitFor();
+  await checkHeadingMenu(bar.locator('select'));
+  for(let level=1;level<=4;level++){
    await page.locator('#scratch-header-formats .format-style select').selectOption(String(level));
    await page.locator('.scratch-content h'+level).filter({hasText:'项目配置'}).waitFor();
   }
-  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('fixture.r3.cloud:acceptance-editor-r3')||'{}').content?.startsWith('###### 项目配置'));
+  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('fixture.r3.cloud:acceptance-editor-r3')||'{}').content?.startsWith('#### 项目配置'));
   await page.getByRole('button',{name:/^(资料库|Library)$/}).click();
   await page.setViewportSize({width:640,height:500});
   await expand.click();await field.waitFor();

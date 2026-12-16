@@ -10,6 +10,8 @@ import {Toast} from './Toast';
 import {ScratchSyncCoordinator,ScratchFailureWindow,editedScratchDraft,type ScratchSyncFeedback} from '../utils/scratchSync';
 import './Scratchpad.css';
 
+const toolbarKey='synca:preferences:scratch-format-expanded';
+
 export function Scratchpad({account,searchText,searchNonce,active=true,focusRequest=0}:{account:string;focusRequest?:number;searchText?:string;searchNonce?:number;active?:boolean}) {
  const {t,i18n}=useTranslation();const key=`synca:scratchpad:v1:${account}`;
  const writer=useRef(crypto.randomUUID());const session=useRef(localStorage.getItem('authToken'));
@@ -110,8 +112,15 @@ export function Scratchpad({account,searchText,searchNonce,active=true,focusRequ
  const savedTime=date&&!Number.isNaN(date.valueOf())?new Intl.DateTimeFormat(i18n.language,{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).format(date):null;
  const timestamp=<span className="scratch-save-status" title={t('scratch.last_updated')}>{savedTime?<time dateTime={draft.updatedAt??undefined}>{savedTime}</time>:<span aria-hidden="true">—</span>}<span className="scratch-sync-warning" data-visible={networkWarning&&!error} role={networkWarning&&!error?'status':undefined} aria-hidden={!networkWarning||Boolean(error)} title={t('scratch.offline')} aria-label={t('scratch.offline')}><AlertCircle size={13}/><span>{t('scratch.sync_delayed')}</span></span></span>;
  const [formatHost,setFormatHost]=useState<HTMLElement|null>(null);
- const [showFormats,setShowFormats]=useState(false);
- const header=<><button type="button" className="header-btn scratch-format-toggle" aria-pressed={showFormats} title={t('format.tools')} aria-label={t('format.tools')} onMouseDown={e=>e.preventDefault()} onClick={()=>setShowFormats(value=>!value)}><CaseSensitive size={20}/></button><button type="button" className="header-btn" disabled={uploading} onClick={()=>editor.current?.chooseImages()} aria-label={t(uploading?'scratch.uploading':'scratch.image')} title={t('scratch.image')}><ImagePlus size={18}/></button></>;
+ const [showFormats,setShowFormats]=useState(()=>{
+  try{return localStorage.getItem(toolbarKey)!=='false';}catch{return true;}
+ });
+ function toggleFormats(){
+  const expanded=!showFormats;
+  setShowFormats(expanded);
+  try{localStorage.setItem(toolbarKey,String(expanded));}catch{/* Keep the in-memory choice when storage is unavailable. */}
+ }
+ const header=<><button type="button" className="header-btn scratch-format-toggle" aria-pressed={showFormats} title={t('format.tools')} aria-label={t('format.tools')} onMouseDown={e=>e.preventDefault()} onClick={toggleFormats}><CaseSensitive size={20}/></button><button type="button" className="header-btn" disabled={uploading} onClick={()=>editor.current?.chooseImages()} aria-label={t(uploading?'scratch.uploading':'scratch.image')} title={t('scratch.image')}><ImagePlus size={18}/></button></>;
  return <section className="scratchpad" aria-label={t('scratch.title')}>
   {timeHost?createPortal(timestamp,timeHost):null}
   {headerHost?createPortal(header,headerHost):<header className="scratch-inline-header">{timestamp}{header}</header>}
@@ -125,7 +134,7 @@ export function Scratchpad({account,searchText,searchNonce,active=true,focusRequ
    <button type="button" aria-label={t('scratch.search_close')} title={t('scratch.search_close')} onClick={()=>{editor.current?.clearSearch();setQuery('');}}><X size={16}/></button>
   </div>}
   <div className="scratch-content">
-   <MarkdownEditor formatHost={showFormats?formatHost:null} showStatistics focusRequest={focusRequest} onSearchState={setSearchState} disabled={!active||!sameSession()} ref={editor} onCompositionChange={active=>{if(active)composition.current.start();else{const pending=composition.current.finish();if(alive.current&&sameSession()&&pending)conflict(pending);void syncRef.current();}}} value={draft.content} onChange={edit} onImages={upload} onError={()=>setError('scratch.editor_error')} label={t('scratch.editor')} placeholder={t('scratch.placeholder')}/></div>
+   <MarkdownEditor formatHost={active&&showFormats?formatHost:null} showStatistics focusRequest={focusRequest} onSearchState={setSearchState} disabled={!active||!sameSession()} ref={editor} onCompositionChange={active=>{if(active)composition.current.start();else{const pending=composition.current.finish();if(alive.current&&sameSession()&&pending)conflict(pending);void syncRef.current();}}} value={draft.content} onChange={edit} onImages={upload} onError={()=>setError('scratch.editor_error')} label={t('scratch.editor')} placeholder={t('scratch.placeholder')}/></div>
   {active&&toast&&<Toast message={t(toast.message)} visible onClose={()=>setToast(undefined)} variant={toast.variant}
    duration={toast.message==='scratch.local_error'||toast.message==='scratch.concurrent_notice'?5000:undefined}/>}
   {active&&resolveOpen&&remote&&<Modal title={t('scratch.concurrent_title')} message={t('scratch.concurrent_detail')} confirmText={t('scratch.use_local')} cancelText={t('scratch.keep_editing')} onConfirm={useLocal} onCancel={()=>setResolveOpen(false)} leadingActionText={t('scratch.use_cloud')} onLeadingAction={()=>void useCloud()} size="large"><div className="scratch-comparison"><section><h3>{t('scratch.this_device')}</h3><pre>{draft.content}</pre></section><section><h3>{t('scratch.other_device')}</h3><pre>{remote.content}</pre></section></div></Modal>}

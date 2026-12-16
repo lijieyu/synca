@@ -1,7 +1,7 @@
 .format-bar {
  display:flex; align-items:center; gap:2px; color:var(--text-secondary);
  padding:6px 8px; background:var(--panel-bg-color); border-bottom:1px solid var(--border-color);
- overflow-x:auto; scrollbar-width:thin; -webkit-app-region:no-drag;
+ overflow:visible; -webkit-app-region:no-drag;
 }
 .format-bar > span { flex:none; width:1px; height:16px; margin:0 5px; background:var(--border-color) }
 .format-bar button,.format-style select {
@@ -24,17 +24,32 @@
  #scratch-header-formats {flex:1;min-width:32px;display:flex;justify-content:center;position:relative;z-index:5}
  .win-window #scratch-header-formats {margin-right:26px}
  #scratch-header-formats .format-bar {position:relative;overflow:visible;border:0;background:transparent;padding:0}
- #scratch-header-formats .format-overflow,#scratch-header-formats .format-link {
+ #scratch-header-formats .format-link {
   position:absolute;top:calc(100% + 8px);right:0;display:flex;align-items:center;gap:2px;
   background:var(--panel-bg-color);border:1px solid var(--border-color);border-radius:10px;
   box-shadow:0 5px 20px #0002;padding:6px;-webkit-app-region:no-drag;
  }
- #scratch-header-formats .format-overflow {flex-wrap:wrap;width:max-content;max-width:244px}
  #scratch-header-formats .format-link {width:300px;top:22px;right:50%;transform:translateX(50%)}
 }
 @media(min-width:640px) and (max-width:900px){
  .header:has(#scratch-header-formats:not(:empty)) .scratch-save-status {min-width:0}
  .header:has(#scratch-header-formats:not(:empty)) .scratch-save-status > :first-child {display:none}
- #scratch-header-formats .format-overflow {right:50%;transform:translateX(50%)}
+ #scratch-header-formats .format-overflow {right:-48px}
 }
 @media(max-width:639px){.scratch-format-toggle,#scratch-header-formats {display:none}}
+
+.format-more {position:relative;flex:none}
+.format-name {display:none}
+.format-overflow {
+ position:absolute;z-index:6;top:calc(100% + 6px);right:0;display:grid;gap:2px;
+ width:max-content;max-height:min(360px,60dvh);overflow:auto;padding:5px;
+ border:1px solid var(--border-color);border-radius:10px;background:var(--panel-bg-color);
+ box-shadow:0 5px 20px #0002;-webkit-app-region:no-drag;
+}
+.format-overflow button {display:flex;gap:10px;width:100%;height:32px;padding:0 10px;text-align:left}
+.format-overflow .format-name {display:inline;white-space:nowrap}
+.format-overflow .format-style select {width:100%}
+.message-text-editor .format-overflow {max-height:clamp(174px,calc(38dvh - 6px),334px)}
+@media(max-width:460px){
+ .message-text-editor .format-more {margin-left:auto}
+}

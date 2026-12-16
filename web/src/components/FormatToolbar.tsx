@@ -4,7 +4,7 @@ import {Ellipsis,Bold,Italic,Underline,Strikethrough,List,ListOrdered,ListChecks
 import {useTranslation} from 'react-i18next';
 import './FormatToolbar.css';
 
-const headingLevels=[1,2,3,4,5,6] as const;
+const menuHeadingLevels=[1,2,3,4] as const;
 
 function toggleList(editor:Editor, kind:'bullet'|'ordered'|'task'){
  const chain=editor.chain().focus();
@@ -24,17 +24,20 @@ export function FormatToolbar({editor,disabled,host}:{editor:Editor;host?:HTMLEl
  const [url,setUrl]=useState<string|null>(null);
  const [width,setWidth]=useState(0);
  const [more,setMore]=useState(false);
+ const bar=useRef<HTMLDivElement>(null);
  const trigger=useRef<HTMLButtonElement>(null);
  useEffect(()=>{
-  if(!host)return;
+  const target=host??bar.current;
+  if(!target)return;
   const observer=new ResizeObserver(([entry])=>setWidth(entry.contentRect.width));
-  observer.observe(host);
+  observer.observe(target);
   return ()=>observer.disconnect();
- },[host]);
+ },[host,url===null]);
  useEffect(()=>{
-  if(!host||(!more&&url===null))return;
+  const target=host??bar.current;
+  if(!target||(!more&&url===null))return;
   const outside=(event:Event)=>{
-   if(!host.contains(event.target as Node)){setMore(false);setUrl(null);}
+   if(target.isConnected&&!target.contains(event.target as Node)){setMore(false);setUrl(null);}
   };
   document.addEventListener('pointerdown',outside);
   document.addEventListener('focusin',outside);
@@ -53,7 +56,7 @@ export function FormatToolbar({editor,disabled,host}:{editor:Editor;host?:HTMLEl
  })});
  const button=(name:string,Icon:typeof Bold,run:()=>void,pressed?:boolean,blocked=false)=>(
   <button key={name} type="button" disabled={disabled||blocked} title={t('format.'+name)} aria-label={t('format.'+name)}
-   aria-pressed={pressed} data-format={name} onMouseDown={e=>e.preventDefault()} onClick={()=>{setMore(false);run();}}><Icon size={16}/></button>
+   aria-pressed={pressed} data-format={name} onMouseDown={e=>e.preventDefault()} onClick={()=>{setMore(false);run();}}><Icon size={16}/><span className="format-name">{t('format.'+name)}</span></button>
  );
  const chain=()=>editor.chain().focus();
  const close=()=>{setUrl(null);editor.commands.focus();};
@@ -77,12 +80,14 @@ export function FormatToolbar({editor,disabled,host}:{editor:Editor;host?:HTMLEl
  const style=<label key="style" className="format-style">
    <select aria-label={t('format.style')} value={state.level} disabled={disabled||state.cell} onChange={e=>{
     setMore(false);
-    const level=headingLevels.find(item=>item===Number(e.target.value));
+    const level=menuHeadingLevels.find(item=>item===Number(e.target.value));
     if(level)chain().setHeading({level}).run();
     else chain().setParagraph().run();
    }}>
     <option value={0}>{t('format.text')}</option>
-    {headingLevels.map(level=><option key={level} value={level}>{t('format.heading',{level})}</option>)}
+    {menuHeadingLevels.map(level=><option key={level} value={level}>{t('format.heading',{level})}</option>)}
+    {/* Reflect Markdown-only headings without offering them in the menu. */}
+    {(state.level===5||state.level===6)&&<option hidden disabled value={state.level}>{t('format.heading',{level:state.level})}</option>}
    </select><ChevronDown size={13}/>
   </label>;
  const bold=button('bold',Bold,()=>chain().toggleBold().run(),state.bold,state.block||state.code);
@@ -98,19 +103,19 @@ export function FormatToolbar({editor,disabled,host}:{editor:Editor;host?:HTMLEl
  const link=button('link',Link2,()=>setUrl(editor.getAttributes('link').href??''),state.link,state.block||state.code);
  const rule=button('rule',Minus,()=>chain().setHorizontalRule().run(),undefined,state.cell);
  const clear=button('clear',RemoveFormatting,()=>chain().unsetAllMarks().clearNodes().run());
- const groups=host
-  ? [[style],[bold,italic,underline,strike],[bullet,ordered],[code,link],[task,quote,block,rule,clear]]
-  : [[style],[bold,italic,underline,strike],[bullet,ordered,task],[quote,code,block,link,rule],[clear]];
+ const groups=[[style],[bold],[bullet,ordered,task],[quote,rule],[italic,underline,strike,link,code,block,clear]];
  // Reserve space for the widest localized heading label, separators and More.
- const visible=host?[148,292,372,452].filter(min=>width>=min).length:groups.length;
- return <div className="format-bar" role="group" aria-label={t('format.tools')} onKeyDown={event=>{
+ const visible=[148,196,308,388].filter(min=>width>=min).length;
+ return <div ref={bar} className="format-bar" role="group" aria-label={t('format.tools')} onKeyDown={event=>{
   if(more&&event.key==='Escape'){
    event.stopPropagation();event.preventDefault();setMore(false);trigger.current?.focus();
   }
  }}>
   {groups.slice(0,visible).map((group,index)=><Fragment key={index}>{index>0&&<span/>}{group}</Fragment>)}
-  {host&&<button type="button" ref={trigger} aria-expanded={more} aria-label={t('format.more')} title={t('format.more')}
-   onClick={event=>{event.currentTarget.focus();setMore(open=>!open);}}><Ellipsis size={16}/></button>}
-  {more&&<div className="format-overflow" role="group" aria-label={t('format.more')}>{groups.slice(visible).flat()}</div>}
+  <div className="format-more">
+   <button type="button" ref={trigger} aria-expanded={more} aria-label={t('format.more')} title={t('format.more')}
+   onClick={event=>{event.currentTarget.focus();setMore(open=>!open);}}><Ellipsis size={16}/></button>
+   {more&&<div className="format-overflow" role="group" aria-label={t('format.more')}>{groups.slice(visible).flat()}</div>}
+  </div>
  </div>;
 }
