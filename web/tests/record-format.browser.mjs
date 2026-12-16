@@ -87,29 +87,35 @@ try {
   assert.equal(await input.inputValue(),'*资料库配图*');
   await page.locator('.input-bar .composer-image img').waitFor();
   await page.getByRole('button',{name:/^(便笺|Scratchpad)$/}).click();
+  const note=page.locator('.scratch-content h2');
+  const initialY=(await note.boundingBox()).y;
   await page.locator('.scratch-format-toggle').click();
-  const bar=page.locator('.scratch-content .format-bar');
-  await bar.waitFor();
-  assert.equal(await bar.evaluate(el=>getComputedStyle(el).borderBottomWidth),'0px');
-  assert.equal(await bar.evaluate(el=>getComputedStyle(el).boxShadow),'none');
-  const start=await bar.locator('select').evaluate(el=>el.getBoundingClientRect().left+parseFloat(getComputedStyle(el).paddingLeft));
-  assert.ok(Math.abs(start-(await page.locator('.scratch-content h2').boundingBox()).x)<1);
-  await page.setViewportSize({width:860,height:370});
-  const pane=page.locator('.scratch-content');
-  await pane.evaluate(el=>el.scrollTop=60);
-  await page.waitForFunction(()=>getComputedStyle(document.querySelector('.scratch-content .format-bar')).boxShadow!=='none');
-  assert.equal((await bar.boundingBox()).y,(await pane.boundingBox()).y);
-  await pane.evaluate(el=>el.scrollTop=0);
-  await page.waitForFunction(()=>getComputedStyle(document.querySelector('.scratch-content .format-bar')).boxShadow==='none');
+  const bar=page.locator('#scratch-header-formats .format-bar');
+  await bar.locator('select').waitFor();
+  assert.equal((await note.boundingBox()).y,initialY);
+  for(const width of [1280,860,640]){
+   await page.setViewportSize({width,height:500});
+   const more=bar.locator('[aria-expanded]');
+   await more.click();
+   await bar.locator('[data-format=clear]').waitFor();
+   const popup=await bar.locator('.format-overflow').boundingBox();
+   assert.ok(popup.x>=0&&popup.x+popup.width<=width);
+   if(width===640){
+    await bar.locator('[data-format=link]').click();
+    await bar.locator('input').waitFor();
+   }
+   await page.keyboard.press('Escape');
+   await bar.locator('.format-overflow').waitFor({state:'hidden'});
+  }
   await page.setViewportSize({width:1280,height:840});
   await page.locator('.scratch-content h2').click();
   await page.waitForTimeout(1600);
   await page.screenshot({path:'/tmp/scratch-format-'+dark+'.png'});
   await page.locator('.scratch-format-toggle').click();
-  assert.equal(await page.locator('.scratch-content .format-bar').count(),0);
+  assert.equal(await page.locator('#scratch-header-formats .format-bar').count(),0);
   await page.locator('.scratch-format-toggle').click();
   for(let level=1;level<=6;level++){
-   await page.locator('.scratch-content .format-style select').selectOption(String(level));
+   await page.locator('#scratch-header-formats .format-style select').selectOption(String(level));
    await page.locator('.scratch-content h'+level).filter({hasText:'项目配置'}).waitFor();
   }
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('fixture.r3.cloud:acceptance-editor-r3')||'{}').content?.startsWith('###### 项目配置'));

@@ -30,6 +30,7 @@ interface Props {
  disabled?:boolean;
  showStatistics?:boolean;
  showFormats?:boolean;
+ formatHost?:HTMLElement|null;
  record?:{countId:string;overLimit:boolean;submit:()=>void};
  focusRequest?:number;
  label:string;
@@ -331,6 +332,7 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
  },[editor]);
  return <div ref={surface} className={`scratch-editor-surface${props.showStatistics?' scratch-editor-with-statistics':''}`}>
   {createPortal(<div ref={dropIndicator} className="scratch-image-drop-indicator" aria-hidden="true"/>,document.body)}
+  {props.formatHost&&editor&&createPortal(<FormatToolbar host={props.formatHost} editor={editor} disabled={props.disabled}/>,props.formatHost)}
   {props.showFormats&&editor&&<FormatToolbar editor={editor} disabled={props.disabled}/>}
   <EditorContent editor={editor}/>
   {props.showStatistics&&!props.disabled&&editor&&<NoteStatistics editor={editor}/>}
