@@ -26,14 +26,14 @@
  .expand-record:hover:enabled {background:var(--desktop-hover);color:var(--text-main)}
  .expand-record:disabled {opacity:.4;cursor:default}
 }
-.modal-content.formatted-record {width:min(684px,calc(100vw - 32px))}
+.modal-content.formatted-record {width:min(760px,calc(100vw - 32px))}
 .message-text-editor .scratch-editor-surface,.record-field-loading {
  margin-top:8px; overflow:hidden; border:1px solid var(--border-color); border-radius:10px;
 }
 .message-text-editor .scratch-editor-surface:focus-within {border-color:var(--text-secondary)}
 .message-text-editor .scratch-editor.message-editor-input {
  margin:0; border:0; border-radius:0; padding:14px 16px; overflow:auto; resize:none; min-height:0;
- font-size:15px; line-height:1.75; height:clamp(180px,38dvh,340px); outline:none;
+ font-size:15px; line-height:1.75; height:clamp(180px,44dvh,400px); outline:none;
 }
 .message-text-editor .message-editor-input>:first-child {margin-top:0}
 .message-text-editor .composer-images {padding-inline:0}

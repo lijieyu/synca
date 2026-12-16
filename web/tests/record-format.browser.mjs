@@ -13,15 +13,35 @@ try {
   await page.locator('[data-category-id=work]').click();
   const input=page.locator('.input-shell textarea'),expand=page.locator('.expand-record');
   const field=page.locator('.message-editor-input');
+  const checkLinkPosition=async target=>{
+   await target.evaluate(el=>Promise.all(el.closest('[role=dialog]').getAnimations().map(animation=>animation.finished)));
+   const rect=await target.evaluate(el=>{
+    const range=window.getSelection().getRangeAt(0).cloneRange();
+    if(!range.collapsed)range.selectNodeContents(el);
+    const boxes=Array.from(range.getClientRects());
+    return {x:boxes[0].left,bottom:boxes.at(-1).bottom};
+   });
+   await format('link');
+   const panel=await page.locator('.format-link').boundingBox();
+   assert.ok(Math.abs(panel.x-rect.x)<2,JSON.stringify({panel,rect}));
+   assert.ok(Math.abs(panel.y-rect.bottom-8)<2,JSON.stringify({panel,rect}));
+  };
   const format=async name=>{
    const tools=page.locator('.format-bar:visible');
    const action=tools.locator('[data-format="'+name+'"]');
-   if(!await action.count())await tools.locator('[aria-expanded]').click();
+   if(!await action.count())await tools.locator('.format-split > [aria-expanded]').click();
    await action.click();
   };
   const primary=async tools=>{
    await tools.locator('[data-format=rule]').waitFor();
-   assert.deepEqual(await tools.locator('[data-format]').evaluateAll(items=>items.map(item=>item.dataset.format)),['bold','bullet','ordered','task','quote','rule']);
+   assert.deepEqual(await tools.locator('[data-format]').evaluateAll(items=>items.map(item=>item.dataset.format)),['bold','bullet','ordered','task','quote','rule','link','code','block','clear']);
+  };
+  const checkDesktopDialog=async()=>{
+   const dialog=page.locator('.formatted-record');
+   await dialog.evaluate(el=>Promise.all(el.getAnimations().map(animation=>animation.finished)));
+   assert.equal((await dialog.boundingBox()).width,760);
+   assert.ok(Math.abs((await field.boundingBox()).height-840*.44)<1);
+   assert.ok(await dialog.evaluate(el=>el.scrollHeight<=el.clientHeight));
   };
   const source='## 项目计划\n\n- 确认设计\n- 完成验收';
   await input.fill(source);
@@ -30,7 +50,7 @@ try {
   await expand.click();
   await field.locator('h2').waitFor();
   assert.equal(await field.locator('li').count(),2);
-  await page.waitForTimeout(300);
+  await checkDesktopDialog();
   assert.equal(await field.evaluate(el=>el===document.activeElement?"focused":document.activeElement.className),"focused");
   await primary(page.locator('.message-text-editor .format-bar'));
   await page.screenshot({path:'/tmp/record-format-'+dark+'.png'});
@@ -82,14 +102,46 @@ try {
    await field.locator('p').filter({hasText:'深层标题更新'}).waitFor();
    await page.keyboard.press('Escape');
   }
+  await input.fill('跨行文字'.repeat(20));
+  await expand.click();await field.waitFor();await field.press('ControlOrMeta+a');
+  await checkLinkPosition(field.locator('p').first());
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
   await input.fill('链接文字');
   await expand.click();await field.waitFor();await field.press('ControlOrMeta+a');
-  await format('link');
-  const link=page.locator('.format-link input');
+  await checkLinkPosition(field.locator('p').first());
+  const link=page.locator('.format-link input[type=url]');
+  const label=page.locator('.format-link input:not([type])');
+  assert.equal(await label.inputValue(),'链接文字');
+  await label.fill('新标题');
   await link.fill('https://example.com');await link.press('Enter');
   await field.locator('a[href="https://example.com"]').waitFor();
+  await field.locator('a').filter({hasText:'新标题'}).click();
+  await format('link');
+  assert.equal(await label.inputValue(),'新标题');
+  assert.equal(await link.inputValue(),'https://example.com');
+  await label.fill('链接文字');
+  await link.press('Enter');
   await page.keyboard.press('Escape');
   assert.equal(await input.inputValue(),'[链接文字](https://example.com)');
+  await expand.click();
+  await field.locator('a').click();
+  await format('link');
+  await page.locator('[data-format=unlink]').click();
+  await page.keyboard.press('Escape');
+  assert.equal((await input.inputValue()).trim(),'链接文字');
+  await expand.click();await field.waitFor();
+  await field.press('End');await checkLinkPosition(field.locator('p').first());
+  assert.equal(await label.inputValue(),'');
+  await link.fill('https://example.org');await link.press('Enter');
+  await field.locator('a[href="https://example.org"]').filter({hasText:'https://example.org'}).waitFor();
+  await page.keyboard.press('Escape');
+  for(const kind of ['code','block']){
+   await input.fill('npm run build');await expand.click();await field.waitFor();
+   await field.press('ControlOrMeta+a');await format(kind);
+   await field.locator(kind==='code'?'p code':'pre code').waitFor();
+   await page.keyboard.press('Escape');
+  }
   await input.fill('准备发布');
   await expand.click();await field.waitFor();
   await page.locator('.format-style select').selectOption('2');
@@ -102,7 +154,8 @@ try {
   assert.equal(await input.inputValue(),'');
   const row=page.locator('[data-message-id]').filter({hasText:'准备发布'}).last();
   await row.hover();await row.getByRole('button',{name:/编辑文本|Edit text|Edit record|^Edit$/i}).click();
-  await field.locator('h2').waitFor();await field.press('ControlOrMeta+a');await page.keyboard.insertText('新内容');
+  await field.locator('h2').waitFor();await checkDesktopDialog();
+  await field.press('ControlOrMeta+a');await page.keyboard.insertText('新内容');
   await field.press('Control+Enter');await field.waitFor({state:'detached'});
   await page.getByText('新内容',{exact:true}).waitFor();
   await page.getByRole('button',{name:/^(资料库|Library)$/}).click();
@@ -145,14 +198,20 @@ try {
   assert.equal((await note.boundingBox()).y,initialY);
   for(const width of [1280,860,640]){
    await page.setViewportSize({width,height:500});
-   const more=bar.locator('[aria-expanded]');
+   if(width===1280){
+    await bar.locator('.format-split > [aria-expanded]').click();
+    await bar.locator('[data-format=italic]').waitFor();
+    await page.keyboard.press('Escape');
+    continue;
+   }
+   const more=bar.locator('.format-more > [aria-expanded]');
    await more.click();
    await bar.locator('[data-format=clear]').waitFor();
    const popup=await bar.locator('.format-overflow').boundingBox();
    assert.ok(popup.x>=0&&popup.x+popup.width<=width);
    if(width===640){
     await bar.locator('[data-format=link]').click();
-    await bar.locator('input').waitFor();
+    await bar.locator('input[type=url]').waitFor();
    }
    await page.keyboard.press('Escape');
    await bar.locator('.format-overflow').waitFor({state:'hidden'});
