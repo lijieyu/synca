@@ -16,6 +16,16 @@
 .format-style svg {position:absolute;right:5px;top:9px;pointer-events:none}
 .format-link input {flex:1;min-width:0;border:0;background:transparent;color:var(--text-main);font:inherit;padding:4px 8px}
 .format-bar :is(button,select,input):focus-visible {outline:2px solid var(--accent-color);outline-offset:-2px}
-.scratch-content .format-bar {position:sticky;top:0;z-index:3;padding-inline:max(16px,calc((100% - var(--stream-max-width,760px))/2));background:var(--bg-color)}
+@media(min-width:640px){
+ .scratch-content .format-bar {
+  position:sticky; top:0; z-index:3; background:var(--bg-color);
+  padding-inline:max(21px,calc((100% - var(--stream-max-width,760px))/2 - 7px));
+  border-bottom:0;
+ }
+ .scratch-content[data-scrolled] .format-bar {
+  box-shadow:inset 0 -1px color-mix(in srgb,var(--border-color) 60%,transparent);
+ }
+ .scratch-content .format-bar + div .scratch-editor {padding-top:10px}
+}
 .scratch-header-tools .header-btn[aria-pressed=true] {color:var(--accent-color);background:var(--selection-bg)}
 @media(max-width:639px){.scratch-format-toggle,.scratch-content .format-bar {display:none}}
