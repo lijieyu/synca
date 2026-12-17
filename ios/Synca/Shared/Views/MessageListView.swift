@@ -110,6 +110,7 @@ struct MessageListView: View {
         let category: String?; let collected: Bool
     }
     @State private var importDestination: ImportDestination?
+    @State private var toolbarContainerWidth: CGFloat = 375
     private var phoneLayout: Bool { horizontalSize == .compact }
     private let drawerContentInset: CGFloat = 12
     #endif
@@ -324,6 +325,12 @@ struct MessageListView: View {
             await StoreUpdateManager.shared.check()
         }
         #if os(iOS)
+        .background {
+            GeometryReader { proxy in
+                Color.clear.onAppear { toolbarContainerWidth = proxy.size.width }
+                    .onChange(of: proxy.size.width) { toolbarContainerWidth = $0 }
+            }
+        }
         .accessibilityHidden(drawerOpen)
         .allowsHitTesting(!drawerOpen)
         .overlay(alignment: .leading) { if phoneLayout { phoneDrawer.accessibilityHidden(!drawerOpen) } }
@@ -793,6 +800,17 @@ struct MessageListView: View {
         min(360, CGFloat(syncManager.categories.count + 1) * libraryCategoryRowHeight + 24)
     }
 
+    private var agendaLabelWidth: CGFloat {
+        #if os(iOS)
+        if phoneLayout {
+            // Share the remaining space after toolbar controls, insets, symbols and chevrons.
+            let controlsAndInsets: CGFloat = 296
+            return min(Self.phoneToolbarTitleMaximumWidth, max(32, (toolbarContainerWidth - controlsAndInsets) / 2))
+        }
+        #endif
+        return 160
+    }
+
     @ViewBuilder private var agendaMenu: some View {
         if let c = syncManager.schedule {
             Menu {
@@ -804,23 +822,46 @@ struct MessageListView: View {
                     }
                 }
             } label: {
-                HStack(spacing: 4) {
-                    Text(c.title).font(.subheadline.weight(.semibold))
-                    Image(systemName: "chevron.down").font(.caption2)
-                }.frame(minHeight: 44)
-            }.disabled(syncManager.changingSchedule)
+                HStack(spacing: 5) {
+                    Text(c.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        .frame(maxWidth: agendaLabelWidth, alignment: .leading)
+                        .fixedSize(horizontal: true, vertical: false)
+                    Image(systemName: "chevron.down").font(.caption2).accessibilityHidden(true)
+                }
+                .padding(.trailing, 8)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .disabled(syncManager.changingSchedule)
+            .accessibilityIdentifier("agenda-range")
+            .layoutPriority(1)
+
+            Divider().frame(height: 16).accessibilityHidden(true)
+
             let category = syncManager.categories.first { $0.id == syncManager.agendaCategory }
+            let name = category.map(libraryCategoryName)
             Button { libraryCategoryPresented = true } label: {
-                HStack(spacing: 4) {
+                HStack(spacing: 5) {
                     if let category {
                         Circle().fill(categoryDisplayColor(category.color, hex: category.colorHex))
-                            .frame(width: 8, height: 8)
+                            .frame(width: 9, height: 9)
+                    } else {
+                        Image(systemName: "square.grid.2x2")
+                            .font(.subheadline).foregroundStyle(.secondary)
                     }
-                    Text(category.map(libraryCategoryName) ?? AppLocalization.string("common.all"))
-                        .font(.caption).lineLimit(1).frame(maxWidth: 76)
+                    Text(name ?? AppLocalization.string("message_category.section_title"))
+                        .font(.subheadline.weight(.medium))
+                        .lineLimit(1).truncationMode(.tail)
+                        .frame(maxWidth: agendaLabelWidth, alignment: .leading)
+                        .fixedSize(horizontal: true, vertical: false)
                     Image(systemName: "chevron.down").font(.caption2)
-                }.frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .padding(.leading, 8).padding(.trailing, 4)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
             }
+            .accessibilityLabel(Text("message_category.section_title"))
+            .accessibilityValue(Text(name ?? AppLocalization.string("collections.all")))
             .accessibilityIdentifier("agenda-category")
             .popover(isPresented: $libraryCategoryPresented) { categoryOptions(agenda: true) }
         }
