@@ -613,6 +613,36 @@ extension RecordComposition {
     }
 }
 
+struct DeadlineDraft {
+    var date: Date
+    var timed: Bool
+    private var selectedShortcut: String?
+
+    init(value: String?, today: String) {
+        let initial = value ?? today
+        timed = initial.count > 10
+        date = TaskCalendar.format(true).date(from: timed ? initial : initial + "T18:00") ?? Date()
+    }
+
+    var deadline: String { TaskCalendar.format(timed).string(from: date) }
+
+    mutating func select(_ key: String, in calendar: TaskCalendar) {
+        guard let next = calendar.quickDeadline(key, time: date),
+              let parsed = TaskCalendar.format(true).date(from: next) else { return }
+        date = parsed
+        selectedShortcut = key
+    }
+
+    func shortcut(in calendar: TaskCalendar) -> String? {
+        let day = TaskCalendar.format(false).string(from: date)
+        // Several shortcuts may fall on the same day.
+        if let selectedShortcut, calendar.quickDeadline(selectedShortcut, time: nil) == day {
+            return selectedShortcut
+        }
+        return TaskCalendar.quickRanges.first { calendar.quickDeadline($0, time: nil) == day }
+    }
+}
+
 struct TaskCalendar: Codable, Equatable, Sendable {
     let today, tomorrow, zone, range: String
     let shortcuts: [String]

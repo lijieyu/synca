@@ -1406,18 +1406,19 @@ struct DeadlineEditor: View {
     let value: String?
     let save: (String?) async throws -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var date: Date
-    @State private var timed: Bool
+    @State private var draft: DeadlineDraft
     @State private var busy = false
     @State private var failed = false
+    #if os(iOS)
+    @State private var showingTime = false
+    @ScaledMetric(relativeTo: .subheadline) private var shortcutWidth = 104
+    #endif
 
     init(calendar: TaskCalendar, value: String?, save: @escaping (String?) async throws -> Void) {
         self.calendar = calendar
         self.value = value
         self.save = save
-        let initial = value ?? calendar.today
-        _timed = State(initialValue: initial.count > 10)
-        _date = State(initialValue: TaskCalendar.format(true).date(from: initial.count > 10 ? initial : initial + "T18:00") ?? Date())
+        _draft = State(initialValue: DeadlineDraft(value: value, today: calendar.today))
     }
     private func submit(_ next: String?) {
         guard !busy else { return }
@@ -1427,9 +1428,77 @@ struct DeadlineEditor: View {
             catch { failed = true; busy = false }
         }
     }
+    #if os(iOS)
+    private var timeRow: some View {
+        HStack(spacing: 0) {
+            Button {
+                draft.timed = true
+                withAnimation { showingTime.toggle() }
+            } label: {
+                HStack {
+                    Label { Text("agenda.timeLabel") } icon: {
+                        Image(systemName: "clock").foregroundStyle(Color("AccentColor"))
+                    }
+                    Spacer()
+                    if draft.timed {
+                        Text(draft.date, style: .time).monospacedDigit().foregroundStyle(Color("AccentColor"))
+                    } else {
+                        Text("agenda.unset").foregroundStyle(.secondary)
+                    }
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            if draft.timed {
+                Button {
+                    withAnimation {
+                        draft.timed = false
+                        showingTime = false
+                    }
+                } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityLabel("agenda.clearTime")
+            }
+        }
+    }
+
+    private var shortcuts: some View {
+        let selected = draft.shortcut(in: calendar)
+        let accent = Color("AccentColor")
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                shortcutButtons(selected: selected, accent: accent, singleLine: true)
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: shortcutWidth), spacing: 6)], spacing: 6) {
+                shortcutButtons(selected: selected, accent: accent, singleLine: false)
+            }
+        }
+    }
+
+    private func shortcutButtons(selected: String?, accent: Color, singleLine: Bool) -> some View {
+        ForEach(TaskCalendar.quickRanges, id: \.self) { key in
+            let active = selected == key
+            Button {
+                draft.select(key, in: calendar)
+            } label: {
+                Text(AppLocalization.string("agenda." + key))
+                    .font(.subheadline).fixedSize(horizontal: singleLine, vertical: true)
+                    .foregroundStyle(active ? accent : Color.primary)
+                    .frame(minWidth: 44, maxWidth: .infinity, minHeight: 44)
+                    .background(active ? accent.opacity(0.14) : Color(uiColor: .tertiarySystemFill),
+                                in: RoundedRectangle(cornerRadius: 12))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(active ? .isSelected : [])
+            .disabled(calendar.quickDeadline(key, time: nil) == nil)
+        }
+    }
+    #else
     private func shortcut(_ key: String) -> some View {
         Button {
-            if let deadline = calendar.quickDeadline(key, time: timed ? date : nil) {
+            if let deadline = calendar.quickDeadline(key, time: draft.timed ? draft.date : nil) {
                 submit(deadline)
             }
         } label: {
@@ -1441,13 +1510,36 @@ struct DeadlineEditor: View {
         .buttonStyle(.borderless)
         .disabled(calendar.quickDeadline(key, time: nil) == nil)
     }
+    #endif
     var body: some View {
         NavigationStack {
             Form {
+                #if os(iOS)
                 Section {
-                    DatePicker("agenda.due", selection: $date, displayedComponents: .date)
-                    Toggle("agenda.time", isOn: $timed)
-                    if timed { DatePicker("agenda.time", selection: $date, displayedComponents: .hourAndMinute) }
+                    DatePicker(selection: $draft.date, displayedComponents: .date) {
+                        Label("agenda.dateLabel", systemImage: "calendar")
+                    }
+                    timeRow
+                    if showingTime {
+                        DatePicker("agenda.timeLabel", selection: $draft.date, displayedComponents: .hourAndMinute)
+                            .datePickerStyle(.wheel).labelsHidden()
+                            .listRowInsets(EdgeInsets())
+                    }
+                }
+                Section {
+                    shortcuts
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                }
+                if value != nil {
+                    Button("agenda.remove", role: .destructive) { submit(nil) }
+                        .frame(maxWidth: .infinity)
+                }
+                #else
+                Section {
+                    DatePicker("agenda.due", selection: $draft.date, displayedComponents: .date)
+                    Toggle("agenda.time", isOn: $draft.timed)
+                    if draft.timed { DatePicker("agenda.time", selection: $draft.date, displayedComponents: .hourAndMinute) }
                 } footer: { Text(calendar.zone) }
                 Section {
                     ViewThatFits(in: .horizontal) {
@@ -1467,18 +1559,26 @@ struct DeadlineEditor: View {
                 if value != nil {
                     Button("agenda.remove", role: .destructive) { submit(nil) }
                 }
+                #endif
                 if failed { Text("agenda.failed").foregroundStyle(.red).accessibilityAddTraits(.isStaticText) }
             }
             .environment(\.timeZone, TimeZone(secondsFromGMT: 0)!)
             .navigationTitle("agenda.due")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("common.cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("common.ok") { submit(TaskCalendar.format(timed).string(from: date)) }
+                    Button("common.ok") { submit(draft.deadline) }
                 }
             }
             .disabled(busy)
         }
+        #if os(iOS)
+        .presentationDetents([.medium, .large])
+        .tint(Color("AccentColor"))
+        #endif
         .interactiveDismissDisabled(busy)
     }
 }
