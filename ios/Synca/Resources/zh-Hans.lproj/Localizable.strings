@@ -617,6 +617,8 @@
 "agenda.all" = "全部日程";
 "agenda.dateLabel" = "日期";
 "agenda.timeLabel" = "时间";
+"agenda.addedTo" = "已添加到%@";
+"agenda.addedTask" = "已添加到待办";
 "agenda.unset" = "当天结束";
 "agenda.clearTime" = "清除时间";
 "agenda.time" = "指定时间";

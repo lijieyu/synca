@@ -124,6 +124,16 @@ struct MessageListIndexTests {
             "A": .init(count: 2, overdue: true), "B": .init(count: 1, overdue: false)
         ])
         precondition(scoped.categoryCounts(in: scopedRows, now: "2026-12-17T10:01")["B"]?.overdue == true)
+        precondition(agenda.label("2026-12-25", now: now) == "12-25")
+        precondition(AgendaReveal.anchor(frame: nil, viewportHeight: 500) == .center)
+        for (y, height, expected) in [(0, 500, nil), (40, 100, nil), (-50, 100, AgendaReveal.center),
+                                       (470, 100, .center), (50, 800, .top), (0, 800, nil)] {
+            let frame = CGRect(x: 0, y: y, width: 300, height: height)
+            precondition(AgendaReveal.anchor(frame: frame, viewportHeight: 500) == expected)
+        }
+        let sameYear = agenda.label("2026-12-25T14:30", now: now, agenda: true)
+        precondition(!sameYear.contains("2026") && sameYear.hasSuffix("14:30"))
+        precondition(agenda.label("2027-01-04", now: now, agenda: true).contains("2027"))
         precondition(agenda.late("2026-12-17T09:59", now: now))
         precondition(!agenda.late("2026-12-17T10:00", now: now))
         precondition(!agenda.late("2026-12-17", now: now))

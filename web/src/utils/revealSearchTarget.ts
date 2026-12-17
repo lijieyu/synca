@@ -1,5 +1,6 @@
 /** Keep the original row visible through attachment layout changes, until user intent. */
-export function revealSearchTarget(container: HTMLElement, id: string, onMissing: () => void, matchedText?: string, onRelease?: () => void) {
+export function revealSearchTarget(container: HTMLElement, id: string, onMissing: () => void, matchedText?: string, onRelease?: () => void, mode: 'search' | 'sent' = 'search') {
+  const sent = mode === 'sent';
   let stopped=false, frame=0, focused=false, expansionRequested=false;
   const find=()=>Array.from(container.querySelectorAll<HTMLElement>('[data-message-id]')).find(row=>row.dataset.messageId===id);
   let highlightTimer=0;
@@ -40,11 +41,25 @@ export function revealSearchTarget(container: HTMLElement, id: string, onMissing
     }
     const bounds=container.getBoundingClientRect(), rowRect=row.getBoundingClientRect();
     const rect=hit && rowRect.height>container.clientHeight-24 ? hit : rowRect;
-    const inset=12, visibleHeight=container.clientHeight-inset*2;
-    if(rect.height>visibleHeight || rect.top<bounds.top+inset || rect.bottom>bounds.top+container.clientHeight-inset) {
-      container.scrollTop+=rect.top-bounds.top-inset;
+    const inset = sent ? 0 : 12;
+    const visibleHeight = container.clientHeight - inset * 2;
+    if (rect.top < bounds.top + inset || rect.bottom > bounds.top + container.clientHeight - inset) {
+      const offset = sent && rect.height <= visibleHeight ? (visibleHeight - rect.height) / 2 : 12;
+      if (!sent || rect.height <= visibleHeight || rect.top > bounds.top + 13 || rect.top < bounds.top) {
+        container.scrollTop += rect.top - bounds.top - offset;
+      }
     }
-    if(!focused) {focused=true;row.classList.remove('search-target');void row.offsetWidth;row.classList.add('search-target');highlightTimer=window.setTimeout(()=>find()?.classList.remove('search-target'),1300);row.focus({preventScroll:true});}
+    if (!focused) {
+      focused = true;
+      row.classList.remove('search-target');
+      void row.offsetWidth;
+      row.classList.add('search-target');
+      highlightTimer = window.setTimeout(() => {
+        find()?.classList.remove('search-target');
+        if (sent) release();
+      }, 1300);
+      if (!sent) row.focus({ preventScroll: true });
+    }
   };
   const schedule=()=>{if(!frame&&!stopped) frame=requestAnimationFrame(position);};
   const resize=new ResizeObserver(schedule);

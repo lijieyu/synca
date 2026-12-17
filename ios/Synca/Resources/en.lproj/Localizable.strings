@@ -617,6 +617,8 @@
 "agenda.all" = "All scheduled";
 "agenda.dateLabel" = "Date";
 "agenda.timeLabel" = "Time";
+"agenda.addedTo" = "Added to %@";
+"agenda.addedTask" = "Added to tasks";
 "agenda.unset" = "End of day";
 "agenda.clearTime" = "Clear time";
 "agenda.time" = "Set time";

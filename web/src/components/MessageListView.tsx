@@ -1,6 +1,6 @@
 import { SettingsSelect } from './SettingsSelect';
 import {CalendarDays} from 'lucide-react';
-import {ScheduleContext,useLabels,agendaRows,ranges,late} from './Schedule';
+import {ScheduleContext,useLabels,agendaRows,deadlineDay,ranges,late} from './Schedule';
 import {restoreNavigation} from '../utils/navigationState';
 import { UpgradeLink } from './UpdateNotice';
 
@@ -190,7 +190,7 @@ export const MessageListView: React.FC = () => {
   useEffect(() => { categoryWritePending.current = categorySaving; }, [categorySaving]);
 
   const { userId, token, logout, email, plan, accessStatus, refreshAccessStatus } = useAuth();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   useEffect(() => {
     if (!window.syncaDesktop?.downloadFeedback) return;
     const saved = window.syncaDesktop?.subscribe('download-saved', () => setToast({ message: t('image_preview.save_success'), overlay: true, id: Date.now() }));
@@ -359,8 +359,10 @@ export const MessageListView: React.FC = () => {
   const listScope = showScratchpad ? null : JSON.stringify([token, composerScope]);
   const { listRef, contentRef, recordScroll, stopFollowingBottom } = useRecordBottom(listScope, sendScrollRequest, agenda||Boolean(searchTarget));
   useLayoutEffect(()=>{if(agenda&&listRef.current)listRef.current.scrollTop=0;},[agenda,c?.range,filter,listRef]);
-  const activeList = useRef({ listScope, searchSequence, showSearch });
-  useLayoutEffect(() => { activeList.current = { listScope, searchSequence, showSearch }; });
+  const agendaScope = agenda ? JSON.stringify([listScope, c?.range]) : null;
+  const [sentTarget, setSentTarget] = useState<{id: string; scope: string} | null>(null);
+  const activeList = useRef({ listScope, searchSequence, showSearch, agendaScope });
+  useLayoutEffect(() => { activeList.current = { listScope, searchSequence, showSearch, agendaScope }; });
 
   const filteredMessages = useMemo(() => agenda?dueRows.filter(x=>filter===ALL_CATEGORY_ID||x.categoryId===filter):recordsInArea(messages, showCollections,
     (showCollections ? collectionCategory : selectedCategoryId) === ALL_CATEGORY_ID ? undefined : (showCollections ? collectionCategory : selectedCategoryId)),
@@ -706,17 +708,38 @@ export const MessageListView: React.FC = () => {
 
   const completed = filteredMessages.filter((message) => message.isCleared && !message.isDeleted);
   const pending = filteredMessages.filter((message) => !message.isCleared);
-  const lastMessageId = showCollections ? filteredMessages.at(-1)?.id : pending.at(-1)?.id ?? completed.at(-1)?.id ?? inlineLibrary.at(-1)?.id;
+  const lastMessageId = agenda || showCollections ? filteredMessages.at(-1)?.id : pending.at(-1)?.id ?? completed.at(-1)?.id ?? inlineLibrary.at(-1)?.id;
   const renderMessage = (message: SyncaMessage) => (
-    <MessageBubble key={message.id} showsSeparator={message.id !== lastMessageId} message={message}
+    <MessageBubble key={message.id} agenda={agenda} showsSeparator={message.id !== lastMessageId} message={message}
       categories={categories} onEdit={editMessage} onTextSaved={applySavedText} onCollected={onCollected}
       onRemoveFocus={moveFocusBeforeRemoval} onUpdate={updateMessageList} />
   );
-  const onSent = (sentScope?:string) => {
+  useLayoutEffect(() => {
+    if (!sentTarget) return;
+    const release = () => setSentTarget(current => current === sentTarget ? null : current);
+    if (sentTarget.scope !== agendaScope || showSearch || !listRef.current) {
+      release();
+      return;
+    }
+    return revealSearchTarget(listRef.current, sentTarget.id, release, undefined, release, 'sent');
+  }, [sentTarget, agendaScope, showSearch, listRef]);
+
+  const onSent = (sentScope: string, sent: SyncaMessage) => {
     // A send may finish after navigating elsewhere or picking a newer search result.
     if (!showScratchpad && (!sentScope||sentScope===composerScope) && activeList.current.listScope === listScope && activeList.current.searchSequence === searchSequence && !activeList.current.showSearch) {
       setSearchTarget(null);
-      setSendScrollRequest(value => value + 1);
+      if (agendaScope && c && sent && activeList.current.agendaScope === agendaScope) {
+        setMessages(current => sortMessages(mergeMessageChanges(current, [sent])));
+        const included = (filter === ALL_CATEGORY_ID || sent.categoryId === filter)
+          && agendaRows([sent], c, schedule.now).length > 0;
+        setSentTarget(included ? { id: sent.id, scope: agendaScope } : null);
+        if (!included) {
+          const day = sent.deadline?.slice(0, 10);
+          setToast({ message: day ? l('addedTo').replace('{day}', deadlineDay(day, c, i18n.language, l)) : l('addedTask') });
+        }
+      } else if (!agenda) {
+        setSendScrollRequest(value => value + 1);
+      }
     }
     updateMessageList();
   };
@@ -885,10 +908,7 @@ export const MessageListView: React.FC = () => {
               agenda?<div className="empty-state"><CalendarDays size={38}/><h2>{l("empty")}</h2></div>:showCollections ? <div className="empty-state"><LockKeyhole size={48} aria-hidden="true"/><h2>{t('collections.empty')}</h2><p>{t('collections.empty_detail')}</p></div> : <EmptyMessageState />
             )}
 
-            {agenda?filteredMessages.map((m,i)=>{
-              const day=m.deadline!.slice(0,10);
-              return <React.Fragment key={m.id}>{day!==filteredMessages[i-1]?.deadline?.slice(0,10)&&<h3 className="agenda-date">{day===c?.today?l('today'):day===c?.tomorrow?l('tomorrow'):day}</h3>}{renderMessage(m)}</React.Fragment>;
-            }):showCollections ? filteredMessages.map(renderMessage) : (
+            {agenda || showCollections ? filteredMessages.map(renderMessage) : (
               <>
                 {inlineLibrary.length > 0 && (
                   <section aria-label={t('collections.title')}>

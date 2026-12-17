@@ -5,7 +5,7 @@ import { ComposerImage } from './ComposerImages';
 import { type ImageSubmission, createImageDrafts, imageRowLength, MAX_DRAFT_IMAGES, MAX_IMAGE_BYTES, MAX_COMPOSITION_BYTES, supportedImageTypes } from '../utils/imageDrafts';
 import { createComposerDrafts } from '../utils/composerDrafts';
 import React, { useState, useRef, useCallback, useEffect } from 'react';
-import { api, DailyLimitError, StorageError } from '../api/client';
+import { api, type SyncaMessage, DailyLimitError, StorageError } from '../api/client';
 import { ImagePlus, Paperclip, X, RotateCcw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { pasteRichList } from '../utils/richListMarkdown';
@@ -19,7 +19,7 @@ import { useAuth } from '../contexts/AuthContext';
 interface Props {
   defaultDue?:string;
   isCollected?: boolean;
-  onSent: (sentScope:string) => void;
+  onSent: (sentScope:string, sent:SyncaMessage) => void;
   isActive?: boolean;
   categoryId?: string | null;
   focusRequest?: number;
@@ -145,20 +145,21 @@ export const InputBar: React.FC<Props> = ({ defaultDue,onSent, categoryId, isCol
     const controller = new AbortController();
     uploadController.current=controller;
     try {
+      let sent: SyncaMessage;
       if (submission) {
         setProgress(0);
-        await api.sendComposedMessage(submission.text,submission.files,submission.id,submission.categoryId,{
+        sent = await api.sendComposedMessage(submission.text,submission.files,submission.id,submission.categoryId,{
           ...due(origin),isCollected:submission.isCollected, ownerToken, signal:controller.signal,
           onProgress:value=>{if(mounted.current)setProgress(value);},
         });
       } else {
-        await api.sendTextMessage(caption.trim(),categoryId,isCollected,ownerToken,due(origin));
+        sent = await api.sendTextMessage(caption.trim(),categoryId,isCollected,ownerToken,due(origin));
       }
       if (!mounted.current) return;
       if (drafts.get(origin).text===caption) drafts.set(origin,'',0,0);
       if (submission && imageDrafts.files(origin)===submission.files) imageDrafts.clear(origin);
       retireRetry(origin);
-      choose(old=>({...old,[origin]:undefined}));onSent(origin);
+      choose(old=>({...old,[origin]:undefined}));onSent(origin, sent);
     } catch (error) {
       if (!mounted.current) return;
       if (submission) setImageRetries(previous=>[...previous.filter(item=>item.scope!==origin),submission]);
@@ -188,8 +189,8 @@ export const InputBar: React.FC<Props> = ({ defaultDue,onSent, categoryId, isCol
     setProgress(0);
     setIsSending(true);
     try {
-      await api.sendFileMessage(file,target.categoryId,{...due(target.scope),ownerToken,signal:controller.signal,onProgress:value=>{if(mounted.current)setProgress(value);},isCollected:target.isCollected});
-      if (mounted.current){choose(old=>({...old,[target.scope]:undefined}));onSent(target.scope);}
+      const sent = await api.sendFileMessage(file,target.categoryId,{...due(target.scope),ownerToken,signal:controller.signal,onProgress:value=>{if(mounted.current)setProgress(value);},isCollected:target.isCollected});
+      if (mounted.current){choose(old=>({...old,[target.scope]:undefined}));onSent(target.scope, sent);}
     } catch (error) {
       if (!mounted.current) return;
       setRetryAttachment(target);

@@ -42,6 +42,8 @@ const labels = {
   empty: ['这个范围内没有待办', '這個範圍內沒有待辦', 'No tasks in this range'],
   error: ['未能保存，请刷新后重试', '未能儲存，請重新整理後重試', 'Could not save, refresh and try again'],
   time: ['时间', '時間', 'Time'],
+  addedTo: ['已添加到{day}', '已新增至{day}', 'Added to {day}'],
+  addedTask: ['已添加到待办', '已新增至待辦', 'Added to tasks'],
   unsetTime: ['当天结束', '當天結束', 'End of day'],
   hour: ['小时', '小時', 'Hour'],
   minute: ['分钟', '分鐘', 'Minute'],
@@ -75,6 +77,20 @@ export function minute(zone: string, now = new Date()) {
     .replace(' ', 'T');
 }
 export const late = (date: string, now: string) => date < now.slice(0, date.length);
+export function deadlineDay(d: string, c: Schedule, locale: string, l: ReturnType<typeof useLabels>) {
+  return d === c.today
+      ? l('today')
+      : d === c.tomorrow
+        ? l('tomorrow')
+        : new Date(d + 'T12:00Z').toLocaleDateString(locale, {
+            timeZone: 'UTC',
+            weekday: 'short',
+            month: 'short',
+            day: 'numeric',
+            year: d.slice(0, 4) !== c.today.slice(0, 4) ? 'numeric' : undefined,
+          });
+}
+
 export function agendaRows(rows: SyncaMessage[], c: Schedule, now: string) {
   const [a, b] = c.bounds[c.range];
   const key = (d: string) => (d.length === 10 ? d + 'T24:00' : d);
@@ -358,18 +374,7 @@ export function Due({
     [failed, fail] = useState(false);
   const c = state?.c;
   if (!c) return null;
-  const describe = (d: string) =>
-    d === c.today
-      ? l('today')
-      : d === c.tomorrow
-        ? l('tomorrow')
-        : new Date(d + 'T12:00Z').toLocaleDateString(i18n.language, {
-            timeZone: 'UTC',
-            weekday: 'short',
-            month: 'short',
-            day: 'numeric',
-            year: d.slice(0, 4) !== c.today.slice(0, 4) ? 'numeric' : undefined,
-          });
+  const describe = (d: string) => deadlineDay(d, c, i18n.language, l);
   const normalizedTime = time && time.split(':').map(part => part.padStart(2, '0')).join(':');
   const expired = value && late(value, state.now);
   const title = value

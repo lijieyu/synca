@@ -23,8 +23,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.due-chip[data-level='today'],
-.agenda-date {
+.due-chip[data-level='today'] {
   color: var(--accent-color);
 }
 .due-chip[data-level='late'],
@@ -154,10 +153,17 @@
   margin: 0 0 14px;
   line-height: 1.5;
 }
-.agenda-date {
-  font-size: 13px;
-  font-weight: 600;
-  padding-top: 16px;
+.message-metadata[data-agenda] .due-chip {
+  order: -2;
+  padding-inline: 0 4px;
+  font-weight: 500;
+}
+.message-metadata[data-agenda] .due-chip[data-level=''] {
+  color: var(--text-main);
+}
+.message-metadata[data-agenda] .category-assignment {
+  padding-inline-start: 9px;
+  border-inline-start: 1px solid var(--border-color);
 }
 .due-dialog {
   position: fixed;

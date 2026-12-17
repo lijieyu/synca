@@ -36,6 +36,12 @@ if(new URLSearchParams(location.search).has('agenda')){
   };
   records[0].deadline='2026-12-16T18:00';records[1].deadline=today;records[2].deadline=tomorrow;
   records[3].deadline=today;records[3].isCleared=true;records.at(-1)!.deadline=today;
+  if (new URLSearchParams(location.search).has('agendaLong')) {
+    range = 'all';
+    for (let i = 0; i < 40; i++) {
+      records.push({...record('future-' + i, '稍后的事项 ' + i, i), deadline: '2026-12-23'});
+    }
+  }
   api.setDeadline=async(m,deadline)=>{const row={...m,deadline,updatedAt:new Date().toISOString()};records=records.map(x=>x.id===m.id?row:x);return row;};
 }else api.schedule=async()=>{throw Error('legacy server')};
 api.listMessages=api.listMessageChanges=async()=>({messages:[...records]});
@@ -50,7 +56,7 @@ api.getScratchImages=async()=>({images:[a,b,...imageIds].map(image)});if(!imageR
 api.uploadScratchImage=async(_account,file)=>({...image(crypto.randomUUID()),fileName:file.name});
 const fixtureImageBlob=async(url:string)=>new Blob([`<svg xmlns="http://www.w3.org/2000/svg" width="${imageRows?300:600}" height="${imageRows?650:360}"><rect width="${imageRows?300:600}" height="${imageRows?650:360}" rx="18" fill="${url.includes(a)?'#dfebee':'#f0e6d9'}"/><text x="20" y="50" font-size="28" fill="#333">${url.split('/').at(-1)?.slice(0,8)}</text><circle cx="300" cy="150" r="70" fill="${url.includes(a)?'#7da2ae':'#c3a888'}"/><path d="M80 310L210 190L330 300L450 170L560 310" fill="${url.includes(a)?'#a5c4cb':'#d9c6ac'}"/></svg>`],{type:'image/svg+xml'});
 if(!imageRows)api.getProtectedFileBlob=fixtureImageBlob;
-api.sendTextMessage=async(text,categoryId,isCollected,_token,due)=>{await new Promise(r=>setTimeout(r,1500));const row={...record(crypto.randomUUID(),text,records.length),deadline:due?.deadline,categoryId:categoryId??'default',collectedAt:isCollected?new Date().toISOString():null};records.push(row);return row;};
+api.sendTextMessage=async(text,categoryId,isCollected,_token,due)=>{await new Promise(r=>setTimeout(r,new URLSearchParams(location.search).has('agendaLong') ? 60 : 1500));const row={...record(crypto.randomUUID(),text,records.length),deadline:due?.deadline,categoryId:categoryId??'default',collectedAt:isCollected?new Date().toISOString():null};records.push(row);return row;};
 api.collectMessage=async(id)=>{records=records.map(r=>r.id===id?{...r,collectedAt:new Date().toISOString()}:r);return records.find(r=>r.id===id)!;};
 api.deleteMessage=async(id)=>{records=records.filter(r=>r.id!==id);};
 api.updateMessageText=async(id,text)=>{records=records.map(r=>r.id===id?{...r,textContent:text,updatedAt:new Date().toISOString()}:r);return records.find(r=>r.id===id)!;};

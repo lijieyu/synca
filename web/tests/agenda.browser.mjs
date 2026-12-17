@@ -64,6 +64,7 @@ try {
     assert.equal(await scheduled.innerText(), '2');
     assert.ok(await scheduled.evaluate(el => el.classList.contains('late')));
     await p.keyboard.press('Escape');
+    await p.locator('.message-metadata > span:first-child').first().waitFor();
     await badge.click();
     assert.equal(await badge.innerText(), '2');
     const rows = p.locator('.message-metadata .due-chip');
@@ -94,6 +95,11 @@ try {
     await select.getByRole('option', { name: '明天' }).click();
     await p.locator('.message-metadata .due-chip:has-text("18:00")').waitFor();
     assert.equal(await rows.count(), 2);
+    assert.equal(await p.locator('.agenda-date').count(), 0);
+    assert.equal(await p.locator('.message-metadata[data-agenda] > span:first-child').count(), 0);
+    assert.equal(await p.locator('.message-metadata[data-agenda] > .due-chip:first-child').count(), 2);
+    assert.ok((await rows.allTextContents()).every(text => text.includes('明天')));
+    await p.screenshot({ path: '/tmp/same-day-' + dark + '.png' });
     await p.locator('.header .category-assignment-trigger').click();
     await p.getByRole('menuitemradio', { name: /Ideas/ }).click();
     await p.getByText('这个范围内没有待办').waitFor();
@@ -206,6 +212,48 @@ try {
     assert.equal(await p.getByRole('button', { name: '当前日程' }).getAttribute('aria-pressed'), 'true');
     await p.close();
   }
+  const feed = await browser.newPage({ viewport: { width: 1100, height: 720 } });
+  feed.setDefaultTimeout(5000);
+  await feed.clock.setFixedTime(new Date('2026-12-17T01:00Z'));
+  await feed.route('**/*', r => new URL(r.request().url()).origin === origin ? r.continue() : r.abort());
+  await feed.goto(origin + '/tests/acceptance-fixture.html?lng=zh-Hans&agenda=1&agendaLong=1&neutralContent=1');
+  await feed.locator('.agenda-pill').click();
+  const list = feed.locator('.message-list');
+  const input = feed.locator('.input-shell textarea');
+  const send = async text => {
+    await input.fill(text);
+    await feed.locator('.send-btn').click();
+  };
+  const hit = feed.locator('.message-list .search-target');
+  await list.getByText('稍后的事项 39', { exact: true }).waitFor();
+  await list.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  assert.ok(await list.evaluate(el => el.scrollTop > 1000));
+  await send('屏外插入');
+  await hit.getByText('屏外插入').waitFor();
+  assert.ok(await hit.evaluate(el => {
+    const row = el.getBoundingClientRect(), view = el.closest('.message-list').getBoundingClientRect();
+    return row.top >= view.top && row.bottom <= view.bottom;
+  }));
+  assert.ok(await input.evaluate(el => el === document.activeElement));
+  await list.evaluate(el => { el.scrollTop = 70; });
+  await send('连续发送');
+  await hit.getByText('连续发送').waitFor();
+  assert.equal(await hit.count(), 1);
+  assert.equal(await list.evaluate(el => el.scrollTop), 70);
+  await list.evaluate(el => el.dispatchEvent(new WheelEvent('wheel')));
+  await hit.waitFor({ state: 'detached' });
+  await feed.locator('.agenda-select [role=combobox]').click();
+  await feed.getByRole('option', { name: '今天', exact: true }).click();
+  await feed.locator('.input-shell .due-chip').click();
+  await feed.locator('.due-quick').getByText('明天').click();
+  await feed.locator('.due-end button').last().click();
+  await send('筛选范围以外');
+  await feed.getByText('已添加到明天', { exact: true }).waitFor();
+  assert.equal(await hit.count(), 0);
+  assert.equal(await list.getByText('筛选范围以外').count(), 0);
+  await feed.locator('.category-all').click();
+  await feed.locator('.message-metadata > span:first-child').first().waitFor();
+  await feed.close();
   console.log('Agenda passed in light and dark, including legacy desktop badge migration');
 } finally {
   await browser.close();
