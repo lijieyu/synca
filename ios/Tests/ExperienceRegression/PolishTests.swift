@@ -292,7 +292,21 @@ final class PolishTests: XCTestCase {
     XCTAssertEqual(primary.label,"重试")
     XCTAssertFalse(app.staticTexts["upgrade-price"].exists)
    } else { XCTAssertTrue(app.staticTexts["upgrade-price"].waitForExistence(timeout:8)) }
-   XCTAssertFalse(app.staticTexts["附件空间"].exists)
+   if mode != "large" {
+    // Floating sheets can be scaled by UIKit. Compare their proportions in screen coordinates.
+    if UIDevice.current.userInterfaceIdiom == .phone {
+     XCTAssertEqual(primary.frame.midX, app.frame.midX, accuracy: 1)
+     let scale = primary.frame.height / 50
+     XCTAssertEqual(primary.frame.width, (app.frame.width - 64) * scale, accuracy: 2)
+    }
+    let english = mode == "english"
+    let rows = app.descendants(matching: .any)
+    let storage = rows.matching(NSPredicate(format: "label CONTAINS %@", english ? "Attachment storage" : "附件空间")).firstMatch
+    let deadline = rows.matching(NSPredicate(format: "label CONTAINS %@", english ? "Detect deadlines with AI" : "AI识别截止时间")).firstMatch
+    XCTAssertTrue(storage.exists && deadline.exists)
+    XCTAssertLessThan(storage.frame.midY, deadline.frame.midY)
+    XCTAssertLessThan(deadline.frame.midY, primary.frame.minY)
+   }
    shot(app,"upgrade-"+mode)
    for _ in 0..<8 { if primary.isHittable { break }; app.swipeUp() }
    XCTAssertTrue(primary.isHittable)

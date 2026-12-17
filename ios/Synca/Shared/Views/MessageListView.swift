@@ -765,6 +765,8 @@ struct MessageListView: View {
     @State private var libraryCategoryPresented = false
     @ScaledMetric(relativeTo: .body) private var libraryCategoryRowHeight: CGFloat = 48
     #if os(iOS)
+    @State private var rangePresented = false
+    @State private var pendingRange: String?
     private struct LibraryCategorySelection { let id: String? }
     @State private var pendingLibraryCategory: LibraryCategorySelection?
     #endif
@@ -845,30 +847,66 @@ struct MessageListView: View {
 
     @ViewBuilder private var agendaMenu: some View {
         if let c = syncManager.schedule {
+            let rangeLabel = HStack(spacing: 4) {
+                Text(c.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    .frame(maxWidth: agendaLabelWidth, alignment: .leading)
+                    .fixedSize(horizontal: true, vertical: false)
+                Image(systemName: "chevron.down").font(.caption2).accessibilityHidden(true)
+            }
+            .padding(.trailing, 7)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+
+            #if os(iOS)
+            Button { rangePresented = true } label: { rangeLabel }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("agenda-range")
+                .popover(isPresented: $rangePresented) {
+                    let height = min(360, CGFloat(TaskCalendar.ranges.count) * libraryCategoryRowHeight + 24)
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            ForEach(TaskCalendar.ranges, id: \.self) { key in
+                                let selected = key == c.range
+                                Button {
+                                    pendingRange = selected ? nil : key
+                                    rangePresented = false
+                                } label: {
+                                    HStack {
+                                        Text(AppLocalization.string("agenda." + key))
+                                        Spacer()
+                                        Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
+                                            .opacity(selected ? 1 : 0).accessibilityHidden(true)
+                                    }
+                                    .padding(.horizontal, 20).frame(minHeight: libraryCategoryRowHeight)
+                                    .contentShape(Rectangle())
+                                }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+                            }
+                        }.padding(.vertical, 12)
+                    }
+                    .frame(width: 220, height: height)
+                    .modifier(CompactCategoryPopover(height: height))
+                    .onDisappear {
+                        guard let key = pendingRange else { return }
+                        pendingRange = nil
+                        Task { await syncManager.selectRange(key) }
+                    }
+                }
+            #else
             Menu {
                 ForEach(TaskCalendar.ranges, id: \.self) { key in
                     Button {
-                        Task { await syncManager.refreshSchedule(["range":key]) }
+                        Task { await syncManager.selectRange(key) }
                     } label: {
                         Label(AppLocalization.string("agenda." + key), systemImage: key == c.range ? "checkmark" : "calendar")
                     }
                 }
-            } label: {
-                HStack(spacing: 5) {
-                    Text(c.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                        .frame(maxWidth: agendaLabelWidth, alignment: .leading)
-                        .fixedSize(horizontal: true, vertical: false)
-                    Image(systemName: "chevron.down").font(.caption2).accessibilityHidden(true)
-                }
-                .padding(.trailing, 8)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
-            }
-            .disabled(syncManager.changingSchedule)
+            } label: { rangeLabel }
             .accessibilityIdentifier("agenda-range")
-            .layoutPriority(1)
+            #endif
 
-            Divider().frame(height: 16).accessibilityHidden(true)
+            Rectangle().fill(.secondary.opacity(0.35))
+                .frame(width: 1, height: 16)
+                .accessibilityHidden(true)
 
             let category = syncManager.categories.first { $0.id == syncManager.agendaCategory }
             let name = category.map(libraryCategoryName)
@@ -888,10 +926,11 @@ struct MessageListView: View {
                         .fixedSize(horizontal: true, vertical: false)
                     Image(systemName: "chevron.down").font(.caption2)
                 }
-                .padding(.leading, 8).padding(.trailing, 4)
+                .padding(.leading, 7).padding(.trailing, 4)
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
             .accessibilityLabel(Text("message_category.section_title"))
             .accessibilityValue(Text(name ?? AppLocalization.string("collections.all")))
             .accessibilityIdentifier("agenda-category")
@@ -1275,7 +1314,7 @@ struct MessageListView: View {
                             .background(categoryBadgeColor.opacity(colorScheme == .dark ? 0.24 : 0.14), in: Capsule())
                             .fixedSize().accessibilityHidden(true) }
                     }
-                        .padding(.trailing, syncManager.showingCollections ? 0 : 8)
+                        .padding(.trailing, (syncManager.showingCollections || syncManager.showingAgenda) ? 0 : 8)
                     }
                     .frame(minHeight: 44)
                     .fixedSize(horizontal: true, vertical: false)
@@ -1285,8 +1324,12 @@ struct MessageListView: View {
                 .accessibilityIdentifier("phone-categories")
                 .accessibilityLabel(syncManager.showingCollections || syncManager.showingScratchpad ? Text(selectedCategoryTitle) : Text(selectedCategoryTitle) + Text("、") + Text(String(format: String(syncaLocalized: "message_list.pending_count"), todoCount(for: selectedFilterCategoryId))))
                 .accessibilityHint(Text("message_category.section_title"))
-                if syncManager.showingAgenda { agendaMenu } else if syncManager.showingCollections { libraryCategoryMenu.buttonStyle(.plain) }
+                if syncManager.showingAgenda {
+                    HStack(spacing: 0) { agendaMenu }
+                        .fixedSize(horizontal: true, vertical: false)
+                } else if syncManager.showingCollections { libraryCategoryMenu.buttonStyle(.plain) }
                 }
+                .fixedSize(horizontal: syncManager.showingAgenda, vertical: false)
             }
         } else if !syncManager.showingScratchpad {
         ToolbarItem(placement: .principal) {
@@ -1345,10 +1388,16 @@ struct MessageListView: View {
         action()
     }
 
+    private func agendaTotalBadge(_ count: Int) -> some View {
+        let late = syncManager.agendaRows.contains { row in
+            syncManager.schedule?.late(row.deadline ?? "", now: syncManager.currentMinute) == true
+        }
+        return Text(String(count)).font(.caption.monospacedDigit().weight(.semibold)).foregroundStyle(late ? Color.white : Color.syncaOnAccent)
+            .padding(.horizontal, 5).frame(minWidth: 24).padding(.vertical, 2).background(late ? Color.red : Color.accentColor, in: Capsule())
+    }
+
     private func categoryScheduleBadge(_ value: TaskCalendar.CategoryCount) -> some View {
-        let dark = colorScheme == .dark
-        let red = dark ? Color(red: 1, green: 0.60, blue: 0.63) : Color(red: 0.67, green: 0.15, blue: 0.20)
-        let tint = value.overdue ? red : Color.accentColor
+        let tint = Color.accentColor
         return Text(value.count, format: .number)
             .font(.caption.weight(.medium)).monospacedDigit().fixedSize()
             .padding(.horizontal, 6).padding(.vertical, 2)
@@ -1378,13 +1427,9 @@ struct MessageListView: View {
                 Spacer()
                 if let value = syncManager.agendaCounts[id] { categoryScheduleBadge(value) }
                 if count > 0 && id == syncManager.agendaID {
-                    let late = syncManager.agendaRows.contains { row in
-                        syncManager.schedule?.late(row.deadline ?? "", now: syncManager.currentMinute) == true
-                    }
-                    Text(String(count)).font(.caption.weight(.semibold)).foregroundStyle(late ? Color.white : Color.syncaOnAccent)
-                        .padding(.horizontal, 7).padding(.vertical, 2).background(late ? Color.red : Color.accentColor, in: Capsule())
+                    agendaTotalBadge(count)
                 } else if count > 0 {
-                    Text("\(count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(minWidth: 24, alignment: .trailing)
+                    Text("\(count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary).padding(.horizontal, 5).frame(minWidth: 24)
                 }
 
             }.padding(.horizontal, drawerContentInset).frame(maxWidth: .infinity, minHeight: 44)
@@ -1600,7 +1645,7 @@ struct MessageListView: View {
                     }
                     .id(syncManager.allCategoryPseudoId)
                     if let c = syncManager.schedule {
-                        categoryChip(title: c.sidebarTitle, color: .accentColor, neutral: true, isSelected: syncManager.showingAgenda, badgeCount: syncManager.agendaRows.count) {
+                        categoryChip(title: c.sidebarTitle, color: .accentColor, neutral: true, isSelected: syncManager.showingAgenda, agendaTotal: syncManager.agendaRows.count) {
                             syncManager.selectCategory(syncManager.agendaID)
                         }.id(syncManager.agendaID)
                     }
@@ -1653,10 +1698,11 @@ struct MessageListView: View {
         }
     }
 
-    private func categoryChip(title: String, color: Color, neutral: Bool = false, isSelected: Bool, badgeCount: Int = 0, agendaCount: TaskCalendar.CategoryCount? = nil, action: @escaping () -> Void) -> some View {
+    private func categoryChip(title: String, color: Color, neutral: Bool = false, isSelected: Bool, badgeCount: Int = 0, agendaTotal: Int = 0, agendaCount: TaskCalendar.CategoryCount? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 6) {
                 Text(title).font(.subheadline.weight(isSelected ? .semibold : .regular))
+                if agendaTotal > 0 { agendaTotalBadge(agendaTotal) }
                 if let agendaCount { categoryScheduleBadge(agendaCount) }
                 if badgeCount > 0 { Text(badgeCount, format: .number).font(.caption2.weight(.semibold)).monospacedDigit()
                     .padding(.horizontal, 5).padding(.vertical, 2)
@@ -2220,7 +2266,7 @@ struct MessageListView: View {
                                 .padding(.trailing, 8)
                         }
                     }
-                    .foregroundStyle(due == nil ? Color.primary : (overdue ? Color.red : Color.accentColor))
+                    .foregroundStyle(overdue ? Color.red : Color.primary)
                     .contentShape(Rectangle())
                 }.buttonStyle(.plain).disabled(syncManager.isSending)
                 .accessibilityIdentifier("composer-deadline")

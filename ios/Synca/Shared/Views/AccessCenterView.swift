@@ -28,6 +28,7 @@ struct AccessCenterView: View {
 
     private enum Layout {
         static let pagePadding: CGFloat = 20
+        static let upgradeInset: CGFloat = 32
         static let sectionSpacing: CGFloat = 16
         static let navigationHeight: CGFloat = 64
         static let minimumHeight: CGFloat = 320
@@ -79,16 +80,26 @@ struct AccessCenterView: View {
             }
             .frame(width: Layout.macWidth, height: preferredMacHeight + Layout.navigationHeight)
             #else
-            NavigationStack {
-                contentContainer
-                    .navigationTitle(isUpgradePresentation ? "" : String(syncaLocalized: "access.center_title", bundle: .main))
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button { dismiss() } label: { Image(systemName: "xmark") }
-                                .accessibilityLabel(Text("common.close")).accessibilityIdentifier("upgrade-close")
+            Group {
+                if isUpgradePresentation {
+                    contentContainer
+                        .overlay(alignment: .topTrailing) {
+                            closeButton
+                                .buttonStyle(.plain)
+                                .foregroundStyle(.secondary)
+                                .frame(width: 44, height: 44)
+                                .background(Color.secondary.opacity(0.12), in: Circle().inset(by: 6))
+                                .padding(10)
                         }
+                        .presentationDragIndicator(.visible)
+                } else {
+                    NavigationStack {
+                        contentContainer
+                            .navigationTitle(String(syncaLocalized: "access.center_title", bundle: .main))
+                            .navigationBarTitleDisplayMode(.inline)
+                            .toolbar { ToolbarItem(placement: .confirmationAction) { closeButton } }
                     }
+                }
             }
             .presentationDetents(sheetDetents)
             .modifier(AccessSheetBackground())
@@ -158,69 +169,96 @@ struct AccessCenterView: View {
     }
 
     #if os(iOS)
-    private func upgradePresentation(_ status: AccessStatus) -> some View {
-        VStack(alignment: .leading, spacing: 28) {
-            HStack(spacing: 14) {
-                Image("LoginLogo").resizable().scaledToFit()
-                    .frame(width: 48, height: 48).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("access.pro_name").font(.title.bold()).accessibilityAddTraits(.isHeader)
-                    Text(status.isTrial
-                         ? String(format: String(syncaLocalized: "access.status_trial"), status.daysLeft ?? 0)
-                         : String(syncaLocalized: "upgrade.current_free"))
-                        .font(.subheadline).foregroundStyle(.secondary)
-                }
-            }
-            VStack(alignment: .leading, spacing: 20) {
-                upgradeBenefit("infinity", title: "access.unlock_benefit_unlimited")
-                upgradeBenefit("doc", title: "upgrade.files_title", detail: "upgrade.files_detail")
-                upgradeBenefit("externaldrive", title: "upgrade.storage_title", detail: "upgrade.storage_detail")
-                upgradeBenefit("sparkles", title: "upgrade.ai_title", detail: "upgrade.ai_detail")
-            }
-            upgradePurchaseArea
-            VStack(spacing: 6) {
-                restoreInlineButton(alignment: .center, color: .primary, minimumHitHeight: 44)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .disabled(purchaseManager.purchasingProductID != nil)
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 20) { upgradeLegalLinks }
-                    VStack(spacing: 8) { upgradeLegalLinks }
-                }.frame(maxWidth: .infinity)
-            }
+    private var closeButton: some View {
+        Button { dismiss() } label: {
+            Image(systemName: "xmark").font(.body.weight(.medium))
+                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
         }
-        .frame(maxWidth: 480, alignment: .leading)
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 4).padding(.top, 8)
+        .accessibilityLabel(Text("common.close")).accessibilityIdentifier("upgrade-close")
     }
 
-    private func upgradeBenefit(_ icon: String, title: LocalizedStringKey, detail: LocalizedStringKey? = nil) -> some View {
-        HStack(alignment: .top, spacing: 14) {
-            Image(systemName: icon).font(.system(size: 18, weight: .regular))
-                .foregroundStyle(.secondary).frame(width: 24, height: 24).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.body.weight(.medium))
-                if let detail { Text(detail).font(.subheadline).foregroundStyle(.secondary) }
-            }.fixedSize(horizontal: false, vertical: true)
-        }.accessibilityElement(children: .combine)
+    private var upgradeColor: Color { Color("AccentColor") }
+
+    private func upgradePresentation(_ status: AccessStatus) -> some View {
+        VStack(spacing: 0) {
+            Image("LoginLogo").resizable().scaledToFit()
+                .frame(width: 60, height: 60).accessibilityHidden(true)
+            (Text(verbatim: "Synca ") + Text(verbatim: "Pro").foregroundColor(upgradeColor))
+                .font(.title.bold()).accessibilityAddTraits(.isHeader)
+                .padding(.top, 9)
+            Text(status.isTrial
+                 ? String(format: String(syncaLocalized: "access.status_trial"), status.daysLeft ?? 0)
+                 : String(syncaLocalized: "upgrade.current_free"))
+                .font(.footnote).foregroundStyle(.secondary).padding(.top, 4)
+
+            VStack(spacing: 0) {
+                upgradeBenefit("infinity", "upgrade.records_title", "upgrade.records_detail")
+                upgradeBenefit("arrow.up.doc", "upgrade.files_title", "upgrade.files_detail")
+                upgradeBenefit("externaldrive", "upgrade.storage_title", "upgrade.storage_detail")
+                upgradeBenefit("sparkles", "upgrade.ai_title", "upgrade.ai_detail")
+                upgradeBenefit("calendar.badge.clock", "agenda.smart", "upgrade.deadline_detail")
+            }.padding(.top, 16)
+            Divider().padding(.top, 12)
+            upgradePurchaseArea
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 18) { upgradeFooter }.fixedSize(horizontal: true, vertical: false)
+                VStack(spacing: 0) { upgradeFooter }
+            }.padding(.top, 5)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: Layout.macWidth)
+        .padding(.horizontal, Layout.upgradeInset - Layout.pagePadding)
+        .padding(.top, embedded ? 0 : Layout.upgradeInset - Layout.pagePadding)
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder private var upgradeFooter: some View {
+        restoreInlineButton(alignment: .center, color: .secondary.opacity(0.9), minimumHitHeight: 44)
+            .disabled(purchaseManager.purchasingProductID != nil)
+        upgradeLegalLinks
+    }
+
+    private func upgradeBenefit(_ icon: String, _ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
+        HStack(spacing: 11) {
+            Image(systemName: icon).font(.system(size: 18))
+                .foregroundStyle(upgradeColor).frame(width: 20).accessibilityHidden(true)
+            upgradePair(title: Text(title).font(.subheadline),
+                        detail: Text(detail).font(.footnote).foregroundStyle(.secondary))
+        }
+        .padding(.vertical, 5).frame(minHeight: 46)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func upgradePair<Title: View, Detail: View>(title: Title, detail: Detail) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 0) {
+                title.fixedSize()
+                Spacer(minLength: 10)
+                detail.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 4) { title; detail }
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }.multilineTextAlignment(.leading)
     }
 
     private var upgradePurchaseArea: some View {
         let loading = purchaseManager.isLoadingProducts
         let available = purchaseManager.lifetimeProduct != nil
         let busy = purchaseManager.purchasingProductID != nil || purchaseManager.isRestoring
-        return VStack(spacing: 14) {
-            VStack(spacing: 5) {
+        return VStack(spacing: 0) {
+            Group {
                 if let price = purchaseManager.lifetimeProduct?.displayPrice {
-                    Text(price).font(.system(size: lifetimePriceSize, weight: .semibold))
-                        .accessibilityIdentifier("upgrade-price")
-                    Text("access.buyout_label").font(.footnote).foregroundStyle(.secondary)
+                    upgradePair(
+                        title: Text("access.buyout_label").font(.callout.weight(.medium)),
+                        detail: Text(price).font(.system(size: lifetimePriceSize, weight: .semibold))
+                            .accessibilityIdentifier("upgrade-price")
+                    )
                 } else if loading {
                     ProgressView("message_list.loading")
                 } else {
                     Text("access.purchase_fetch_failed").font(.subheadline).foregroundStyle(.secondary)
                 }
-            }.frame(maxWidth: .infinity, minHeight: 56)
-                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            }.padding(.vertical, 10).frame(maxWidth: .infinity, minHeight: 66)
             Button {
                 Task {
                     if available { _ = await purchaseManager.purchase(.lifetime) }
@@ -228,19 +266,19 @@ struct AccessCenterView: View {
                 }
             } label: {
                 HStack(spacing: 8) {
-                    if purchaseManager.purchasingProductID != nil { ProgressView().tint(Color(uiColor: .systemBackground)) }
+                    if purchaseManager.purchasingProductID != nil { ProgressView().tint(Color.syncaOnAccent) }
                     Text(available ? "upgrade.purchase" : loading ? "message_list.loading" : "common.retry")
                         .font(.body.weight(.semibold))
                 }
-                .frame(maxWidth: .infinity, minHeight: 44).padding(.vertical, 2)
-                .foregroundStyle(Color(uiColor: .systemBackground))
-                .background(Color.primary, in: RoundedRectangle(cornerRadius: 12))
-                .contentShape(RoundedRectangle(cornerRadius: 12))
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .foregroundStyle(Color.syncaOnAccent)
+                .background(upgradeColor, in: Capsule())
+                .contentShape(Capsule())
             }.buttonStyle(.plain).disabled(loading || busy)
                 .opacity(loading || busy ? 0.55 : 1)
                 .accessibilityIdentifier("upgrade-primary")
         }
-        .frame(minHeight: 132, alignment: .top)
     }
 
     @ViewBuilder private var upgradeLegalLinks: some View {
@@ -673,7 +711,7 @@ struct AccessCenterView: View {
         } label: {
             HStack(spacing: 6) {
                 Text(titleKey)
-                    .underline()
+                    .underline(minimumHitHeight == 0)
             }
             .font(.footnote)
             .foregroundStyle(Color.secondary.opacity(0.9))
@@ -871,7 +909,10 @@ struct AccessCenterView: View {
     }
     #else
     private var sheetDetents: Set<PresentationDetent> {
-        // Long purchase screens and accessibility sizes need the full scrollable sheet.
+        if isUpgradePresentation && !dynamicTypeSize.isAccessibilitySize {
+            let height = contentHeight > 0 ? contentHeight + Layout.pagePadding * 2 : 570
+            return [.height(height)]
+        }
         guard accessManager.status?.unlimitedSource == "lifetime", !dynamicTypeSize.isAccessibilitySize else {
             return [.large]
         }

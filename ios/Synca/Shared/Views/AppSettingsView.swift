@@ -225,12 +225,32 @@ struct IOSSettingsView: View {
 #endif
 
 private struct AgendaSettings: View {
+    @State private var showUpgrade = false
     @ObservedObject var manager = SyncManager.shared
     @EnvironmentObject var access: AccessManager
     private func binding(_ key: String, _ value: Bool) -> Binding<Bool> {
         Binding(get: { value }, set: { newValue in Task { await manager.refreshSchedule([key: newValue]) } })
     }
     private enum WeekEnd { case sunday, friday, lastWorkday }
+
+    private func weekEndRow(_ title: LocalizedStringKey, _ end: WeekEnd, _ selection: Binding<WeekEnd>) -> some View {
+        let selected = selection.wrappedValue == end
+        return Button {
+            if !selected { selection.wrappedValue = end }
+        } label: {
+            HStack {
+                Text(title).foregroundStyle(.primary)
+                Spacer()
+                if selected {
+                    Image(systemName: "checkmark")
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(Color("AccentColor"))
+                        .accessibilityHidden(true)
+                }
+            }.contentShape(Rectangle())
+        }
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
 
     private func weekEndBinding(_ calendar: TaskCalendar) -> Binding<WeekEnd> {
         Binding(get: {
@@ -243,17 +263,14 @@ private struct AgendaSettings: View {
         })
     }
 
-    @State private var showDetails = false
-
     var body: some View {
         Form {
             if let c = manager.schedule {
                 Section {
-                    Picker("agenda.weekEnd", selection: weekEndBinding(c)) {
-                        Text("agenda.endSunday").tag(WeekEnd.sunday)
-                        Text("agenda.endFriday").tag(WeekEnd.friday)
-                        Text("agenda.china").tag(WeekEnd.lastWorkday)
-                    }.pickerStyle(.inline).labelsHidden()
+                    let selection = weekEndBinding(c)
+                    weekEndRow("agenda.endSunday", .sunday, selection)
+                    weekEndRow("agenda.endFriday", .friday, selection)
+                    weekEndRow("agenda.china", .lastWorkday, selection)
                 } header: {
                     Text("agenda.weekEnd")
                 } footer: {
@@ -267,24 +284,44 @@ private struct AgendaSettings: View {
                     Toggle("agenda.deviceBadge", isOn: Binding(
                         get: { manager.badgeMode != "off" },
                         set: { manager.badgeMode = $0 ? "all" : "off" }
-                    ))
+                    )).tint(.green)
                 } footer: {
                     if c.scheduleBadge == true { Text("agenda.scopeHint") }
                 }
                 Section {
-                    HStack {
+                    if access.status?.isUnlimited == false {
+                        Button { showUpgrade = true } label: {
+                            HStack(spacing: 6) {
+                                Text("agenda.smart").foregroundStyle(.primary)
+                                HStack(spacing: 3) {
+                                    Image(systemName: "lock.fill").imageScale(.small)
+                                    Text(verbatim: "Pro")
+                                }
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 5))
+                                .fixedSize()
+                                Spacer()
+                                Toggle("", isOn: .constant(false)).labelsHidden().disabled(true)
+                                    .allowsHitTesting(false).accessibilityHidden(true)
+                            }.contentShape(Rectangle())
+                        }
+                        .accessibilityLabel(Text("agenda.smart") + Text(" · ") + Text("access.unlock_title"))
+                        .accessibilityIdentifier("agenda-smart-upgrade")
+                        .disabled(manager.changingSchedule)
+                    } else {
                         Toggle("agenda.smart", isOn: binding("smart", c.smart))
-                            .disabled(manager.changingSchedule || (!c.smart && access.status?.isUnlimited != true))
-                        Button { showDetails.toggle() } label: {
-                            Image(systemName: "info.circle").frame(minWidth: 44, minHeight: 44)
-                        }.buttonStyle(.borderless).accessibilityLabel("agenda.details")
+                            .tint(.green)
+                            .disabled(manager.changingSchedule || access.status?.isUnlimited != true)
                     }
-                } footer: {
-                    if showDetails { Text("agenda.privacy") }
                 }
             } else {
                 Button("common.retry") { Task { await manager.refreshSchedule() } }
             }
-        }.navigationTitle("agenda.title").tint(Color("AccentColor"))
+        }.navigationTitle("agenda.title").tint(.primary)
+        .sheet(isPresented: $showUpgrade) {
+            AccessCenterView().syncaPreferences()
+        }
     }
 }

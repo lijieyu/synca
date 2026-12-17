@@ -72,13 +72,13 @@ struct MessageBubbleView: View {
         }
     }
 
-    @ViewBuilder private var deadlineButton: some View {
+    @ViewBuilder private func deadlineButton(compact: Bool = false) -> some View {
         if let due = message.deadline, !message.isCleared, message.collectedAt == nil,
            let c = SyncManager.shared.schedule {
             let now = SyncManager.shared.currentMinute
             let color: Color = c.late(due, now: now) ? .red : due.hasPrefix(c.today) ? .accentColor : (inAgenda ? .primary : .secondary)
             Button { choosingDeadline = true } label: {
-                Label(c.label(due, now: now, agenda: inAgenda), systemImage: "calendar")
+                Label(c.label(due, now: now, agenda: inAgenda && !compact), systemImage: "calendar")
                     .font(.caption.weight(inAgenda ? .medium : .regular)).foregroundStyle(color)
                     .padding(.vertical, 6).contentShape(Rectangle())
             }.buttonStyle(.plain)
@@ -107,18 +107,23 @@ struct MessageBubbleView: View {
                 Text("\(String(syncaLocalized: "storage.expires")): \(expiry.formatted(.dateTime.year().month().day().hour().minute().locale(AppLocalization.locale)))")
                     .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            if !inAgenda { deadlineButton }
+            if !inAgenda { deadlineButton() }
             // Metadata row
             HStack {
                 if inAgenda {
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 8) {
-                            deadlineButton
+                            deadlineButton()
+                            if message.categoryId != nil { Divider().frame(height: 12) }
+                            messageCategory
+                        }.fixedSize(horizontal: true, vertical: false)
+                        HStack(spacing: 4) {
+                            deadlineButton(compact: true)
                             if message.categoryId != nil { Divider().frame(height: 12) }
                             messageCategory
                         }.fixedSize(horizontal: true, vertical: false)
                         VStack(alignment: .leading, spacing: 0) {
-                            deadlineButton
+                            deadlineButton()
                             messageCategory
                         }
                     }
@@ -1460,11 +1465,11 @@ struct DeadlineEditor: View {
             } label: {
                 HStack {
                     Label { Text("agenda.timeLabel") } icon: {
-                        Image(systemName: "clock").foregroundStyle(Color("AccentColor"))
+                        Image(systemName: "clock").foregroundStyle(Color.primary)
                     }
                     Spacer()
                     if draft.timed {
-                        Text(draft.date, style: .time).monospacedDigit().foregroundStyle(Color("AccentColor"))
+                        Text(draft.date, style: .time).monospacedDigit().foregroundStyle(Color.primary)
                     } else {
                         Text("agenda.unset").foregroundStyle(.secondary)
                     }
@@ -1488,7 +1493,7 @@ struct DeadlineEditor: View {
 
     private var shortcuts: some View {
         let selected = draft.shortcut(in: calendar)
-        let accent = Color("AccentColor")
+        let accent = Color.primary
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 6) {
                 shortcutButtons(selected: selected, accent: accent, singleLine: true)
@@ -1540,7 +1545,7 @@ struct DeadlineEditor: View {
                 #if os(iOS)
                 Section {
                     DatePicker(selection: $draft.date, displayedComponents: .date) {
-                        Label("agenda.dateLabel", systemImage: "calendar")
+                        Label("agenda.dateLabel", systemImage: "calendar").foregroundStyle(.primary)
                     }
                     timeRow
                     if showingTime {
@@ -1602,8 +1607,8 @@ struct DeadlineEditor: View {
         }
         #if os(iOS)
         .presentationDetents([.medium, .large])
-        .tint(Color("AccentColor"))
         #endif
+        .tint(Color.primary)
         .interactiveDismissDisabled(busy)
     }
 }

@@ -429,13 +429,16 @@
 "account.current_plan" = "Current plan";
 
 // Compact Pro upgrade presentation
-"upgrade.current_free" = "Current plan: Free";
+"upgrade.current_free" = "Free plan";
+"upgrade.records_title" = "New records";
+"upgrade.records_detail" = "Unlimited";
 "upgrade.files_title" = "File transfers";
 "upgrade.files_detail" = "Up to 200 MB per file";
-"upgrade.storage_title" = "More attachment storage";
-"upgrade.storage_detail" = "1 GB storage · Attachments kept for 30 days";
-"upgrade.ai_title" = "Connect AI";
-"upgrade.ai_detail" = "Find, organize and save records";
+"upgrade.storage_title" = "Attachment storage";
+"upgrade.storage_detail" = "1 GB · 30 days";
+"upgrade.ai_title" = "AI assistants";
+"upgrade.ai_detail" = "Find, organize and save";
+"upgrade.deadline_detail" = "Add to Schedule automatically";
 "upgrade.purchase" = "Upgrade to Synca Pro";
 
 // Native email login and linked sign-in methods.
@@ -628,8 +631,7 @@
 "agenda.friday" = "End week on Friday";
 "agenda.china" = "Last working day (mainland China)";
 "agenda.chinaHint" = "Follows public holidays and adjusted workdays. If Saturday is a make-up workday, the week includes Saturday.";
-"agenda.smart" = "Detect deadlines · Pro";
-"agenda.privacy" = "With detection on, new tasks with time references may be sent to a cloud AI service to detect dates and times";
+"agenda.smart" = "Detect deadlines with AI";
 "agenda.badge" = "Current schedule";
 "agenda.tasks" = "All pending";
 "agenda.icon" = "App icon badge";
@@ -639,6 +641,5 @@
 "agenda.endSunday" = "Sunday";
 "agenda.scope" = "Badge count";
 "agenda.deviceBadge" = "Show badge on this device";
-"agenda.details" = "About detection";
 "agenda.includesLate" = "Includes overdue tasks";
-"agenda.scopeHint" = "Categories show scheduled and total pending counts. Red indicates overdue tasks.";
+"agenda.scopeHint" = "Each category shows its scheduled count in purple and total pending count on the right. The Schedule badge turns red when tasks are overdue.";

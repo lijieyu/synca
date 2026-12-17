@@ -150,6 +150,7 @@
   }
 }
 
+.desk-detail .agenda-locked-switch,
 .desk-detail input[role='switch'] {
   appearance: none;
   border-radius: 20px;
@@ -163,6 +164,7 @@
 .desk-detail input[role='switch']:checked {
   background: var(--text-main);
 }
+.desk-detail .agenda-locked-switch::after,
 .desk-detail input[role='switch']::after {
   content: '';
   display: block;

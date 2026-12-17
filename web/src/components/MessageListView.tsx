@@ -830,7 +830,7 @@ export const MessageListView: React.FC = () => {
                   {category.isDefault ? t('message_category.default_badge', 'Default') : category.name}
                 </span>
                 {c?.scheduleBadge && dueCounts.categories[category.id] > 0 && (
-                  <span className={'category-agenda-count' + (overdueCategories.has(category.id) ? ' late' : '')}
+                  <span className="category-agenda-count"
                     role="img" aria-label={l('agenda') + ' ' + dueCounts.categories[category.id] +
                       (overdueCategories.has(category.id) ? ' · ' + l('includesLate') : '')}
                     title={c.range === 'all' ? l('agenda') : l(c.range)}>
