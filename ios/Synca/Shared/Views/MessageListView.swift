@@ -2084,15 +2084,9 @@ struct MessageListView: View {
         CompositionDraftImages(items: composition.items, onRemove: { composition.remove(at: $0) })
             .disabled(syncManager.isSending).padding(.horizontal, 8)
         #endif
-        if let c = syncManager.schedule, !syncManager.showingCollections, let due = syncManager.draftDeadline {
-            Button { choosingDeadline = true } label: {
-                Label(c.label(due, now: syncManager.currentMinute), systemImage: "calendar")
-                    .font(.caption).padding(.horizontal, 10).padding(.vertical, 5)
-            }.disabled(syncManager.isSending)
-        }
         #if os(iOS)
         // Keep UITextView mounted when the tools move below the text.
-        let expanded = composerEditing || !inputText.isEmpty || !composition.items.isEmpty || syncManager.uploadProgress != nil
+        let expanded = composerEditing || (!syncManager.showingCollections && syncManager.draftDeadline != nil) || !inputText.isEmpty || !composition.items.isEmpty || syncManager.uploadProgress != nil
         let layout = expanded ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(ZStackLayout())
         layout {
             inputField
@@ -2175,10 +2169,24 @@ struct MessageListView: View {
             attachmentButton
 
             if let c = syncManager.schedule, !syncManager.showingCollections {
+                let due = syncManager.draftDeadline
+                let label = due.map { c.label($0, now: syncManager.currentMinute) } ?? ""
+                let overdue = due.map { c.late($0, now: syncManager.currentMinute) } ?? false
                 Button { choosingDeadline = true } label: {
-                    Image(systemName: "calendar").font(.system(size: 19))
-                        .frame(width: composerControlSize, height: composerControlSize).contentShape(Rectangle())
-                }.buttonStyle(.plain).disabled(syncManager.isSending).accessibilityLabel(Text("agenda.due"))
+                    HStack(spacing: 0) {
+                        Image(systemName: "calendar").font(.system(size: 20))
+                            .frame(width: composerControlSize, height: composerControlSize)
+                        if due != nil {
+                            Text(label).font(.subheadline).lineLimit(1).truncationMode(.middle)
+                                .padding(.trailing, 8)
+                        }
+                    }
+                    .foregroundStyle(due == nil ? Color.primary : (overdue ? Color.red : Color.accentColor))
+                    .contentShape(Rectangle())
+                }.buttonStyle(.plain).disabled(syncManager.isSending)
+                .accessibilityIdentifier("composer-deadline")
+                .accessibilityLabel(Text("agenda.due"))
+                .accessibilityValue(Text(label))
                 .sheet(isPresented: $choosingDeadline) {
                     DeadlineEditor(calendar: c, value: syncManager.draftDeadline) { due in
                         syncManager.manualDates[syncManager.deadlineScope] = due ?? ""
