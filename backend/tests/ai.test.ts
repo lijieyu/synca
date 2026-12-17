@@ -576,6 +576,7 @@ describe('Account schedule',()=>{
  it('round-trips deadlines, filters tasks and rejects stale edits',async()=>{
    const http=(path:string)=>request(app).get(path).set('Authorization','Bearer '+session);
    const c=await http('/messages/schedule?zone=Asia/Shanghai').expect(200);
+   expect(c.body.range).toBe('all');
    expect((await http('/messages/schedule?zone=UTC')).body.zone).toBe('Asia/Shanghai');
    const deadline=c.body.today+'T12:15';
    const made=await call('create_record',{textContent:'Delivery',deadline,idempotencyKey:randomUUID()});
@@ -618,6 +619,13 @@ describe('Deadline safety',()=>{
    }
  });
  const apiPatch=(delta:unknown)=>request(app).patch('/messages/schedule').set('Authorization','Bearer '+session).send(delta);
+ it('defaults to all before setup and on partial setup, then remembers an explicit today', async () => {
+   const { scheduleFor } = await import('../src/schedule.js');
+   expect((await scheduleFor(userId)).range).toBe('all');
+   expect((await apiPatch({zone:'Asia/Shanghai'}).expect(200)).body.range).toBe('all');
+   await apiPatch({range:'today'}).expect(200);
+   expect((await scheduleFor(userId, 'UTC')).range).toBe('today');
+ });
  it('keeps old clients unchanged, excludes completed and collected records and guards ownership',async()=>{
    const c=await apiPatch({zone:'Asia/Shanghai',range:'today'}).expect(200);
    const made=await request(app).post('/messages').set('Authorization','Bearer '+session).send({textContent:'明天提交'}).expect(201);

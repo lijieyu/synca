@@ -10,6 +10,7 @@ export const deadlineSchema = z
   .union([z.iso.date(), z.iso.datetime({ local: true, precision: -1 }).refine((s) => s.length === 16)])
   .describe('YYYY-MM-DD or YYYY-MM-DDTHH:mm in account local time. A date alone lasts through that day.');
 export const ranges = ['today', 'tomorrow', 'week', 'nextWeek', 'month', 'overdue', 'all'] as const;
+const defaultRange = 'all' as const;
 export const settingsSchema = z
   .object({
     range: z.enum(ranges),
@@ -143,7 +144,7 @@ export async function scheduleFor(userId: string, zone?: string, now = new Date(
       digits(Math.floor(Math.abs(offset) / 60) % 60);
     return calendar(
       {
-        range: 'today',
+        range: defaultRange,
         friday: false,
         china: false,
         smart: false,
@@ -153,7 +154,7 @@ export async function scheduleFor(userId: string, zone?: string, now = new Date(
     );
   }
   const initial: Settings = {
-    range: 'today',
+    range: defaultRange,
     friday: false,
     china: zone === 'Asia/Shanghai',
     smart: false,
@@ -176,7 +177,7 @@ export async function saveSettings(userId: string, patch: Partial<Settings>) {
       ...(row
         ? JSON.parse(row.config)
         : {
-            range: 'today',
+            range: defaultRange,
             friday: false,
             china: patch.zone === 'Asia/Shanghai',
             smart: false,
