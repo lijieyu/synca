@@ -30,9 +30,16 @@ final class SyncManager: ObservableObject {
     }
 
     @Published var messages: [SyncaMessage] = [] {
-        didSet { cachedMessageIndex = nil; syncState.changed(); rebuildAgenda() }
+        didSet {
+            cachedMessageIndex = nil
+            orderedAgenda = nil
+            syncState.changed()
+            rebuildAgenda()
+        }
     }
     private var cachedMessageIndex: MessageListIndex?
+    // Only message changes affect eligibility and order. Range and clock changes reuse this list.
+    private var orderedAgenda: [SyncaMessage]?
 
     private var messageIndex: MessageListIndex {
         if let cachedMessageIndex { return cachedMessageIndex }
@@ -180,7 +187,8 @@ final class SyncManager: ObservableObject {
     private func rebuildAgenda(scopeChanged: Bool = false) {
         let now = schedule?.minute() ?? ""
         if currentMinute != now { currentMinute = now }
-        let rows = schedule?.pending(messages, now: now) ?? []
+        if schedule != nil && orderedAgenda == nil { orderedAgenda = TaskCalendar.orderedPending(messages) }
+        let rows = schedule?.pending(inOrdered: orderedAgenda ?? [], now: now) ?? []
         let counts = schedule?.categoryCounts(in: rows, now: now) ?? [:]
         if counts != agendaCounts { agendaCounts = counts }
         let countChanged = rows.count != agendaRows.count

@@ -643,6 +643,11 @@ struct DeadlineDraft {
         selectedShortcut = key
     }
 
+    mutating func selectDate(_ value: Date) {
+        date = value
+        selectedShortcut = nil
+    }
+
     func shortcut(in calendar: TaskCalendar) -> String? {
         let day = TaskCalendar.format(false).string(from: date)
         // Several shortcuts may fall on the same day.
@@ -732,16 +737,23 @@ struct TaskCalendar: Codable, Equatable, Sendable {
         let suffix = value.count > 10 ? " " + String(value.suffix(5)) : ""
         return (late(value, now: now) ? AppLocalization.string("agenda.overdue") + " · " : "") + name + suffix
     }
-    func pending(_ rows: [SyncaMessage], now: String) -> [SyncaMessage] {
-        guard let limits = bounds[range], limits.count == 2 else { return [] }
+    static func orderedPending(_ rows: [SyncaMessage]) -> [SyncaMessage] {
         func order(_ row: SyncaMessage) -> String {
             let due = row.deadline ?? ""
             return due.count == 10 ? due + "T24:00" : due
         }
         return rows.filter { row in
-            guard !row.isDeleted, !row.isCleared, row.collectedAt == nil, let due = row.deadline else { return false }
-            if range == "overdue" { return late(due, now: now) }
-            return limits[0] <= due && due <= limits[1] + "T23:59"
+            !row.isDeleted && !row.isCleared && row.collectedAt == nil && row.deadline != nil
         }.sorted { order($0) < order($1) }
+    }
+
+    func pending(inOrdered rows: [SyncaMessage], now: String) -> [SyncaMessage] {
+        guard let limits = bounds[range], limits.count == 2 else { return [] }
+        let upper = limits[1] + "T23:59"
+        return rows.filter { row in
+            guard let due = row.deadline else { return false }
+            if range == "overdue" { return late(due, now: now) }
+            return limits[0] <= due && due <= upper
+        }
     }
 }

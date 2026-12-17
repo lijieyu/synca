@@ -317,10 +317,12 @@
 .due-quick:not(:lang(zh)) button:nth-child(n + 4) {
   grid-column: span 3;
 }
-.due-dialog .due-quick button[aria-pressed='true'],
-.due-dialog .due-quick button:hover {
-  color: var(--text-main);
+.due-dialog .due-quick button[aria-pressed='true'] {
+  color: var(--accent-color);
   background: var(--selection-bg);
+}
+.due-dialog .due-quick button[aria-pressed='false']:hover {
+  background: color-mix(in srgb, var(--text-main) 8%, transparent);
 }
 .due-end {
   justify-content: flex-end;

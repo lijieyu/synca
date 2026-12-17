@@ -93,7 +93,10 @@ struct MessageListIndexTests {
         let time = TaskCalendar.format(true).date(from: "2026-12-18T15:30")
         precondition(friday.quickDeadline("nextWeek", time: time) == "2026-12-25T15:30")
         var draft = DeadlineDraft(value: nil, today: friday.today)
-        precondition(draft.deadline == friday.today)
+        precondition(draft.deadline == friday.today && draft.shortcut(in: friday) == "today")
+        draft.select("week", in: friday)
+        draft.selectDate(draft.date)
+        precondition(draft.shortcut(in: friday) == "today")
         draft.select("week", in: friday)
         precondition(draft.shortcut(in: friday) == "week" && draft.deadline == "2026-12-18")
         draft.select("today", in: friday)
@@ -115,9 +118,10 @@ struct MessageListIndexTests {
         sampleRows[4].isCleared = true
         sampleRows[5].collectedAt = now
         sampleRows[6].isDeleted = true
-        precondition(agenda.pending(sampleRows, now: now).map(\.id) == ["2026-12-16", "2026-12-17T10:00", "2026-12-17"])
+        let ordered = TaskCalendar.orderedPending(sampleRows)
+        precondition(agenda.pending(inOrdered: ordered, now: now).map(\.id) == ["2026-12-16", "2026-12-17T10:00", "2026-12-17"])
         var scoped = agenda
-        let scopedRows = scoped.pending(sampleRows, now: now)
+        let scopedRows = scoped.pending(inOrdered: ordered, now: now)
         precondition(scoped.categoryCounts(in: scopedRows, now: now).isEmpty)
         scoped.scheduleBadge = true
         precondition(scoped.categoryCounts(in: scopedRows, now: now) == [

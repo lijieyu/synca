@@ -1493,7 +1493,7 @@ struct DeadlineEditor: View {
 
     private var shortcuts: some View {
         let selected = draft.shortcut(in: calendar)
-        let accent = Color.primary
+        let accent = Color("AccentColor")
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 6) {
                 shortcutButtons(selected: selected, accent: accent, singleLine: true)
@@ -1544,7 +1544,7 @@ struct DeadlineEditor: View {
             Form {
                 #if os(iOS)
                 Section {
-                    DatePicker(selection: $draft.date, displayedComponents: .date) {
+                    DatePicker(selection: Binding(get: { draft.date }, set: { draft.selectDate($0) }), displayedComponents: .date) {
                         Label("agenda.dateLabel", systemImage: "calendar").foregroundStyle(.primary)
                     }
                     timeRow

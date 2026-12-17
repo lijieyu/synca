@@ -29,7 +29,7 @@ const siteMap: Record<Locale, Record<PageKind, LegalPage>> = {
             languageLabel: 'English',
             alternateLanguageLabel: '简体中文',
             alternatePath: '/zh-hans/privacy-policy',
-            updatedAt: 'November 27, 2026',
+            updatedAt: 'December 18, 2026',
             sections: [
                 {
                     heading: 'Overview',
@@ -69,6 +69,13 @@ const siteMap: Record<Locale, Record<PageKind, LegalPage>> = {
                         'Screen capture starts only when you invoke it. Captured images and annotations are processed locally and copied to the clipboard or saved to a location you choose. They are not automatically uploaded; syncing an image requires you to add it to Synca content.',
                         'The website Windows edition checks Synca’s official update service using the app version and device architecture. Downloads are verified before installation. The Microsoft Store edition uses Microsoft Store updates and does not run Synca’s website installer.',
                         'Local caches and offline edits may remain on your device. Collections and scratchpad content are retained for continued use until you delete them; they are not part of completed-task expiration cleanup.',
+                    ],
+                },
+                {
+                    heading: 'AI deadline detection',
+                    paragraphs: [
+                        'This optional feature is off by default. Once you enable it, Synca checks new tasks for dates using rules first. If those rules are inconclusive, Synca may send the entire text of a task containing time cues (which may include personal information), the current local date and time, and the week-end date to Alibaba Cloud Model Studio to determine whether and when the task is due. Images and attachment files are excluded.',
+                        'The setting and resulting deadlines sync across your account. Turn it off in Settings → Schedule to stop new detection requests. Existing deadlines remain until you change or remove them. You can always set deadlines manually.',
                     ],
                 },
                 {
@@ -242,7 +249,7 @@ const siteMap: Record<Locale, Record<PageKind, LegalPage>> = {
             languageLabel: '简体中文',
             alternateLanguageLabel: 'English',
             alternatePath: '/en/privacy-policy',
-            updatedAt: '2026年11月27日',
+            updatedAt: '2026年12月18日',
             sections: [
                 {
                     heading: '概述',
@@ -282,6 +289,13 @@ const siteMap: Record<Locale, Record<PageKind, LegalPage>> = {
                         '截图只会在你主动调用时启动。截图及标注在本机处理，复制到剪切板或保存到你选择的位置，不会自动上传；只有将图片添加到 Synca 内容后才会参与同步。',
                         '官网 Windows 版本通过 Synca 官方更新服务检查与应用版本、设备架构对应的更新，并在安装前校验下载文件。微软商店版本由 Microsoft Store 管理更新，不运行官网安装程序。',
                         '设备上可能保留本地缓存和离线编辑。收藏和草稿本用于长期保存，直到你主动删除，不参与已完成待办的过期清理。',
+                    ],
+                },
+                {
+                    heading: 'AI 识别截止时间',
+                    paragraphs: [
+                        '此功能默认关闭。你开启后，Synca 会先用规则识别新待办中的时间。若规则无法确定，可能将含时间线索的待办整条正文（可能包含个人信息）、当前本地时间及本周结束日期发送给阿里云百炼，用于判断是否设置截止时间及具体时间。不会为此发送图片或附件本身。',
+                        '设置和识别结果随账号同步。你可以随时在「设置 → 日程」中关闭，关闭后不再发起新的识别请求。已设置的截止时间会保留，可手动修改或删除。手动设置无需开启此功能。',
                     ],
                 },
                 {

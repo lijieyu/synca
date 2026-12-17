@@ -766,7 +766,17 @@ struct MessageListView: View {
     @ScaledMetric(relativeTo: .body) private var libraryCategoryRowHeight: CGFloat = 48
     #if os(iOS)
     @State private var rangePresented = false
-    @State private var pendingRange: String?
+    private func rangeSymbol(_ range: String) -> String {
+        switch range {
+        case "today": return "sun.max"
+        case "tomorrow": return "sunrise"
+        case "week": return "calendar"
+        case "nextWeek": return "calendar.badge.plus"
+        case "month": return "calendar.circle"
+        case "overdue": return "clock.badge.exclamationmark"
+        default: return "calendar.day.timeline.left"
+        }
+    }
     private struct LibraryCategorySelection { let id: String? }
     @State private var pendingLibraryCategory: LibraryCategorySelection?
     #endif
@@ -868,10 +878,14 @@ struct MessageListView: View {
                             ForEach(TaskCalendar.ranges, id: \.self) { key in
                                 let selected = key == c.range
                                 Button {
-                                    pendingRange = selected ? nil : key
                                     rangePresented = false
+                                    if !selected { Task { await syncManager.selectRange(key) } }
                                 } label: {
                                     HStack {
+                                        Image(systemName: rangeSymbol(key))
+                                            .frame(width: 22)
+                                            .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                                            .accessibilityHidden(true)
                                         Text(AppLocalization.string("agenda." + key))
                                         Spacer()
                                         Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
@@ -885,11 +899,6 @@ struct MessageListView: View {
                     }
                     .frame(width: 220, height: height)
                     .modifier(CompactCategoryPopover(height: height))
-                    .onDisappear {
-                        guard let key = pendingRange else { return }
-                        pendingRange = nil
-                        Task { await syncManager.selectRange(key) }
-                    }
                 }
             #else
             Menu {
