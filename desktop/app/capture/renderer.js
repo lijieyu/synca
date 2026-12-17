@@ -100,7 +100,13 @@ function updateDrag(p){
   if(drag.type==='region'){selection=null;marks=[];setMode('select');}
  }
  if(drag.type==='region')selection=geometry.rect(drag.start,p,data.display);
- else if(drag.type==='annotation')previewMark=mode==='arrow'?annotations.arrow(drag.start,p,color,stroke):{...geometry.rect(drag.start,p,data.display),type:mode==='redact'?'redact':'rectangle',color:mode==='redact'?'#000000':color,stroke};
+ else if(drag.type==='annotation'){
+  if(mode==='arrow')previewMark=annotations.arrow(drag.start,p,color,stroke);
+  else{
+   const rect=geometry.rect(drag.start,p,data.display);
+   previewMark=mode==='redact'?{...rect,type:'redact',color:'#000000',stroke}:annotations.rectangle(rect,color,stroke);
+  }
+ }
  else if(drag.type==='resize'){
   const old=drag.original,index=drag.handle;let left=old.x,right=old.x+old.width,top=old.y,bottom=old.y+old.height;
   if([0,6,7].includes(index))left=p.x;if([2,3,4].includes(index))right=p.x;if([0,1,2].includes(index))top=p.y;if([4,5,6].includes(index))bottom=p.y;

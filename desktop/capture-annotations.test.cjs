@@ -29,3 +29,21 @@ test('default arrow has a substantial stem and tail for readable screenshot anno
  assert.ok(outline[0].y-outline[6].y>=5,'tail is not a hairline');
  assert.ok(outline[2].y-outline[4].y>=30,'head scales together with the stem');
 });
+test('thin rectangles stay centered at each stroke width and clip at the capture edge',()=>{
+ const {intersection}=require('./app/capture/geometry.cjs');
+ const {validateSelection}=require('./app/capture/selection.cjs');
+ const rect={x:0,y:0,width:200,height:100};
+ for(const stroke of [2,3,5]){
+  const color='#a56eff';
+  const line=marks.rectangle({x:10,y:0,width:150,height:0},color,stroke);
+  assert.equal(line.y,-stroke/2);
+  assert.equal(line.height,stroke);
+  const visible={...intersection(line,rect),stroke,color};
+  assert.equal(visible.height,stroke/2);
+  validateSelection({rect,marks:[visible]},rect);
+  const moved=marks.translate(line,20,15);
+  assert.equal(moved.y+stroke/2,15);
+  const box={x:20,y:10,width:55,height:35};
+  assert.deepEqual(marks.rectangle(box,color,stroke),{...box,type:'rectangle',color,stroke});
+ }
+});
