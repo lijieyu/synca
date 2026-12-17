@@ -19,6 +19,7 @@ import {classifyRecordCopy} from '../utils/imageCopyPolicy';
 import { RecordContextMenu, type RecordContextMenuState } from './RecordContextMenu';
 
 interface Props {
+  agenda?: boolean;
   showsSeparator?: boolean;
   message: SyncaMessage;
   categories: MessageCategory[];
@@ -43,7 +44,7 @@ const CheckCircleOutline = ({ size = 20, color = 'currentColor' }: { size?: numb
   </svg>
 );
 
-export const MessageBubble: React.FC<Props> = React.memo(({ message, categories, onUpdate, onEdit, onTextSaved, onCollected, onRemoveFocus, showsSeparator = true }) => {
+export const MessageBubble: React.FC<Props> = React.memo(({ agenda = false, message, categories, onUpdate, onEdit, onTextSaved, onCollected, onRemoveFocus, showsSeparator = true }) => {
   const schedule=React.useContext(ScheduleContext);
   const label=useLabels();
   const rowRef = useRef<HTMLDivElement>(null);
@@ -328,6 +329,12 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   };
 
+  const deadlineButton = !message.collectedAt && !message.isCleared && (
+    <Due disabled={isProcessing} value={message.deadline} save={async d => {
+      await api.setDeadline(message, d);
+      onUpdate();
+    }} />
+  );
   return (
     <>
       <div ref={rowRef} data-message-id={message.id} tabIndex={-1}
@@ -362,15 +369,17 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
         )}
 
         <div className="message-header">
-          <div className="message-metadata">
-            <span>{formatMessageTime(message.createdAt, i18n.language, t('message.date.yesterday'))}</span>
+          <div className="message-metadata" data-agenda={agenda || undefined}>
+            {agenda ? deadlineButton : (
+              <span>{formatMessageTime(message.createdAt, i18n.language, t('message.date.yesterday'))}</span>
+            )}
             {message.categoryName && (
               <>
-                <span>·</span>
+                {!agenda && <span>·</span>}
                 <CategoryAssignmentMenu categories={categories} categoryId={message.categoryId} disabled={isProcessing} onChange={handleCategoryChange} />
               </>
             )}
-            {!message.collectedAt&&!message.isCleared&&<Due disabled={isProcessing} value={message.deadline} save={async d=>{await api.setDeadline(message,d);onUpdate();}}/>}
+            {!agenda && deadlineButton}
             {message.type !== 'text' && !expired && message.attachmentExpiresAt && (
               <span className="attachment-expiry">{t('storage.expires')}: <time dateTime={message.attachmentExpiresAt}>{new Date(message.attachmentExpiresAt).toLocaleString(i18n.language)}</time></span>
             )}

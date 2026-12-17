@@ -49,6 +49,21 @@ final class SyncManager: ObservableObject {
     private var messageWriteTask: Task<Void, Never>?
     private var categoryWriteTask: Task<Void, Never>?
     private var activeSendCount = 0
+    @Published private(set) var agendaSentID: String?
+    private var latestAgendaSend = UUID()
+
+    // The server may assign a different deadline. Track the actual response, never a list position.
+    private func agendaReceipt(for scope: String) -> (String) -> Void {
+        guard showingAgenda, deadlineScope == scope else { return { _ in } }
+        let request = UUID()
+        latestAgendaSend = request
+        let range = schedule?.range
+        return { [weak self] id in
+            guard let self, self.latestAgendaSend == request, self.showingAgenda,
+                  self.deadlineScope == scope, self.schedule?.range == range else { return }
+            self.agendaSentID = id
+        }
+    }
 
     private func beginSending() -> UUID {
         activeSendCount += 1
@@ -531,6 +546,7 @@ final class SyncManager: ObservableObject {
 
     func sendText(_ text: String, categoryId: String? = nil, isCollected: Bool? = nil) async -> SendResult {
         let scope = deadlineScope, due = draftDeadline
+        let reportSent = agendaReceipt(for: scope)
         let targetIsCollected = isCollected ?? showingCollections
         let targetCategory = resolvedSendCategoryId(explicitCategoryId: categoryId)
         let operationGeneration = syncState.generation
@@ -552,6 +568,7 @@ final class SyncManager: ObservableObject {
             )
             guard operationGeneration == syncState.generation else { return .failed }
             messages.append(message)
+            reportSent(message.id)
             manualDates[scope] = nil
             unclearedCount = messageIndex.todoCount
             lastRefreshDate = Date()
@@ -588,6 +605,7 @@ final class SyncManager: ObservableObject {
         let cancellation = uploadCancellationID
         defer { endSending(generation); finishUploadProgress(operation) }
         let scope = deadlineScope
+        let reportSent = agendaReceipt(for: scope)
         var fields = ["textContent": text, "sourceDevice": currentDeviceName(), "isCollected": String(isCollected)]
         fields["deadline"] = draftDeadline
         if !isCollected && autoDeadline { fields["recognizeDeadline"] = "true" }
@@ -605,6 +623,7 @@ final class SyncManager: ObservableObject {
             if let index = messages.firstIndex(where: { $0.id == record.id }) {
                 if MessageSyncState.acceptingMutation(record, over: messages[index]) { messages[index] = record }
             } else { messages.append(record) }
+            reportSent(record.id)
             manualDates[scope] = nil
             unclearedCount = messageIndex.todoCount
             lastRefreshDate = Date()
@@ -644,6 +663,7 @@ final class SyncManager: ObservableObject {
 
     func sendImage(_ imageData: Data, categoryId: String? = nil) async {
         let scope = deadlineScope, due = draftDeadline
+        let reportSent = agendaReceipt(for: scope)
         let targetIsCollected = showingCollections
         let targetCategory = resolvedSendCategoryId(explicitCategoryId: categoryId)
         let operationGeneration = syncState.generation
@@ -663,6 +683,7 @@ final class SyncManager: ObservableObject {
             )
             guard operationGeneration == syncState.generation, cancellationID == uploadCancellationID else { return }
             messages.append(message)
+            reportSent(message.id)
             manualDates[scope] = nil
             unclearedCount = messageIndex.todoCount
             lastRefreshDate = Date()
@@ -683,6 +704,7 @@ final class SyncManager: ObservableObject {
                   retryDeadline: (scope: String, value: String?)? = nil) async {
         guard !isSending else { return }
         let (scope, due) = retryDeadline ?? (deadlineScope, draftDeadline)
+        let reportSent = agendaReceipt(for: scope)
         let targetIsCollected = isCollected ?? showingCollections
         let targetCategory = resolvedSendCategoryId(explicitCategoryId: categoryId)
         let operationGeneration = syncState.generation
@@ -723,6 +745,7 @@ final class SyncManager: ObservableObject {
             let message = try await task.value
             guard operationGeneration == syncState.generation else { return }
             if !messages.contains(where: { $0.id == message.id }) { messages.append(message) }
+            reportSent(message.id)
             if manualDates[scope] == (due ?? "") { manualDates[scope] = nil }
             unclearedCount = messages.filter { !$0.isCleared && $0.collectedAt == nil && !$0.isDeleted }.count
             lastRefreshDate = Date()
@@ -751,6 +774,7 @@ final class SyncManager: ObservableObject {
     func sendImages(count: Int, categoryId: String? = nil,
                     loadImage: (Int) async -> Data?) async {
         let scope = deadlineScope, due = draftDeadline
+        let reportSent = agendaReceipt(for: scope)
         let targetIsCollected = showingCollections
         let targetCategory = resolvedSendCategoryId(explicitCategoryId: categoryId)
         let operationGeneration = syncState.generation
@@ -761,6 +785,7 @@ final class SyncManager: ObservableObject {
         let uploadID = beginUploadProgress()
         defer { endSending(sendGeneration); finishUploadProgress(uploadID) }
         let targetCategoryId = targetCategory
+        var lastSentID: String?
         var sentCount = 0
         var firstError: Error?
         var wasBlocked = false
@@ -783,6 +808,7 @@ final class SyncManager: ObservableObject {
                 )
                 guard operationGeneration == syncState.generation, cancellationID == uploadCancellationID else { return }
                 messages.append(message)
+                lastSentID = message.id
                 manualDates[scope] = nil
             unclearedCount = messageIndex.todoCount
                 sentCount += 1
@@ -803,7 +829,7 @@ final class SyncManager: ObservableObject {
             }
         }
 
-        if sentCount > 0 { lastRefreshDate = Date() }
+        if let lastSentID { reportSent(lastSentID); lastRefreshDate = Date() }
         if let firstError {
             let key = sentCount == 0 ? "sync.images_send_failed" : "sync.batch_send_partial_failure"
             let format = String(syncaLocalized: String.LocalizationValue(key), bundle: .main)
@@ -1086,6 +1112,8 @@ final class SyncManager: ObservableObject {
         isRefreshing = false
         isLoading = false
         activeSendCount = 0
+        agendaSentID = nil
+        latestAgendaSend = UUID()
         isSending = false
         hasSyncedTimezone = false
         errorMessage = nil

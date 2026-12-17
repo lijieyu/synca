@@ -9,6 +9,7 @@ struct MessageBubbleView: View {
     let message: SyncaMessage
     let categories: [SyncaMessageCategory]
     var showsSeparator: Bool = true
+    var inAgenda = false
     var isUpdatingCompletion: Bool = false
     var onEdit: (() -> Void)? = nil
     var onTextCollapse: (() -> Void)? = nil
@@ -65,6 +66,25 @@ struct MessageBubbleView: View {
 
     enum SaveStatus { case none, saving, success, error }
 
+    @ViewBuilder private var messageCategory: some View {
+        if let name = message.categoryName, let id = message.categoryId {
+            categoryMenu(name: message.categoryIsDefault == true ? String(syncaLocalized: "message_category.default_badge") : name, categoryId: id)
+        }
+    }
+
+    @ViewBuilder private var deadlineButton: some View {
+        if let due = message.deadline, !message.isCleared, message.collectedAt == nil,
+           let c = SyncManager.shared.schedule {
+            let now = SyncManager.shared.currentMinute
+            let color: Color = c.late(due, now: now) ? .red : due.hasPrefix(c.today) ? .accentColor : (inAgenda ? .primary : .secondary)
+            Button { choosingDeadline = true } label: {
+                Label(c.label(due, now: now, agenda: inAgenda), systemImage: "calendar")
+                    .font(.caption.weight(inAgenda ? .medium : .regular)).foregroundStyle(color)
+                    .padding(.vertical, 6).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: contentSpacing) {
             // Content
@@ -87,24 +107,27 @@ struct MessageBubbleView: View {
                 Text("\(String(syncaLocalized: "storage.expires")): \(expiry.formatted(.dateTime.year().month().day().hour().minute().locale(AppLocalization.locale)))")
                     .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            if let due = message.deadline, !message.isCleared, message.collectedAt == nil,
-               let c = SyncManager.shared.schedule {
-                let now = SyncManager.shared.currentMinute
-                Button { choosingDeadline = true } label: {
-                    Label(c.label(due, now: now), systemImage: "calendar")
-                        .font(.caption).foregroundStyle(c.late(due, now: now) ? Color.red : due.hasPrefix(c.today) ? Color.accentColor : Color.secondary)
-                        .padding(.vertical, 6).contentShape(Rectangle())
-                }.buttonStyle(.plain)
-            }
+            if !inAgenda { deadlineButton }
             // Metadata row
             HStack {
-                Text(message.displayDate)
-                    .font(.caption2)
-
-                if let categoryName = message.categoryName, let categoryId = message.categoryId {
-                    Text("·")
-                        .font(.caption2)
-                    categoryMenu(name: message.categoryIsDefault == true ? String(syncaLocalized: "message_category.default_badge") : categoryName, categoryId: categoryId)
+                if inAgenda {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) {
+                            deadlineButton
+                            if message.categoryId != nil { Divider().frame(height: 12) }
+                            messageCategory
+                        }.fixedSize(horizontal: true, vertical: false)
+                        VStack(alignment: .leading, spacing: 0) {
+                            deadlineButton
+                            messageCategory
+                        }
+                    }
+                } else {
+                    Text(message.displayDate).font(.caption2)
+                    if message.categoryName != nil && message.categoryId != nil {
+                        Text("·").font(.caption2)
+                        messageCategory
+                    }
                 }
 
                 Spacer()

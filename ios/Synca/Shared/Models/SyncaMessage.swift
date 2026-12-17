@@ -613,6 +613,16 @@ extension RecordComposition {
     }
 }
 
+enum AgendaReveal {
+    case center, top
+
+    static func anchor(frame: CGRect?, viewportHeight: CGFloat) -> AgendaReveal? {
+        guard let frame, viewportHeight > 0 else { return .center }
+        if frame.height > viewportHeight { return abs(frame.minY) <= 1 ? nil : .top }
+        return frame.minY >= -1 && frame.maxY <= viewportHeight + 1 ? nil : .center
+    }
+}
+
 struct DeadlineDraft {
     var date: Date
     var timed: Bool
@@ -703,11 +713,21 @@ struct TaskCalendar: Codable, Equatable, Sendable {
     func late(_ due: String, now: String) -> Bool {
         due < String(now.prefix(due.count))
     }
-    func label(_ value: String, now: String) -> String {
+    func label(_ value: String, now: String, agenda: Bool = false) -> String {
         let day = String(value.prefix(10))
-        let name = day == today ? AppLocalization.string("agenda.today") :
-            day == tomorrow ? AppLocalization.string("agenda.tomorrow") :
-            String(day.dropFirst(day.prefix(4) == today.prefix(4) ? 5 : 0))
+        let name: String
+        if day == today || day == tomorrow {
+            name = AppLocalization.string(day == today ? "agenda.today" : "agenda.tomorrow")
+        } else if agenda, let date = Self.format(false).date(from: day) {
+            var style = Date.FormatStyle.dateTime.month(.abbreviated).day().weekday(.abbreviated)
+            style.locale = AppLocalization.locale
+            style.calendar = Calendar(identifier: .gregorian)
+            style.timeZone = TimeZone(secondsFromGMT: 0)!
+            if day.prefix(4) != today.prefix(4) { style = style.year() }
+            name = date.formatted(style)
+        } else {
+            name = String(day.dropFirst(day.prefix(4) == today.prefix(4) ? 5 : 0))
+        }
         let suffix = value.count > 10 ? " " + String(value.suffix(5)) : ""
         return (late(value, now: now) ? AppLocalization.string("agenda.overdue") + " · " : "") + name + suffix
     }

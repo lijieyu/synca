@@ -145,6 +145,8 @@ struct MessageListView: View {
     @State private var searchPositionRevision = 0
     @State private var searchImageRevision = 0
     @State private var searchHighlight: String?
+    @State private var agendaTarget: String?
+    @State private var agendaNotice: String?
     @State private var searchScrollSuppressed = false
     @State private var searchPresentationSuppressesScroll = false
     @State private var scrollTask: Task<Void, Never>?
@@ -370,6 +372,28 @@ struct MessageListView: View {
         .overlay(alignment: .top) { syncStatusOverlay }
         .overlay(alignment: .top) { feedbackToastOverlay }
         .overlay { loadingOverlay }
+        .onChange(of: syncManager.agendaSentID) { id in
+            guard let id, syncManager.showingAgenda, !showSearch,
+                  let row = syncManager.messages.first(where: { $0.id == id }) else { return }
+            agendaNotice = nil
+            agendaTarget = nil
+            if filteredMessages.contains(where: { $0.id == id }) {
+                agendaTarget = id
+            } else if let deadline = row.deadline, let calendar = syncManager.schedule {
+                let day = calendar.label(String(deadline.prefix(10)), now: "", agenda: true)
+                agendaNotice = String(format: AppLocalization.string("agenda.addedTo"), day)
+            } else {
+                agendaNotice = AppLocalization.string("agenda.addedTask")
+            }
+        }
+        .task(id: syncManager.agendaSentID) {
+            guard syncManager.agendaSentID != nil else { return }
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            if !Task.isCancelled { agendaNotice = nil }
+        }
+        .onChange(of: syncManager.deadlineScope) { _ in cancelAgendaReveal() }
+        .onChange(of: syncManager.schedule?.range) { _ in cancelAgendaReveal() }
+        .onChange(of: showSearch) { if $0 { cancelAgendaReveal() } }
         .task(id: searchHighlight) {
             guard let id = searchHighlight else { return }
             try? await Task.sleep(nanoseconds: 900_000_000)
@@ -627,7 +651,14 @@ struct MessageListView: View {
         shouldScrollToBottomAfterSend = false
     }
 
+    private func cancelAgendaReveal() {
+        if searchHighlight == agendaTarget { searchHighlight = nil }
+        agendaTarget = nil
+        agendaNotice = nil
+    }
+
     private func interruptFeedPositioning() {
+        agendaTarget = nil
         #if os(iOS)
         followsFeedBottom = false
         shouldScrollToBottomAfterInitialLoad = false
@@ -1691,10 +1722,6 @@ struct MessageListView: View {
         let visibleMessages = syncManager.showingCollections || syncManager.showingAgenda ? messages
             : (expanded ? inlineLibrary : []) + completed + uncompleted
 
-        let groupStarts: Set<String> = syncManager.showingAgenda ? Set(messages.indices.compactMap { i -> String? in
-            guard i == 0 || messages[i-1].deadline?.prefix(10) != messages[i].deadline?.prefix(10) else { return nil }
-            return messages[i].id
-        }) : []
         let agendaKey = syncManager.showingAgenda ? (syncManager.schedule?.range ?? "") + (syncManager.agendaCategory ?? "all") : ""
         if !syncManager.hasCompletedInitialLoad {
             ProgressView("message_list.loading")
@@ -1710,10 +1737,6 @@ struct MessageListView: View {
                         }
                         // One identity domain keeps image/text state while completion moves a row.
                         ForEach(visibleMessages, id: \.listRowID) { message in
-                            if groupStarts.contains(message.id), let date = message.deadline {
-                                Text(String(date.prefix(10))).font(.caption.weight(.semibold)).foregroundStyle(Color.accentColor)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
                             if !syncManager.showingAgenda && !syncManager.showingCollections && message.id == uncompleted.first?.id {
                                 HStack {
                                     Text("message_list.todo_section", bundle: .main)
@@ -1724,7 +1747,7 @@ struct MessageListView: View {
                                     Spacer()
                                 }.padding(.top, 8).id("uncompleted_header")
                             }
-                            messageView(for: message, showsSeparator: message.id != (uncompleted.last?.id ?? completed.last?.id),
+                            messageView(for: message, showsSeparator: message.id != visibleMessages.last?.id,
                                         onTextCollapse: { restoreCollapsedMessage(message, proxy: proxy) },
                                         onCompletion: { completePreservingViewport(message, proxy: proxy) })
                         }
@@ -1773,6 +1796,22 @@ struct MessageListView: View {
                 .simultaneousGesture(DragGesture(minimumDistance: 4).onChanged { _ in interruptFeedPositioning() })
                 .background(SearchScrollInterruption(onScroll: interruptSearchPositioning))
                 #endif
+                .task(id: agendaTarget) {
+                    guard let id = agendaTarget, syncManager.showingAgenda,
+                          let row = visibleMessages.first(where: { $0.id == id }) else { return }
+                    defer { if agendaTarget == id { agendaTarget = nil } }
+                    for delay in [80, 120, 200, 300, 400] {
+                        try? await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000)
+                        guard !Task.isCancelled, agendaTarget == id, syncManager.showingAgenda,
+                              filteredMessages.contains(where: { $0.id == id }) else { return }
+                        if let anchor = AgendaReveal.anchor(frame: visibleRecordFrames[id], viewportHeight: searchViewportHeight) {
+                            proxy.scrollTo(row.listRowID, anchor: anchor == .top ? .top : .center)
+                        }
+                        if delay == 80 {
+                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) { searchHighlight = id }
+                        }
+                    }
+                }
                 .task(id: searchPositionRevision) {
                     guard let id = searchTarget else { return }
                     // Re-anchor as lazy rows resolve their heights; user input cancels immediately.
@@ -1942,8 +1981,8 @@ struct MessageListView: View {
             .padding(.horizontal, 16)
             .padding(.top, topInset)
             .transition(.move(edge: .top).combined(with: .opacity))
-        } else if showFeedbackSuccessToast {
-            Label("feedback.submit_success", systemImage: "checkmark.circle.fill")
+        } else if showFeedbackSuccessToast || agendaNotice != nil {
+            Label(agendaNotice ?? AppLocalization.string("feedback.submit_success"), systemImage: "checkmark.circle.fill")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(.white)
                 .padding(.horizontal, 16)
@@ -2637,6 +2676,7 @@ struct MessageListView: View {
             message: message,
             categories: syncManager.categories,
             showsSeparator: false,
+            inAgenda: syncManager.showingAgenda,
             isUpdatingCompletion: syncManager.completionUpdates.contains(message.id),
             onEdit: { editingMessage = message },
             onTextCollapse: onTextCollapse,
