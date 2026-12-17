@@ -11,6 +11,36 @@ try{for(const platform of ['macOS','Windows']){
  },platform);
  await page.goto(pathToFileURL(path.resolve('desktop/app/capture/index.html')).href);await page.locator('body[data-ready=true]').waitFor();await page.mouse.click(300,300);
  const draw=async(x,y,xx,yy)=>{await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(xx,yy,{steps:5});await page.mouse.up();};
+ await page.locator('#annotate').click();
+ await page.mouse.click(240,190);
+ await draw(300,195,302,196);
+ assert.equal(await page.evaluate(()=>marks.length),0,'clicks and small jitter leave no dots');
+ await draw(200,200,500,200);
+ assert.equal(await page.evaluate(()=>marks.length),1,'horizontal line survives pointerup');
+ await page.locator('[data-stroke="5"]').click();
+ await draw(610,410,610,210);
+ await draw(550,500,260,501);
+ assert.deepEqual(await page.evaluate(()=>marks.map(m=>[m.width,m.height])),[[300,3],[5,200],[290,5]]);
+ for(const action of ['copy','save']){
+  await page.evaluate(()=>{window.result=null;});
+  await page.locator('#'+action).click();await page.waitForFunction(()=>window.result);
+  const result=await page.evaluate(()=>window.result);
+  validateSelection(result,{width:1100,height:720});
+  assert.equal(result.action,action);assert.equal(result.marks.length,3);
+  const pixels=await page.evaluate(async()=>{
+   const image=new Image();image.src=window.result.png;await image.decode();
+   const c=document.createElement('canvas');c.width=image.width;c.height=image.height;
+   const ctx=c.getContext('2d');ctx.drawImage(image,0,0);
+   return [[350,200],[610,300],[400,500],[350,203]].map(([x,y])=>Array.from(ctx.getImageData((x-80)*2,(y-80)*2,1,1).data));
+  });
+  const red=[255,69,58,255];
+  assert.deepEqual(pixels,[red,red,red,[255,255,255,255]],action+' exports the lines at the chosen thickness');
+ }
+ for(let i=0;i<3;i++)await page.locator('#undo').click();
+ assert.equal(await page.evaluate(()=>marks.length),0);
+ await page.locator('[data-stroke="3"]').click();
+ await page.evaluate(()=>{window.result=null;window.copyCount=0;});
+ console.log('PASS',platform,'rectangle lines, jitter, undo and PNG export');
  await page.locator('#arrow').click();await draw(220,330,400,190);assert.equal(await page.evaluate(()=>marks.at(-1).type),'arrow');
  await page.locator('#redact').click();await page.locator('#annotation-options').waitFor({state:'hidden'});await draw(565,222,850,260);
  await page.locator('#copy').click();await page.waitForFunction(()=>window.result);const value=await page.evaluate(()=>window.result);validateSelection(value,{width:1100,height:720});

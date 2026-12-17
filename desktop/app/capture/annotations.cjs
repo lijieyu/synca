@@ -1,5 +1,18 @@
 (function(root){
  const ARROW_WEIGHT=3,ARROW_TAIL_RATIO=.5;
+ // Give a collapsed rectangle real bounds so preview, undo and export agree.
+ function rectangle(rect,color,stroke){
+  const mark={...rect,type:'rectangle',color,stroke};
+  if(Math.max(rect.width,rect.height)<2)return mark;
+  if(rect.height<=stroke&&rect.width>=rect.height){
+   mark.y-=(stroke-rect.height)/2;
+   mark.height=stroke;
+  }else if(rect.width<=stroke){
+   mark.x-=(stroke-rect.width)/2;
+   mark.width=stroke;
+  }
+  return mark;
+ }
  function arrow(from,to,color,stroke){
   const angle=Math.atan2(to.y-from.y,to.x-from.x),length=Math.hypot(to.x-from.x,to.y-from.y),ux=Math.cos(angle),uy=Math.sin(angle);
   const weight=stroke*ARROW_WEIGHT;
@@ -33,8 +46,10 @@
   else if(m.type==='arrow'){
    c.fillStyle=m.color;c.beginPath();c.moveTo(m.outline[0].x,m.outline[0].y);
    for(const p of m.outline.slice(1))c.lineTo(p.x,p.y);c.closePath();c.fill();
+  }else if(m.width<=m.stroke||m.height<=m.stroke){
+   c.fillStyle=m.color;c.fillRect(m.x,m.y,m.width,m.height);
   }else{c.strokeStyle=m.color;c.lineWidth=m.stroke;c.strokeRect(m.x+m.stroke/2,m.y+m.stroke/2,Math.max(0,m.width-m.stroke),Math.max(0,m.height-m.stroke));}
   c.restore();
  }
- const api={arrow,translate,draw,font,segments};if(typeof module!=='undefined')module.exports=api;else root.captureAnnotations=api;
+ const api={rectangle,arrow,translate,draw,font,segments};if(typeof module!=='undefined')module.exports=api;else root.captureAnnotations=api;
 })(globalThis);
