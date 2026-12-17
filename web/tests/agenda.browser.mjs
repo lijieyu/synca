@@ -259,6 +259,20 @@ try {
     await p.locator('.desk-settings').screenshot({ path: '/tmp/plan201-' + platform + '.png' });
     await p.close();
   }
+  const overlap = await browser.newPage();
+  overlap.setDefaultTimeout(6000);
+  await overlap.clock.setFixedTime(new Date('2026-12-17T01:00Z'));
+  await overlap.goto(origin + '/tests/acceptance-fixture.html?lng=zh-Hans&agenda=1&weekEndsToday=1');
+  const trigger = overlap.locator('.input-shell .due-chip');
+  await trigger.click();
+  const active = overlap.locator('.due-quick button[aria-pressed=true]');
+  assert.deepEqual(await active.allTextContents(), ['今天']);
+  await overlap.locator('.due-quick').getByText('本周', {exact:true}).click();
+  assert.deepEqual(await active.allTextContents(), ['本周']);
+  await overlap.locator('.due-dialog[open] .due-end button').last().click();
+  await trigger.click();
+  assert.deepEqual(await active.allTextContents(), ['今天']);
+  await overlap.close();
   const feed = await browser.newPage({ viewport: { width: 1100, height: 720 } });
   feed.setDefaultTimeout(5000);
   await feed.clock.setFixedTime(new Date('2026-12-17T01:00Z'));

@@ -354,6 +354,7 @@ export function Due({
   useEffect(() => {
     if (open) ref.current?.showModal();
   }, [open]);
+  const [shortcut, setShortcut] = useState<(typeof quickRanges)[number]>();
   const [day, date] = useState(''),
     [time, clock] = useState(''),
     [busy, wait] = useState(false),
@@ -361,6 +362,8 @@ export function Due({
   const c = state?.c;
   if (!c) return null;
   const describe = (d: string) => deadlineDay(d, c, i18n.language, l);
+  const selectedShortcut = shortcut && c.bounds[shortcut][1] === day
+    ? shortcut : quickRanges.find(key => c.bounds[key][1] === day);
   const normalizedTime = time && time.split(':').map(part => part.padStart(2, '0')).join(':');
   const expired = value && late(value, state.now);
   const title = value
@@ -388,6 +391,7 @@ export function Due({
         aria-label={l('due') + ' ' + title}
         aria-haspopup="dialog"
         onClick={() => {
+          setShortcut(undefined);
           date(value?.slice(0, 10) || c.today);
           clock(value?.slice(11) || '');
           fail(false);
@@ -411,7 +415,7 @@ export function Due({
             <DeadlineCalendar
               value={day}
               today={c.today}
-              select={date}
+              select={next => { setShortcut(undefined); date(next); }}
               locale={i18n.language}
               previous={l('previous')}
               next={l('next')}
@@ -426,8 +430,8 @@ export function Due({
                     type="button"
                     key={key}
                     title={describe(end)}
-                    aria-pressed={day === end}
-                    onClick={() => date(end)}
+                    aria-pressed={key === selectedShortcut}
+                    onClick={() => { setShortcut(key); date(end); }}
                   >
                     {l(key)}
                   </button>

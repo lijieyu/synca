@@ -32,7 +32,7 @@ if(new URLSearchParams(location.search).has('agenda')){
     friday=patch?.friday??friday;china=patch?.china??china;smart=patch?.smart??smart;
     range=patch?.range??range;
     return {today,tomorrow,range,scheduleBadge,smart,friday,china,zone:'Asia/Shanghai',
-      shortcuts:[today,tomorrow,'2026-12-21'],bounds:{today:['',today],tomorrow:[tomorrow,tomorrow],week:['','2026-12-20'],month:['','2026-12-31'],nextWeek:['2026-12-21','2026-12-27'],overdue:['',today],all:['','9999-12-31']}};
+      shortcuts:[today,tomorrow,'2026-12-21'],bounds:{today:['',today],tomorrow:[tomorrow,tomorrow],week:['',new URLSearchParams(location.search).has('weekEndsToday') ? today : '2026-12-20'],month:['','2026-12-31'],nextWeek:['2026-12-21','2026-12-27'],overdue:['',today],all:['','9999-12-31']}};
   };
   records[0].deadline='2026-12-16T18:00';records[1].deadline=today;records[2].deadline=tomorrow;
   records[3].deadline=today;records[3].isCleared=true;records.at(-1)!.deadline=today;
