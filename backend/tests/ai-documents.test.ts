@@ -42,7 +42,7 @@ function rpc(method: string, params: unknown, credential = token) {
         .send({ jsonrpc: '2.0', id: 1, method, params });
 }
 async function call(name: string, arguments_: object, credential = token) {
-    const response = await rpc('tools/call', { name, arguments: { toolVersion: '2', ...arguments_ } }, credential);
+    const response = await rpc('tools/call', { name, arguments: { toolVersion: '3', ...arguments_ } }, credential);
     expect(response.status).toBe(200);
     expect(response.body.error).toBeUndefined();
     return response.body.result;
@@ -69,7 +69,7 @@ it('advertises version 2 capabilities on MCP and executes old collected search a
     try {
         await client.connect(transport);
         listed = (await client.listTools()).tools;
-        const empty = await client.callTool({ name: 'read_scratchpad', arguments: { toolVersion: '2' } });
+        const empty = await client.callTool({ name: 'read_scratchpad', arguments: { toolVersion: '3' } });
         expect(empty.isError).toBeUndefined();
         expect(empty.content).toEqual([{ type: 'text', text: expect.stringContaining('"revision":0') }]);
     } finally {
@@ -84,7 +84,7 @@ it('advertises version 2 capabilities on MCP and executes old collected search a
     expect(oldWrite.body.result.isError).toBeUndefined();
     const search = await call('search_records', { isCollected: true, toolVersion: '1' });
     expect(JSON.parse(search.content[0].text).messages).toHaveLength(1);
-    expect(JSON.parse(search.content[1].text)).toMatchObject({ currentVersion: '2', reportedVersion: '1', blocking: false });
+    expect(JSON.parse(search.content[1].text)).toMatchObject({ currentVersion: '3', reportedVersion: '1', blocking: false });
     expect(JSON.parse(oldWrite.body.result.content[1].text)).toMatchObject({ reportedVersion: null, blocking: false });
 });
 it('reads and searches one bounded note, fences client saves, replays originals and refuses clearing', async () => {

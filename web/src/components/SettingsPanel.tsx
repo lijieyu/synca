@@ -1,3 +1,4 @@
+import {ScheduleSettings,useLabels,useSchedule,ScheduleContext} from './Schedule';
 import { SettingsSelect } from './SettingsSelect';
 import { KeyboardShortcuts } from './KeyboardShortcuts';
 import { activeShortcutDialog, useShortcutCommands } from '../hooks/useAppShortcuts';
@@ -26,7 +27,7 @@ const allSections = ['account', 'general', 'desktop', 'about'] as const;
 type Section = (typeof allSections)[number];
 const webSections = allSections.filter((key) => key !== 'desktop');
 const icons = { general: SlidersHorizontal, desktop: Monitor, account: CircleUserRound, about: Info };
-type Preferences = { badge: boolean; ask: boolean; directory: string };
+type Preferences = { scheduleBadge?:boolean; badge: boolean; ask: boolean; directory: string };
 export interface RecordMenuItem {
   id: string;
   label: string;
@@ -61,7 +62,7 @@ declare global {
       attachmentAction?: (action: 'save' | 'preview' | 'saveAs' | 'reveal', attachment: NonNullable<RecordMenuOptions['attachment']>) => Promise<void>;
       copyRecord?: (options: Pick<RecordMenuOptions, 'text' | 'attachment'>) => Promise<void>;
       preferences: () => Promise<Preferences>;
-      change: (key: 'ask' | 'badge', value: boolean) => Promise<Preferences>;
+      change: (key: 'ask' | 'badge' | 'scheduleBadge', value: boolean) => Promise<Preferences>;
       directory: () => Promise<Preferences>;
       fixedAppShortcuts?: boolean;
       downloadFeedback?: boolean;
@@ -81,7 +82,9 @@ export function openSettings(section: Section | SettingsAction | 'upgrade' = 'ac
 }
 export function SettingsFrame({ children }: { children: ReactNode }) {
   const { t, i18n } = useTranslation();
-  const { token, email, userId, logout } = useAuth();
+  const label=useLabels();
+  const { accessStatus,token, email, userId, logout } = useAuth();
+  const schedule=useSchedule(token,userId);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [accountPage, setAccountPage] = useState<AccountPage>('overview');
   function showAccountPage(page: AccountPage) {
@@ -274,7 +277,7 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
     }
   }
   return (
-    <>
+    <ScheduleContext.Provider value={schedule}>
       <div className="desk-workspace" inert={open}>
         <SettingsSurface.Provider value={{action,host,finish:finishAction,continueEditing:()=>{pendingNavigation.current=null;}}}>{children}</SettingsSurface.Provider>
       </div>
@@ -337,6 +340,7 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
                       onChange={value => { localStorage.setItem('synca.language',value); setLanguage(value); void i18n.changeLanguage(resolveLanguage(value,navigator.languages)); }}/>
                   </div></div>
                   {(section === 'general' || mobileHome) && !action && <KeyboardShortcuts />}
+                  {token&&userId&&!action&&<ScheduleSettings pro={!!accessStatus?.isUnlimited}/> }
                   {token && userId && !action && <ScratchpadSettings key={userId+token} account={userId}/>}
                 </>
               )}
@@ -358,6 +362,7 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
                       }
                     />
                   </label>
+                  {prefs.badge&&<label>{label('badge')}<input type="checkbox" role="switch" checked={!!prefs.scheduleBadge} onChange={e=>void update(desktop.change('scheduleBadge',e.target.checked),{...prefs,scheduleBadge:e.target.checked})}/></label>}
                   </div>
                   <h3>{t('review.page.downloads')}</h3>
                   <div className="settings-pref-group">
@@ -423,6 +428,6 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
           </section>
         </main></div>
       )}
-    </>
+    </ScheduleContext.Provider>
   );
 }

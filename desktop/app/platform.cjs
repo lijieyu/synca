@@ -6,7 +6,7 @@ const { safeFileName } = require('./file-names.cjs')
 function installPlatform(window, ses, restore, settings, cfg) {
   const HOME=cfg.home, topic=cfg.bundleId
   const file=path.join(app.getPath('userData'),'desktop-preferences.json')
-  let prefs={badge:true,ask:true,directory:''}
+  let prefs={badge:true,scheduleBadge:false,ask:true,directory:''}
   try{
     const stored=JSON.parse(fs.readFileSync(file,'utf8'))
     for(const k of Object.keys(prefs)) if(typeof stored[k]===typeof prefs[k]) prefs[k]=stored[k]
@@ -81,8 +81,10 @@ function installPlatform(window, ses, restore, settings, cfg) {
   app.once('will-quit',()=>{clearInterval(imageCacheCleanup);imageCache.reset()})
   handle('preferences',()=>prefs)
   handle('change',(key,value)=>{
-    if(!['ask','badge'].includes(key)||typeof value!=='boolean') throw Error('Invalid preference')
-    return save({...prefs,[key]:value})
+    if(!['ask','badge','scheduleBadge'].includes(key)||typeof value!=='boolean') throw Error('Invalid preference')
+    const saved=save({...prefs,[key]:value})
+    if(key!=='ask'){void refresh(generation).catch(()=>{});void bindPush(generation)}
+    return saved
   })
   handle('directory',async()=>{
     await chooseDirectory()
@@ -90,7 +92,7 @@ function installPlatform(window, ses, restore, settings, cfg) {
   })
   ipcMain.on('desktop:count',(e,n)=>{
     if(!trusted(e)||!token||!Number.isSafeInteger(n)||n<0)return
-    if(!hasServerCount&&window.isVisible())badge(n)
+    if(!hasServerCount&&!prefs.scheduleBadge&&window.isVisible())badge(n)
     changes?.hint()
   })
   function refreshView(){if(window.isVisible()&&!window.isDestroyed())window.webContents.send('desktop:refresh')}
@@ -104,7 +106,7 @@ function installPlatform(window, ses, restore, settings, cfg) {
     if(epoch!==generation)return true
     if(!Number.isSafeInteger(state.count)||state.count<0)return false
     hasServerCount=true
-    badge(state.count)
+    badge(prefs.scheduleBadge && Number.isSafeInteger(state.scheduleCount)?state.scheduleCount:state.count)
     refreshView()
     return true
   }
@@ -119,7 +121,7 @@ function installPlatform(window, ses, restore, settings, cfg) {
       badge(count)
       const response=await ses.fetch(HOME+'/me/push-token',{method:'POST',redirect:'error',bypassCustomProtocolHandlers:true,
         headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-        body:JSON.stringify({token:apnsToken,platform:'macos',apnsEnvironment:'production',topic}),signal:AbortSignal.timeout(12000)})
+        body:JSON.stringify({token:apnsToken,badgeMode:!prefs.badge?'off':prefs.scheduleBadge?'schedule':'all',platform:'macos',apnsEnvironment:'production',topic}),signal:AbortSignal.timeout(12000)})
       if(!response.ok)console.warn('Push registration unavailable',response.status)
     }catch{registration=null;console.warn('APNs unavailable for this installation')}
   }

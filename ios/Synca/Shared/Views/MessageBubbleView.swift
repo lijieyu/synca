@@ -27,6 +27,7 @@ struct MessageBubbleView: View {
     @State private var markdownTaskError: String?
     @State private var optimisticMarkdown: String?
     @State private var recordBodyHeight: CGFloat = 0
+    @State private var choosingDeadline = false
     @State private var copied = false
     @State private var localTextExpanded = false
     private var isTextExpanded: Bool {
@@ -85,6 +86,15 @@ struct MessageBubbleView: View {
             if message.type != .text, !message.isAttachmentExpired, let expiry = message.attachmentExpiryDate {
                 Text("\(String(syncaLocalized: "storage.expires")): \(expiry.formatted(.dateTime.year().month().day().hour().minute().locale(AppLocalization.locale)))")
                     .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            if let due = message.deadline, !message.isCleared, message.collectedAt == nil,
+               let c = SyncManager.shared.schedule {
+                let now = SyncManager.shared.currentMinute
+                Button { choosingDeadline = true } label: {
+                    Label(c.label(due, now: now), systemImage: "calendar")
+                        .font(.caption).foregroundStyle(c.late(due, now: now) ? Color.red : due.hasPrefix(c.today) ? Color.accentColor : Color.secondary)
+                        .padding(.vertical, 6).contentShape(Rectangle())
+                }.buttonStyle(.plain)
             }
             // Metadata row
             HStack {
@@ -154,6 +164,13 @@ struct MessageBubbleView: View {
         .contentShape(Rectangle())
         #endif
         .contextMenu { messageContextMenu }
+        .sheet(isPresented: $choosingDeadline) {
+            if let c = SyncManager.shared.schedule {
+                DeadlineEditor(calendar: c, value: message.deadline) { due in
+                    try await SyncManager.shared.reschedule(message, to: due)
+                }
+            }
+        }
         #if os(iOS)
         .menuOrder(.fixed)
         #endif
@@ -395,6 +412,9 @@ struct MessageBubbleView: View {
 
     @ViewBuilder
     private var messageContextMenu: some View {
+        if !message.isCleared && message.collectedAt == nil && SyncManager.shared.schedule != nil {
+            Button { choosingDeadline = true } label: { Label("agenda.due", systemImage: "calendar") }
+        }
         #if os(macOS)
         let actions = macMessageMenuActions
         ForEach(actions.indices, id: \.self) { index in
@@ -1379,4 +1399,65 @@ struct CategoryColorDot: View {
 private struct MarkdownHeightPreference: PreferenceKey {
     static var defaultValue: CGFloat { 0 }
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+struct DeadlineEditor: View {
+    let calendar: TaskCalendar
+    let value: String?
+    let save: (String?) async throws -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var date: Date
+    @State private var timed: Bool
+    @State private var busy = false
+    @State private var failed = false
+
+    init(calendar: TaskCalendar, value: String?, save: @escaping (String?) async throws -> Void) {
+        self.calendar = calendar
+        self.value = value
+        self.save = save
+        let initial = value ?? calendar.today
+        _timed = State(initialValue: initial.count > 10)
+        _date = State(initialValue: TaskCalendar.format(true).date(from: initial.count > 10 ? initial : initial + "T18:00") ?? Date())
+    }
+    private func submit(_ next: String?) {
+        guard !busy else { return }
+        busy = true
+        Task {
+            do { try await save(next); dismiss() }
+            catch { failed = true; busy = false }
+        }
+    }
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    ForEach(calendar.shortcuts, id: \.self) { day in
+                        Button(calendar.label(day, now: "")) {
+                            let suffix = timed ? String(TaskCalendar.format(true).string(from: date).suffix(6)) : ""
+                            submit(day + suffix)
+                        }
+                    }
+                }
+                Section {
+                    DatePicker("agenda.due", selection: $date, displayedComponents: .date)
+                    Toggle("agenda.time", isOn: $timed)
+                    if timed { DatePicker("agenda.time", selection: $date, displayedComponents: .hourAndMinute) }
+                } footer: { Text(calendar.zone) }
+                if value != nil {
+                    Button("agenda.remove", role: .destructive) { submit(nil) }
+                }
+                if failed { Text("agenda.failed").foregroundStyle(.red).accessibilityAddTraits(.isStaticText) }
+            }
+            .environment(\.timeZone, TimeZone(secondsFromGMT: 0)!)
+            .navigationTitle("agenda.due")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("common.cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("common.ok") { submit(TaskCalendar.format(timed).string(from: date)) }
+                }
+            }
+            .disabled(busy)
+        }
+        .interactiveDismissDisabled(busy)
+    }
 }

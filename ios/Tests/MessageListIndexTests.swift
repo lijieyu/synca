@@ -80,6 +80,22 @@ struct MessageListIndexTests {
     }
 
     static func main() async throws {
+        let agenda = TaskCalendar(today: "2026-12-17", tomorrow: "2026-12-18", zone: "Asia/Shanghai", range: "today",
+                                  shortcuts: [], bounds: ["today": ["", "2026-12-17"]], smart: false, friday: false, china: false)
+        let now = "2026-12-17T10:00"
+        var sampleRows = ["2026-12-17", "2026-12-17T10:00", "2026-12-16", "2026-12-18", "2026-12-15", "2026-12-14", "2026-12-13"].map { day in
+            var row = message(day, category: nil)
+            row.deadline = day
+            return row
+        }
+        sampleRows[4].isCleared = true
+        sampleRows[5].collectedAt = now
+        sampleRows[6].isDeleted = true
+        precondition(agenda.pending(sampleRows, now: now).map(\.id) == ["2026-12-16", "2026-12-17T10:00", "2026-12-17"])
+        precondition(agenda.late("2026-12-17T09:59", now: now))
+        precondition(!agenda.late("2026-12-17T10:00", now: now))
+        precondition(!agenda.late("2026-12-17", now: now))
+        precondition(agenda.defaultDate == "2026-12-17")
         try testCompositionDraft()
         testCompactImageRows()
         let assetID = UUID().uuidString.lowercased()

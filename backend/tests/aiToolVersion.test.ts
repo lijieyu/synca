@@ -16,7 +16,7 @@ it.each(['0', '1', '999'])('makes version %s notices explicitly non-blocking wit
 
 it('returns current-version results unchanged', () => {
     const original = { content: [{ type: 'text' as const, text: '{}' }] };
-    expect(withVersionNotice(original, '2')).toBe(original);
+    expect(withVersionNotice(original, '3')).toBe(original);
 });
 
 it('rejects reserved business fields rather than silently replacing them', () => {

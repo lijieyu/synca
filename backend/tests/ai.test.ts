@@ -107,16 +107,16 @@ describe('AI authorization and content contract', () => {
         }
         for (const tool of list.body.result.tools) {
             expect(tool.inputSchema.required).toContain('toolVersion');
-            expect(tool.inputSchema.properties.toolVersion.description).toContain('2');
+            expect(tool.inputSchema.properties.toolVersion.description).toContain('3');
         }
         for (const args of [undefined, {}, { toolVersion: '0' }, { toolVersion: '1' }, { toolVersion: '999' }]) {
             const response = await rpc('tools/call', { name: 'get_usage', ...(args === undefined ? {} : { arguments: args }) });
             expect(response.body.result.isError).not.toBe(true);
             const content = response.body.result.content;
             expect(JSON.parse(content[0].text).access.isUnlimited).toBe(true);
-            expect(JSON.parse(content[1].text)).toMatchObject({ type: 'tool_definition_update', currentVersion: '2', refreshRecommended: true, blocking: false });
+            expect(JSON.parse(content[1].text)).toMatchObject({ type: 'tool_definition_update', currentVersion: '3', refreshRecommended: true, blocking: false });
         }
-        const current = await rpc('tools/call', { name: 'get_usage', arguments: { toolVersion: '2' } });
+        const current = await rpc('tools/call', { name: 'get_usage', arguments: { toolVersion: '3' } });
         expect(current.body.result.content).toHaveLength(1);
         expect((await call('get_usage')).status).toBe(200);
     });
@@ -124,7 +124,7 @@ describe('AI authorization and content contract', () => {
         const response = await request(app).post('/mcp').set('Authorization', auth())
             .set('Accept', 'application/json, text/event-stream').send([
                 { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_usage' } },
-                { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'list_categories', arguments: { toolVersion: '2' } } },
+                { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'list_categories', arguments: { toolVersion: '3' } } },
             ]);
         expect(response.body).toHaveLength(2);
         const legacy = response.body.find((r: { id: number }) => r.id === 1);
@@ -570,4 +570,77 @@ describe('MCP OAuth consent and PKCE', () => {
         expect((await call('get_usage', {}, exchanged.body.access_token)).status).toBe(200);
         expect((await request(app).post('/oauth/token').type('form').send(args)).status).toBe(400);
     });
+});
+
+describe('Account schedule',()=>{
+ it('round-trips deadlines, filters tasks and rejects stale edits',async()=>{
+   const http=(path:string)=>request(app).get(path).set('Authorization','Bearer '+session);
+   const c=await http('/messages/schedule?zone=Asia/Shanghai').expect(200);
+   expect((await http('/messages/schedule?zone=UTC')).body.zone).toBe('Asia/Shanghai');
+   const deadline=c.body.today+'T12:15';
+   const made=await call('create_record',{textContent:'Delivery',deadline,idempotencyKey:randomUUID()});
+   expect(made.status).toBe(200);
+   const found=await call('search_records',{schedule:'today'});
+   expect(found.body.messages).toMatchObject([{id:made.body.id,deadline}]);
+   const item={id:made.body.id,expectedUpdatedAt:found.body.messages[0].updatedAt};
+   expect((await http('/sync/state')).body.scheduleCount).toBe(1);
+   expect((await call('update_records',{items:[item],deadline:null})).status).toBe(200);
+   await request(app).patch('/messages/'+item.id+'/deadline').set('Authorization','Bearer '+session).send({...item,deadline}).expect(409);
+   expect((await http('/sync/state')).body.scheduleCount).toBe(0);
+ });
+});
+
+describe('Deadline safety',()=>{
+ const apiPatch=(delta:unknown)=>request(app).patch('/messages/schedule').set('Authorization','Bearer '+session).send(delta);
+ it('keeps old clients unchanged, excludes completed and collected records and guards ownership',async()=>{
+   const c=await apiPatch({zone:'Asia/Shanghai',range:'today'}).expect(200);
+   const made=await request(app).post('/messages').set('Authorization','Bearer '+session).send({textContent:'明天提交'}).expect(201);
+   expect(made.body.deadline).toBeNull();
+   const {id,updatedAt}=made.body;
+   const change={expectedUpdatedAt:updatedAt,deadline:c.body.today};
+   const other=randomUUID(),foreign=randomUUID();
+   await createUser({id:other,appleUserId:other,nickname:'Other',now:new Date().toISOString()});
+   await createSession(foreign,other);
+   const edit=(who:string,body:unknown)=>request(app).patch('/messages/'+id+'/deadline').set('Authorization','Bearer '+who).send(body);
+   await edit(foreign,change).expect(409);
+   await edit(session,{...change,deadline:'2026-02-30'}).expect(400);
+   const changed=await edit(session,change).expect(200);
+   const task=(await call('search_records',{schedule:'today'})).body.messages[0];
+   expect(task.updatedAt).toEqual(changed.body.updatedAt);
+   const update=(m:any,patch:object)=>call('update_records',{items:[{id,expectedUpdatedAt:m.updatedAt}],...patch});
+   expect((await update(task,{isCleared:true})).status).toBe(200);
+   expect((await call('search_records',{schedule:'today'})).body.messages).toEqual([]);
+   const done=(await call('read_record',{id})).body;
+   expect(done.deadline).toBe(c.body.today);
+   expect((await update(done,{isCollected:true})).status).toBe(200);
+   expect((await call('search_records',{schedule:'all'})).body.messages).toEqual([]);
+ });
+ it('requires Pro and opt-in; a manual change wins over a delayed model response',async()=>{
+   const {recognize}=await import('../src/deadlineRecognition.js');
+   const notify=vi.fn(async()=>{});
+   const m=await record('下周五之前交付第一版');
+   const fetcher=vi.spyOn(globalThis,'fetch');
+   try{
+     await recognize(m,notify);
+     expect(fetcher).not.toHaveBeenCalled();
+     await db.updateTable('users').set({lifetime_purchased_at:null}).where('id','=',userId).execute();
+     await apiPatch({smart:true}).expect(403);
+     await db.updateTable('users').set({lifetime_purchased_at:new Date().toISOString()}).where('id','=',userId).execute();
+     const c=(await apiPatch({smart:true,zone:'Asia/Shanghai'}).expect(200)).body;
+     vi.stubEnv('DASHSCOPE_API_KEY','fixture');
+     fetcher.mockImplementationOnce(async()=>{
+       const {setDeadline}=await import('../src/schedule.js');
+       expect(await setDeadline(userId,m.id,m.updatedAt,c.today)).toBe(true);
+       return Response.json({choices:[{message:{content:JSON.stringify({deadline:c.tomorrow})}}]});
+     });
+     await recognize(m,notify);
+     expect(fetcher).toHaveBeenCalledOnce();
+     expect(notify).not.toHaveBeenCalled();
+     expect((await call('read_record',{id:m.id})).body.deadline).toBe(c.today);
+     const second=await record('明天下午3点前提交报告');
+     await recognize(second,notify);
+     expect((await call('read_record',{id:second.id})).body.deadline).toBe(c.tomorrow+'T15:00');
+     expect(notify).toHaveBeenCalledOnce();
+   }finally{vi.unstubAllEnvs();fetcher.mockRestore();}
+ });
 });

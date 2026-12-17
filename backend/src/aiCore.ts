@@ -1,3 +1,4 @@
+import {deadlineSchema,dueFilter,ranges,scheduleFor} from './schedule.js';
 import { syncCompositionReferences, hasExpiredCompositionImage, imageIDs } from './compositionReferences.js';
 import { categoryColorSchema, categoryColorHexSchema, categoryColorPatch } from './categoryPalette.js';
 import { trimmedRecordTextSchema } from './recordText.js';
@@ -72,13 +73,16 @@ export async function assertActive(actor: Actor, trx: Transaction<Database>) {
 export const colors = categoryColorSchema;
 export const versionedId = z.object({ id: z.string().uuid(), expectedUpdatedAt: z.string().datetime() });
 export const mutationSchema = z.object({
+    deadline:deadlineSchema.nullish(),
     items: z.array(versionedId).min(1).max(100),
     textContent: trimmedRecordTextSchema.optional(),
     categoryId: z.string().uuid().optional(), isCleared: z.boolean().optional(), isCollected: z.literal(true).optional(),
-}).strict().refine(v => v.textContent !== undefined || v.categoryId !== undefined || v.isCleared !== undefined || v.isCollected !== undefined, 'No changes')
+}).strict().refine(v => v.deadline !== undefined || v.textContent !== undefined || v.categoryId !== undefined || v.isCleared !== undefined || v.isCollected !== undefined, 'No changes')
     .refine(v => v.textContent === undefined || v.items.length === 1, 'Text editing requires one record')
     .refine(v => new Set(v.items.map(i => i.id)).size === v.items.length, 'Duplicate ids');
 export const searchSchema = z.object({
+    schedule:z.enum([...ranges,'none']).optional().describe('Pending tasks only. today, week and month include overdue. none finds unscheduled tasks.'),
+    dueFrom:z.iso.date().optional(),dueTo:z.iso.date().optional(),
     query: z.string().trim().max(200).optional(), categoryId: z.string().uuid().optional(),
     isCollected: z.boolean().optional(), isCleared: z.boolean().optional(), from: z.string().datetime().optional(), to: z.string().datetime().optional(),
     limit: z.number().int().min(1).max(100).default(30), cursor: z.string().max(500).optional(),
@@ -95,6 +99,10 @@ export async function searchMessages(actor: Actor, args: z.infer<typeof searchSc
     if (args.isCleared !== undefined) q = q.where('collected_at', 'is', null).where('is_cleared', '=', args.isCleared ? 1 : 0);
     if (args.from) q = q.where('created_at', '>=', new Date(args.from).toISOString());
     if (args.to) q = q.where('created_at', '<=', new Date(args.to).toISOString());
+    const calendar = args.schedule ? await scheduleFor(actor.userId) : undefined;
+    if (calendar && args.schedule) q=q.where('collected_at','is',null).where('is_cleared','=',0).where(dueFilter(calendar,args.schedule));
+    if (args.dueFrom) q=q.where('deadline','>=',args.dueFrom);
+    if (args.dueTo) q=q.where('deadline','<=',args.dueTo+'T23:59');
     if (args.cursor) {
         let cursor: { time: string; id: string };
         try { cursor = z.object({ time: z.string().datetime(), id: z.string().uuid() }).parse(JSON.parse(Buffer.from(args.cursor, 'base64url').toString())); }
@@ -104,7 +112,7 @@ export async function searchMessages(actor: Actor, args: z.infer<typeof searchSc
     const rows = await q.orderBy('created_at', 'desc').orderBy('id', 'desc').limit(args.limit + 1).execute();
     const page = rows.slice(0, args.limit);
     const last = page.at(-1);
-    return { messages: await Promise.all(page.map(row => readMessage(actor, row.id))),
+    return { ...(calendar?{schedule:{zone:calendar.zone,today:calendar.today,range:calendar.range,bounds:calendar.bounds}}:{}), messages: await Promise.all(page.map(row => readMessage(actor, row.id))),
         nextCursor: rows.length > args.limit && last ? Buffer.from(JSON.stringify({ time: last.created_at, id: last.id })).toString('base64url') : null };
 }
 export async function readMessage(actor: Actor, id: string) {
@@ -133,7 +141,8 @@ async function assertTextImageScope(actor: Actor, trx: Transaction<Database>, te
     }
 }
 
-export const createSchema = z.object({ isCollected: z.boolean().optional(), textContent: trimmedRecordTextSchema, categoryId: z.string().uuid().optional(),
+export const createSchema = z.object({
+    deadline:deadlineSchema.optional(), isCollected: z.boolean().optional(), textContent: trimmedRecordTextSchema, categoryId: z.string().uuid().optional(),
     idempotencyKey: z.string().uuid() }).strict();
 export async function createText(actor: Actor, args: z.infer<typeof createSchema>) {
     requireScope(actor, 'create');
@@ -150,7 +159,7 @@ export async function createText(actor: Actor, args: z.infer<typeof createSchema
     const id = randomUUID();
     const result = { id, created: true };
     try {
-        await createMessage({ id, userId: actor.userId, type: 'text', isCollected: args.isCollected, textContent: args.textContent, categoryId: args.categoryId,
+        await createMessage({ id, deadline:args.deadline, userId: actor.userId, type: 'text', isCollected: args.isCollected, textContent: args.textContent, categoryId: args.categoryId,
             sourceDevice: `AI: ${actor.name}`.slice(0, 50), now: new Date().toISOString(),
             beforeCommit: async trx => {
                 await assertActive(actor, trx);
@@ -174,7 +183,8 @@ export async function updateMessages(actor: Actor, args: z.infer<typeof mutation
                 .where('is_deleted', '=', 0).where('scratchpad_asset', '=', 0).executeTakeFirst();
             if (!row) throw new AIError(404, 'message_not_found');
             if (row.updated_at !== item.expectedUpdatedAt) throw new AIError(409, 'version_conflict');
-            if (args.isCleared !== undefined && (row.collected_at || args.isCollected)) throw new AIError(409, 'collection_not_task');
+            if (args.deadline !== undefined && (args.isCleared ?? row.is_cleared)) throw new AIError(409, 'completed_task');
+            if ((args.deadline !== undefined || args.isCleared !== undefined) && (row.collected_at || args.isCollected)) throw new AIError(409, 'collection_not_task');
             if (args.isCollected && !row.collected_at && row.type !== 'text' && (row.attachment_purged ||
                 (row.attachment_expires_at && row.attachment_expires_at <= new Date().toISOString()))) throw new AIError(410, 'attachment_expired');
             if (args.textContent !== undefined && row.type !== 'text') throw new AIError(400, 'text_message_required');
@@ -189,7 +199,7 @@ export async function updateMessages(actor: Actor, args: z.infer<typeof mutation
                 await hasExpiredCompositionImage(trx,row.id,args.textContent ?? row.text_content ?? '',now)) {
                 throw new AIError(410,'attachment_expired');
             }
-            const patch = { updated_at: nextMessageTimestamp(now), ...(args.isCollected ? {collected_at: row.collected_at ?? now, is_cleared: 0, attachment_expires_at: null} : {}), ...(args.textContent !== undefined ? { text_content: args.textContent } : {}),
+            const patch = { ...(args.deadline!==undefined?{deadline:args.deadline}:{}), updated_at: nextMessageTimestamp(now), ...(args.isCollected ? {collected_at: row.collected_at ?? now, is_cleared: 0, attachment_expires_at: null} : {}), ...(args.textContent !== undefined ? { text_content: args.textContent } : {}),
                 ...(args.categoryId ? { category_id: args.categoryId } : {}), ...(args.isCleared !== undefined ? { is_cleared: args.isCleared ? 1 : 0 } : {}) };
             await trx.updateTable('messages').set(patch).where('id', '=', item.id).where('user_id', '=', actor.userId).execute();
             if (args.textContent !== undefined) await syncCompositionReferences(trx,actor.userId,'record',row.id,args.textContent);
@@ -313,6 +323,7 @@ export async function executeDelete(actor: Actor, args: z.infer<typeof executeDe
 }
 
 export const attachmentSchema = z.object({
+    deadline:deadlineSchema.optional(),
     isCollected: z.boolean().optional(),
     destination: z.enum(['record', 'scratchpad']).optional().describe('Default record. Use scratchpad to stage a hidden image for a note or composed record.'),
     kind: z.enum(['image', 'file']), fileName: z.string().trim().min(1).max(255), mimeType: z.string().max(100),
@@ -321,7 +332,7 @@ export const attachmentSchema = z.object({
 export async function createAttachment(actor: Actor, args: z.infer<typeof attachmentSchema>) {
     requireScope(actor, 'create'); requireScope(actor, 'attachments');
     const stage = args.destination === 'scratchpad';
-    if (stage && (args.kind !== 'image' || args.categoryId !== undefined || args.isCollected !== undefined)) {
+    if (stage && (args.deadline!==undefined || args.kind !== 'image' || args.categoryId !== undefined || args.isCollected !== undefined)) {
         throw new AIError(400, 'invalid_image_destination', 'The scratchpad destination accepts images with no category or collection setting.');
     }
     if (args.base64.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(args.base64)) throw new AIError(400, 'invalid_base64');
@@ -358,7 +369,7 @@ export async function createAttachment(actor: Actor, args: z.infer<typeof attach
         await trackUpload(reservation, filename);
         await fs.writeFile(path.resolve(process.cwd(), args.kind === 'image' ? 'uploads' : 'files', filename), data, { flag: 'wx' });
         const now = new Date().toISOString();
-        await createMessage({ id, userId: actor.userId, type: args.kind, isCollected: stage || args.isCollected, scratchpadAsset: stage, exemptFromRecordUsage: stage,
+        await createMessage({ id, deadline:args.deadline, userId: actor.userId, type: args.kind, isCollected: stage || args.isCollected, scratchpadAsset: stage, exemptFromRecordUsage: stage,
             imagePath: args.kind === 'image' ? filename : null, filePath: args.kind === 'file' ? filename : null,
             fileName: args.fileName, fileMimeType: args.mimeType, fileSize: data.length, categoryId: args.categoryId,
             sourceDevice: `AI: ${actor.name}`.slice(0, 50), now, reservationId: reservation,

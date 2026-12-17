@@ -1,3 +1,4 @@
+import {Due,ScheduleContext,useLabels} from './Schedule';
 import {imageContextAttachment,openImagePreview} from '../utils/imagePreview';
 import { formatMessageTime } from '../utils/messageTime';
 import { LockKeyhole } from 'lucide-react';
@@ -43,6 +44,8 @@ const CheckCircleOutline = ({ size = 20, color = 'currentColor' }: { size?: numb
 );
 
 export const MessageBubble: React.FC<Props> = React.memo(({ message, categories, onUpdate, onEdit, onTextSaved, onCollected, onRemoveFocus, showsSeparator = true }) => {
+  const schedule=React.useContext(ScheduleContext);
+  const label=useLabels();
   const rowRef = useRef<HTMLDivElement>(null);
   const [actionError, setActionError] = useState('');
   const recordCopy=useMemo(()=>classifyRecordCopy(message.textContent??'',message.composedImageIds),[message.textContent,message.composedImageIds]);
@@ -270,6 +273,7 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
       }
     }
     if (items.length && items.at(-1) !== null) items.push(null);
+    if (schedule?.c&&!message.collectedAt&&!message.isCleared) items.push({id:'deadline',label:label('due'),enabled});
     if (!message.collectedAt) items.push({id: 'collect', label: t('collections.move'), enabled: enabled && !expired});
     if (!message.collectedAt) items.push({id: 'complete', label: t(message.isCleared ? 'storage.mark_incomplete' : 'storage.mark_complete'), enabled});
     if (categories.length) items.push({id: 'category', label: t('storage.message_category'), enabled, options: categories.map(category => ({
@@ -287,7 +291,8 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
 
   const runRecordAction = async (action: string, { attachment, link, selection }: RecordMenuOptions) => {
     try {
-      if (action === 'edit') onEdit(message);
+      if(action==='deadline')rowRef.current?.querySelector<HTMLButtonElement>('.due-chip')?.click();
+      else if (action === 'edit') onEdit(message);
       else if (action === 'copied') setCopied(true);
       else if (action === 'copyRecord') await handleCopy();
       else if(action==='copyImage'&&attachment?.kind==='image'){await copyProtectedImage(attachment.url,attachment.expiresAt);setCopied(true);}
@@ -365,6 +370,7 @@ export const MessageBubble: React.FC<Props> = React.memo(({ message, categories,
                 <CategoryAssignmentMenu categories={categories} categoryId={message.categoryId} disabled={isProcessing} onChange={handleCategoryChange} />
               </>
             )}
+            {!message.collectedAt&&!message.isCleared&&<Due disabled={isProcessing} value={message.deadline} save={async d=>{await api.setDeadline(message,d);onUpdate();}}/>}
             {message.type !== 'text' && !expired && message.attachmentExpiresAt && (
               <span className="attachment-expiry">{t('storage.expires')}: <time dateTime={message.attachmentExpiresAt}>{new Date(message.attachmentExpiresAt).toLocaleString(i18n.language)}</time></span>
             )}

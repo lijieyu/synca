@@ -3,6 +3,7 @@ export class ScratchConflict extends Error { readonly current: ScratchDocument; 
 export interface ScratchCopy { id:string; content:string; created_at:string }
 export type ScratchCopySummary = Omit<ScratchCopy,'content'>;
 export interface UnusedScratchImage {id:string;createdAt:string;size:number|null;cleanupAfter:string|null}
+import type {Schedule,Prefs} from '../components/Schedule';
 export interface SyncState { messages: string; categories: string; access: string; latestMessage: string | null; count: number }
 import { saveDownload } from '../utils/downloads';
 export class SessionExpiredError extends Error {}
@@ -23,6 +24,7 @@ const BASE_URL = '';
 const ATTACHMENT_CACHE_NAME = 'synca-attachment-cache-v1';
 
 export interface SyncaMessage {
+  deadline?:string|null;
   composedImageIds?: string[];
   collectedAt?: string | null;
   attachmentExpiresAt?: string | null;
@@ -110,7 +112,7 @@ export class StorageError extends Error {
   readonly code: string;
   constructor(code: string) { super(code); this.code = code; }
 }
-export interface UploadOptions { ownerToken?: string | null; isCollected?: boolean; signal: AbortSignal; onProgress: (value: number) => void }
+export interface UploadOptions { deadline?:string|null;recognizeDeadline?:boolean; ownerToken?: string | null; isCollected?: boolean; signal: AbortSignal; onProgress: (value: number) => void }
 export interface AttachmentOptions { signal?: AbortSignal; expiresAt?: string | null; cacheImage?: boolean }
 const IMAGE_CACHE_LIMIT_BYTES = 128 * 1024 * 1024;
 const IMAGE_CACHE_ITEM_LIMIT_BYTES = 32 * 1024 * 1024;
@@ -338,10 +340,17 @@ class APIClient {
     });
   }
 
-  async sendTextMessage(text: string, categoryId?: string | null, isCollected = false, ownerToken?: string | null): Promise<SyncaMessage> {
+  schedule(patch?:Partial<Prefs>){
+    return patch?this.fetch<Schedule>('/messages/schedule',{method:'PATCH',body:JSON.stringify(patch)}):
+      this.fetch<Schedule>('/messages/schedule?zone='+encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone));
+  }
+  setDeadline(m:SyncaMessage,deadline:string|null){
+    return this.fetch<SyncaMessage>('/messages/'+m.id+'/deadline',{method:'PATCH',body:JSON.stringify({expectedUpdatedAt:m.updatedAt,deadline})});
+  }
+  async sendTextMessage(text: string, categoryId?: string | null, isCollected = false, ownerToken?: string | null, due?:Pick<UploadOptions,"deadline"|"recognizeDeadline">): Promise<SyncaMessage> {
     return this.fetch<SyncaMessage>('/messages', {
       method: 'POST',
-      body: JSON.stringify({ textContent: text, sourceDevice: this.sourceDevice, categoryId: categoryId ?? null, isCollected }),
+      body: JSON.stringify({ ...due,textContent: text, sourceDevice: this.sourceDevice, categoryId: categoryId ?? null, isCollected }),
     }, false, ownerToken);
   }
 
@@ -505,6 +514,8 @@ class APIClient {
   }
 
   private async upload(path: string, form: FormData, file: File | {size:number; id:string}, options?: UploadOptions, extraHeaders:Record<string,string>={}): Promise<SyncaMessage> {
+    if(options?.deadline)form.set('deadline',options.deadline);
+    if(options?.recognizeDeadline)form.set('recognizeDeadline','true');
     this.pendingUploads++;
     try {
     form.set('isCollected', String(options?.isCollected ?? false));

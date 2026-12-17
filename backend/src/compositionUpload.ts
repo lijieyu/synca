@@ -67,7 +67,7 @@ export function receiveComposition(directory: string): RequestHandler {
             },
         };
         multer({
-            storage, limits: { files: MAX_IMAGES, fileSize: IMAGE_LIMIT, fields: 4, fieldSize: 1024 * 1024 },
+            storage, limits: { files: MAX_IMAGES, fileSize: IMAGE_LIMIT, fields: 6, fieldSize: 1024 * 1024 },
             fileFilter: (_request, file, done) => allowedImageMimeTypes.includes(file.mimetype) ? done(null, true) : done(new InvalidImage()),
         }).array('images', MAX_IMAGES)(req, res, error => {
             if (!error) { next(); return; }

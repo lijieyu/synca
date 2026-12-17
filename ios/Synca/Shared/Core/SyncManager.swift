@@ -30,7 +30,7 @@ final class SyncManager: ObservableObject {
     }
 
     @Published var messages: [SyncaMessage] = [] {
-        didSet { cachedMessageIndex = nil; syncState.changed() }
+        didSet { cachedMessageIndex = nil; syncState.changed(); rebuildAgenda() }
     }
     private var cachedMessageIndex: MessageListIndex?
 
@@ -61,15 +61,80 @@ final class SyncManager: ObservableObject {
         activeSendCount = max(0, activeSendCount - 1)
         isSending = activeSendCount > 0
     }
-    @Published var unclearedCount: Int = 0 {
+    let agendaID = "__schedule__"
+    var showingAgenda: Bool { selectedCategoryId == agendaID }
+    @Published var agendaCategory: String?
+    @Published private(set) var schedule: TaskCalendar?
+    @Published private(set) var currentMinute = ""
+    @Published private(set) var agendaRows: [SyncaMessage] = []
+    @Published var badgeMode = UserDefaults.standard.string(forKey: "schedule.badge") ?? "all" {
         didSet {
-            #if os(macOS)
-            NSApp.dockTile.badgeLabel = unclearedCount > 0 ? String(unclearedCount) : nil
-            #else
-            UNUserNotificationCenter.current().setBadgeCount(unclearedCount) { _ in }
-            #endif
+            UserDefaults.standard.set(badgeMode, forKey: "schedule.badge")
+            applyBadge()
+            Task {
+                PushTokenManager.shared.clearUploadedSessionMarker()
+                await PushTokenManager.shared.uploadCachedTokenIfPossible()
+            }
         }
     }
+    var badgeCount: Int { badgeMode == "off" ? 0 : badgeMode == "schedule" ? agendaRows.count : unclearedCount }
+    func applyBadge() {
+        #if os(macOS)
+        NSApp.dockTile.badgeLabel = badgeCount > 0 ? String(badgeCount) : nil
+        #else
+        UNUserNotificationCenter.current().setBadgeCount(badgeCount) { _ in }
+        #endif
+    }
+    private var scheduleRequest = UUID()
+    @Published private(set) var changingSchedule = false
+    func refreshSchedule(_ patch: [String: Any]? = nil) async {
+        guard let owner = api.currentUserId, !changingSchedule else { return }
+        let request = UUID()
+        scheduleRequest = request
+        changingSchedule = patch != nil
+        defer { if request == scheduleRequest { changingSchedule = false } }
+        do {
+            let value = try await api.taskCalendar(patch)
+            guard api.currentUserId == owner, scheduleRequest == request else { return }
+            if schedule != value {
+                schedule = value
+                UserDefaults.standard.set(try? JSONEncoder().encode(value), forKey: "agenda." + owner)
+                rebuildAgenda()
+            }
+        } catch {
+            if patch != nil && request == scheduleRequest { updateStatus(.error(AppLocalization.string("agenda.failed"))) }
+        }
+    }
+    func scheduleTick() async {
+        guard let schedule else { await refreshSchedule(); return }
+        let next = schedule.minute()
+        if next != currentMinute { rebuildAgenda() }
+        if !next.hasPrefix(schedule.today) { await refreshSchedule() }
+    }
+    private func rebuildAgenda() {
+        let now = schedule?.minute() ?? ""
+        if currentMinute != now { currentMinute = now }
+        let rows = schedule?.pending(messages, now: now) ?? []
+        if rows != agendaRows { agendaRows = rows; applyBadge() }
+    }
+    func reschedule(_ row: SyncaMessage, to due: String?) async throws {
+        let generation = syncState.generation
+        let result = try await api.setDeadline(row, due)
+        guard generation == syncState.generation else { return }
+        if let i = messages.firstIndex(where: { $0.id == row.id }),
+           MessageSyncState.acceptingMutation(result, over: messages[i]) {
+            messages[i] = result
+            persistMessages()
+        }
+    }
+    var deadlineScope: String { showingAgenda ? "agenda:" + (agendaCategory ?? "all") : selectedCategoryId ?? "all" }
+    @Published var manualDates: [String: String] = [:]
+    var draftDeadline: String? {
+        if let value = manualDates[deadlineScope] { return value.isEmpty ? nil : value }
+        return showingAgenda ? schedule?.defaultDate : nil
+    }
+    var autoDeadline: Bool { manualDates[deadlineScope] == nil && schedule?.smart == true }
+    @Published var unclearedCount: Int = 0 { didSet { applyBadge() } }
     @Published var isLoading = false
     @Published var hasCompletedInitialLoad = false
     @Published var isSending = false
@@ -131,6 +196,10 @@ final class SyncManager: ObservableObject {
         guard api.isAuthenticated, messages.isEmpty,
               let messagesURL = messagesCacheURL(), let categoriesURL = categoriesCacheURL() else { return }
         let ticket = syncState.ticket
+        if let id = api.currentUserId, let data = UserDefaults.standard.data(forKey: "agenda." + id) {
+            schedule = try? JSONDecoder().decode(TaskCalendar.self, from: data)
+            rebuildAgenda()
+        }
         let cachedCategories = await snapshotStore.read([SyncaMessageCategory].self, from: categoriesURL)
         let cachedMessages = await snapshotStore.read([SyncaMessage].self, from: messagesURL)
         guard syncState.accepts(ticket), api.isAuthenticated else { return }
@@ -170,6 +239,7 @@ final class SyncManager: ObservableObject {
         if manual { updateStatus(.syncing) }
 
         do {
+            Task { await refreshSchedule() }
             let existingIDs = Set(messages.map(\.id))
             let allMessages = try await api.listMessages()
             let allCategories = try await api.listMessageCategories()
@@ -231,6 +301,7 @@ final class SyncManager: ObservableObject {
             let since = lastSyncTimestamp.map(SyncServerState.overlap)
             let recordsChanged = state == nil || state?.messages != confirmedServerState?.messages
             let categoriesChanged = state == nil || state?.categories != confirmedServerState?.categories
+            if categoriesChanged { Task { await refreshSchedule() } }
             let newMessages = recordsChanged ? try await api.listMessages(since: since) : []
             let allCategories = categoriesChanged ? try await api.listMessageCategories() : categories
             guard syncState.accepts(ticket) else {
@@ -397,6 +468,7 @@ final class SyncManager: ObservableObject {
     @Published var failedFile: PendingFileUpload?
     private var failedFileIsCollected = false
     private var failedFileCategory: String?
+    private var failedFileDeadline: (scope: String, value: String?)?
     private var fileUploadTask: Task<SyncaMessage, Error>?
     private var uploadOperationID: UUID?
     private var uploadCancellationID = UUID()
@@ -432,12 +504,13 @@ final class SyncManager: ObservableObject {
     }
     func retryFileUpload() async {
         guard let file = failedFile, !isSending else { return }
-        await sendFile(file: file, categoryId: failedFileCategory, isCollected: failedFileIsCollected)
+        await sendFile(file: file, categoryId: failedFileCategory, isCollected: failedFileIsCollected, retryDeadline: failedFileDeadline)
     }
 
     // MARK: - Send Messages
 
     func sendText(_ text: String, categoryId: String? = nil, isCollected: Bool? = nil) async -> SendResult {
+        let scope = deadlineScope, due = draftDeadline
         let targetIsCollected = isCollected ?? showingCollections
         let targetCategory = resolvedSendCategoryId(explicitCategoryId: categoryId)
         let operationGeneration = syncState.generation
@@ -455,10 +528,11 @@ final class SyncManager: ObservableObject {
                 text: trimmedText,
                 sourceDevice: currentDeviceName(),
                 categoryId: targetCategory,
-                isCollected: targetIsCollected
+                isCollected: targetIsCollected, deadline: due, recognize: !targetIsCollected && autoDeadline
             )
             guard operationGeneration == syncState.generation else { return .failed }
             messages.append(message)
+            manualDates[scope] = nil
             unclearedCount = messageIndex.todoCount
             lastRefreshDate = Date()
             persistMessages()
@@ -493,7 +567,10 @@ final class SyncManager: ObservableObject {
         let operation = beginUploadProgress()
         let cancellation = uploadCancellationID
         defer { endSending(generation); finishUploadProgress(operation) }
+        let scope = deadlineScope
         var fields = ["textContent": text, "sourceDevice": currentDeviceName(), "isCollected": String(isCollected)]
+        fields["deadline"] = draftDeadline
+        if !isCollected && autoDeadline { fields["recognizeDeadline"] = "true" }
         fields["categoryId"] = categoryId
         let task = Task {
             try await api.uploadComposition(path: "/messages/composed", fields: fields, images: images, mutation: uploadID,
@@ -508,6 +585,7 @@ final class SyncManager: ObservableObject {
             if let index = messages.firstIndex(where: { $0.id == record.id }) {
                 if MessageSyncState.acceptingMutation(record, over: messages[index]) { messages[index] = record }
             } else { messages.append(record) }
+            manualDates[scope] = nil
             unclearedCount = messageIndex.todoCount
             lastRefreshDate = Date()
             persistMessages()
@@ -545,6 +623,7 @@ final class SyncManager: ObservableObject {
     }
 
     func sendImage(_ imageData: Data, categoryId: String? = nil) async {
+        let scope = deadlineScope, due = draftDeadline
         let targetIsCollected = showingCollections
         let targetCategory = resolvedSendCategoryId(explicitCategoryId: categoryId)
         let operationGeneration = syncState.generation
@@ -559,11 +638,12 @@ final class SyncManager: ObservableObject {
                 imageData: imageData,
                 sourceDevice: currentDeviceName(),
                 categoryId: targetCategory,
-                isCollected: targetIsCollected,
+                isCollected: targetIsCollected, deadline: due,
                 progress: uploadProgressHandler(uploadID, generation: operationGeneration)
             )
             guard operationGeneration == syncState.generation, cancellationID == uploadCancellationID else { return }
             messages.append(message)
+            manualDates[scope] = nil
             unclearedCount = messageIndex.todoCount
             lastRefreshDate = Date()
             persistMessages()
@@ -579,8 +659,10 @@ final class SyncManager: ObservableObject {
 
     }
 
-    func sendFile(file: PendingFileUpload, categoryId: String? = nil, isCollected: Bool? = nil) async {
+    func sendFile(file: PendingFileUpload, categoryId: String? = nil, isCollected: Bool? = nil,
+                  retryDeadline: (scope: String, value: String?)? = nil) async {
         guard !isSending else { return }
+        let (scope, due) = retryDeadline ?? (deadlineScope, draftDeadline)
         let targetIsCollected = isCollected ?? showingCollections
         let targetCategory = resolvedSendCategoryId(explicitCategoryId: categoryId)
         let operationGeneration = syncState.generation
@@ -599,11 +681,13 @@ final class SyncManager: ObservableObject {
         if let status = AccessManager.shared.status, !(status.storage?.canUploadFiles ?? (!status.isTrial && status.isUnlimited)) {
             failedFile = file
             failedFileCategory = targetCategory
+            failedFileDeadline = (scope, due)
             failedFileIsCollected = targetIsCollected
             AccessManager.shared.presentUpgrade(using: nil)
             return
         }
         failedFile = nil
+        failedFileDeadline = nil
         uploadProgress = 0
 
         do {
@@ -611,7 +695,7 @@ final class SyncManager: ObservableObject {
                 file: file,
                 sourceDevice: currentDeviceName(),
                 categoryId: targetCategory,
-                isCollected: targetIsCollected,
+                isCollected: targetIsCollected, deadline: due,
                 progress: uploadProgressHandler(uploadID, generation: operationGeneration)
             ) }
             fileUploadTask = task
@@ -619,6 +703,7 @@ final class SyncManager: ObservableObject {
             let message = try await task.value
             guard operationGeneration == syncState.generation else { return }
             if !messages.contains(where: { $0.id == message.id }) { messages.append(message) }
+            if manualDates[scope] == (due ?? "") { manualDates[scope] = nil }
             unclearedCount = messages.filter { !$0.isCleared && $0.collectedAt == nil && !$0.isDeleted }.count
             lastRefreshDate = Date()
             persistMessages()
@@ -630,6 +715,7 @@ final class SyncManager: ObservableObject {
             guard operationGeneration == syncState.generation else { return }
             failedFile = file
             failedFileCategory = targetCategory
+            failedFileDeadline = (scope, due)
             failedFileIsCollected = targetIsCollected
             if case APIError.fileRequiresPaid = error { AccessManager.shared.presentUpgrade(using: nil) }
             handleError(error, contextKey: "sync.error_context.send_file")
@@ -644,6 +730,7 @@ final class SyncManager: ObservableObject {
     /// Load just the next original, so a selection does not retain nine full images.
     func sendImages(count: Int, categoryId: String? = nil,
                     loadImage: (Int) async -> Data?) async {
+        let scope = deadlineScope, due = draftDeadline
         let targetIsCollected = showingCollections
         let targetCategory = resolvedSendCategoryId(explicitCategoryId: categoryId)
         let operationGeneration = syncState.generation
@@ -671,12 +758,13 @@ final class SyncManager: ObservableObject {
                     imageData: imageData,
                     sourceDevice: currentDeviceName(),
                     categoryId: targetCategoryId,
-                    isCollected: targetIsCollected,
+                    isCollected: targetIsCollected, deadline: due,
                     progress: uploadProgressHandler(uploadID, generation: operationGeneration, index: index, count: count)
                 )
                 guard operationGeneration == syncState.generation, cancellationID == uploadCancellationID else { return }
                 messages.append(message)
-                unclearedCount = messageIndex.todoCount
+                manualDates[scope] = nil
+            unclearedCount = messageIndex.todoCount
                 sentCount += 1
                 persistMessages()
             } catch APIError.dailyLimitReached(let status) {
@@ -959,8 +1047,15 @@ final class SyncManager: ObservableObject {
     // MARK: - Helpers
 
     func reset() {
+        scheduleRequest = UUID()
+        changingSchedule = false
+        schedule = nil
+        agendaCategory = nil
+        manualDates.removeAll()
+        rebuildAgenda()
         fileUploadTask?.cancel()
         failedFile = nil
+        failedFileDeadline = nil
         uploadProgress = nil
         syncState.reset()
         api.cancelPendingRequests()
@@ -1113,6 +1208,7 @@ final class SyncManager: ObservableObject {
             return explicitCategoryId
         }
 
+        if showingAgenda { return agendaCategory ?? defaultSendCategoryId() }
         if selectedCategoryId == allCategoryPseudoId {
             return defaultSendCategoryId()
         }
@@ -1134,8 +1230,9 @@ final class SyncManager: ObservableObject {
         }
 
         let validIds = Set(categories.map(\.id))
+        if let agendaCategory, !validIds.contains(agendaCategory) { self.agendaCategory = nil }
         if let collectionCategoryId, !validIds.contains(collectionCategoryId) { selectLibraryCategory(nil) }
-        if let selectedCategoryId, selectedCategoryId != allCategoryPseudoId, selectedCategoryId != collectionsPseudoId, selectedCategoryId != scratchpadPseudoId, !validIds.contains(selectedCategoryId) {
+        if let selectedCategoryId, selectedCategoryId != allCategoryPseudoId, selectedCategoryId != collectionsPseudoId, selectedCategoryId != scratchpadPseudoId, selectedCategoryId != agendaID, !validIds.contains(selectedCategoryId) {
             self.selectedCategoryId = allCategoryPseudoId
         } else if self.selectedCategoryId == nil {
             restoreLocalCategorySelections()

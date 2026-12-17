@@ -22,6 +22,18 @@ const record=(id:string,text:string,n=0):SyncaMessage=>({id,type:'text',sourceDe
 let records=[...Array.from({length:15},(_,n)=>record('record-'+n,n===14?'## 今天的进展\n\n右键管理记录，发送后自动定位到最新内容。\n\n'+Array.from({length:16},(_,i)=>'### 验收段落 '+(i+1)+'\n\n布局计算结束后仍然到最底。').join('\n\n'):'验收记录 '+(n+1),n)),{...record('library',neutralContent?neutralSample:'长期保存的项目资料',17),collectedAt:stamp}];
 const categories=[{id:'default',name:'默认',color:'slate',isDefault:true},{id:'work',name:'Work',color:'sky',isDefault:false},{id:'ideas',name:'Ideas',color:'violet',isDefault:false}].map((c,i)=>({...c,userId:account,sortOrder:i,createdAt:stamp,updatedAt:stamp}));
 api.getMyProfile=async()=>{const free=new URLSearchParams(location.search).get('plan')==='free';const delay=Number(new URLSearchParams(location.search).get('profileDelay'))||0;if(delay)await new Promise(resolve=>setTimeout(resolve,delay));return ({userId:account,email:'preview@example.invalid',isAdmin:false,accessStatus:{plan:free?'free':'unlimited',isUnlimited:!free,isTrial:false,daysLeft:null,todayUsed:1,todayLimit:free?20:null}}) as Awaited<ReturnType<typeof api.getMyProfile>>;};
+if(new URLSearchParams(location.search).has('agenda')){
+  let range: Awaited<ReturnType<typeof api.schedule>>['range']='today';
+  const today='2026-12-17',tomorrow='2026-12-18';
+  api.schedule=async patch=>{
+    range=patch?.range??range;
+    return {today,tomorrow,range,smart:false,friday:false,china:true,zone:'Asia/Shanghai',
+      shortcuts:[today,tomorrow,'2026-12-21'],bounds:{today:['',today],tomorrow:[tomorrow,tomorrow],week:['','2026-12-20'],month:['','2026-12-31'],nextWeek:['2026-12-21','2026-12-27'],overdue:['',today],all:['','9999-12-31']}};
+  };
+  records[0].deadline='2026-12-16T18:00';records[1].deadline=today;records[2].deadline=tomorrow;
+  records[3].deadline=today;records[3].isCleared=true;records.at(-1)!.deadline=today;
+  api.setDeadline=async(m,deadline)=>{const row={...m,deadline,updatedAt:new Date().toISOString()};records=records.map(x=>x.id===m.id?row:x);return row;};
+}else api.schedule=async()=>{throw Error('legacy server')};
 api.listMessages=api.listMessageChanges=async()=>({messages:[...records]});
 api.listMessageCategories=async()=>({categories}) as Awaited<ReturnType<typeof api.listMessageCategories>>;
 api.getSyncState=async()=>({messages:String(records.length),categories:'1',access:'1',latestMessage:records.at(-1)?.updatedAt,count:records.length}) as Awaited<ReturnType<typeof api.getSyncState>>;
@@ -34,7 +46,7 @@ api.getScratchImages=async()=>({images:[a,b,...imageIds].map(image)});if(!imageR
 api.uploadScratchImage=async(_account,file)=>({...image(crypto.randomUUID()),fileName:file.name});
 const fixtureImageBlob=async(url:string)=>new Blob([`<svg xmlns="http://www.w3.org/2000/svg" width="${imageRows?300:600}" height="${imageRows?650:360}"><rect width="${imageRows?300:600}" height="${imageRows?650:360}" rx="18" fill="${url.includes(a)?'#dfebee':'#f0e6d9'}"/><text x="20" y="50" font-size="28" fill="#333">${url.split('/').at(-1)?.slice(0,8)}</text><circle cx="300" cy="150" r="70" fill="${url.includes(a)?'#7da2ae':'#c3a888'}"/><path d="M80 310L210 190L330 300L450 170L560 310" fill="${url.includes(a)?'#a5c4cb':'#d9c6ac'}"/></svg>`],{type:'image/svg+xml'});
 if(!imageRows)api.getProtectedFileBlob=fixtureImageBlob;
-api.sendTextMessage=async(text,categoryId,isCollected)=>{await new Promise(r=>setTimeout(r,1500));const row={...record(crypto.randomUUID(),text,records.length),categoryId:categoryId??'default',collectedAt:isCollected?new Date().toISOString():null};records.push(row);return row;};
+api.sendTextMessage=async(text,categoryId,isCollected,_token,due)=>{await new Promise(r=>setTimeout(r,1500));const row={...record(crypto.randomUUID(),text,records.length),deadline:due?.deadline,categoryId:categoryId??'default',collectedAt:isCollected?new Date().toISOString():null};records.push(row);return row;};
 api.collectMessage=async(id)=>{records=records.map(r=>r.id===id?{...r,collectedAt:new Date().toISOString()}:r);return records.find(r=>r.id===id)!;};
 api.deleteMessage=async(id)=>{records=records.filter(r=>r.id!==id);};
 api.updateMessageText=async(id,text)=>{records=records.map(r=>r.id===id?{...r,textContent:text,updatedAt:new Date().toISOString()}:r);return records.find(r=>r.id===id)!;};

@@ -160,6 +160,7 @@ struct IOSSettingsView: View {
                         }.padding(.vertical, 4)
                     }.accessibilityIdentifier("settings-account")
                 }
+                AgendaSettings()
                 Section("settings.display") {
                     Picker("settings.appearance", selection: $settings.appAppearance) {
                         ForEach(AppAppearance.allCases) { item in Text(LocalizedStringKey(item.labelKey)).tag(item) }
@@ -219,3 +220,28 @@ struct IOSSettingsView: View {
     }
 }
 #endif
+
+private struct AgendaSettings: View {
+    @ObservedObject var manager = SyncManager.shared
+    @EnvironmentObject var access: AccessManager
+    private func binding(_ key: String, _ value: Bool) -> Binding<Bool> {
+        Binding(get: { value }, set: { newValue in Task { await manager.refreshSchedule([key: newValue]) } })
+    }
+    var body: some View {
+        if let c = manager.schedule {
+            Section {
+                Toggle("agenda.friday", isOn: binding("friday", c.friday))
+                if c.friday { Toggle("agenda.china", isOn: binding("china", c.china)) }
+                Picker("agenda.icon", selection: $manager.badgeMode) {
+                    Text("agenda.tasks").tag("all")
+                    Text("agenda.badge").tag("schedule")
+                    Text("agenda.off").tag("off")
+                }
+                Toggle("agenda.smart", isOn: binding("smart", c.smart))
+                    .disabled(!c.smart && access.status?.isUnlimited != true)
+            } header: { Text("agenda.title") }
+              footer: { Text("agenda.privacy") }
+            .disabled(manager.changingSchedule)
+        }
+    }
+}

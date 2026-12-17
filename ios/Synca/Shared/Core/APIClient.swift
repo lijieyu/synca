@@ -264,9 +264,21 @@ final class APIClient: ObservableObject {
         ])
     }
 
-    func sendTextMessage(text: String, sourceDevice: String? = nil, categoryId: String? = nil, isCollected: Bool = false) async throws -> SyncaMessage {
+    func taskCalendar(_ patchBody: [String: Any]?) async throws -> TaskCalendar {
+        if let patchBody { return try await patch("/messages/schedule", body: patchBody) }
+        return try await get("/messages/schedule", params: ["zone": TimeZone.current.identifier])
+    }
+
+    func setDeadline(_ row: SyncaMessage, _ deadline: String?) async throws -> SyncaMessage {
+        let value: Any = deadline.map { $0 as Any } ?? NSNull()
+        return try await patch("/messages/\(row.id)/deadline", body: ["deadline": value, "expectedUpdatedAt": row.updatedAt])
+    }
+
+    func sendTextMessage(text: String, sourceDevice: String? = nil, categoryId: String? = nil, isCollected: Bool = false, deadline: String? = nil, recognize: Bool = false) async throws -> SyncaMessage {
         guard MessageTextPolicy.accepts(text) else { throw APIError.messageTooLong(MessageTextPolicy.maximumCharacters) }
         var body: [String: Any] = ["textContent": text, "isCollected": isCollected]
+        body["deadline"] = deadline
+        if recognize { body["recognizeDeadline"] = true }
         if let sourceDevice { body["sourceDevice"] = sourceDevice }
         if let categoryId { body["categoryId"] = categoryId }
         return try await post("/messages", body: body)
@@ -301,7 +313,7 @@ final class APIClient: ObservableObject {
         return ("image/jpeg", ".jpg") // Default to JPEG
     }
 
-    func sendImageMessage(imageData: Data, sourceDevice: String? = nil, categoryId: String? = nil, isCollected: Bool = false, scratchpad: Bool = false, scratchpadAccount: String? = nil,
+    func sendImageMessage(imageData: Data, sourceDevice: String? = nil, categoryId: String? = nil, isCollected: Bool = false, deadline: String? = nil, scratchpad: Bool = false, scratchpadAccount: String? = nil,
                           progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> SyncaMessage {
         let generation = sessionGeneration
         let cacheGeneration = ImageCache.generation
@@ -344,6 +356,9 @@ final class APIClient: ObservableObject {
             data.append("\r\n".data(using: .utf8)!)
         }
 
+        if let deadline {
+            data.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"deadline\"\r\n\r\n\(deadline)\r\n".utf8))
+        }
         if let categoryId {
             data.append("--\(boundary)\r\n".data(using: .utf8)!)
             data.append("Content-Disposition: form-data; name=\"categoryId\"\r\n\r\n".data(using: .utf8)!)
@@ -379,7 +394,7 @@ final class APIClient: ObservableObject {
         return message
     }
 
-    func sendFileMessage(file: PendingFileUpload, sourceDevice: String? = nil, categoryId: String? = nil, isCollected: Bool = false,
+    func sendFileMessage(file: PendingFileUpload, sourceDevice: String? = nil, categoryId: String? = nil, isCollected: Bool = false, deadline: String? = nil,
                          progress: @escaping @Sendable (Double) -> Void) async throws -> SyncaMessage {
         let generation = sessionGeneration
         let fileURL = file.fileURL
@@ -390,6 +405,7 @@ final class APIClient: ObservableObject {
         var fields = ["fileName": multipartFieldValue(file.fileName), "isCollected": String(isCollected)]
         if let sourceDevice { fields["sourceDevice"] = multipartFieldValue(sourceDevice) }
         if let categoryId { fields["categoryId"] = multipartFieldValue(categoryId) }
+        fields["deadline"] = deadline
         let uploadFields = fields
         let preparation = Task.detached(priority: .userInitiated) {
             let destination = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -563,6 +579,7 @@ final class APIClient: ObservableObject {
             "token": token,
             "platform": platform,
             "apnsEnvironment": apnsEnvironment,
+            "badgeMode": UserDefaults.standard.string(forKey: "schedule.badge") ?? "all",
         ]
         if let topic { body["topic"] = topic }
         let _: OkResponse = try await post("/me/push-token", body: body)
