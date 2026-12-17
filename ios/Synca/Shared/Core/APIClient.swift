@@ -7,12 +7,14 @@ final class APIClient: ObservableObject {
 
     private var sessionGeneration = UUID()
     private var downloads: [UUID: Task<(URL, URLResponse), Error>] = [:]
-    private var requests: [UUID: Task<(Data, URLResponse), Error>] = [:]
+    private var requests: [UUID: URLSessionDataTask] = [:]
 
     func cancelPendingRequests() {
         sessionGeneration = UUID()
         requests.values.forEach { $0.cancel() }
         requests.removeAll()
+        cancelUploads()
+        uploadRequests.removeAll()
         downloads.values.forEach { $0.cancel() }
         downloads.removeAll()
     }
@@ -20,22 +22,37 @@ final class APIClient: ObservableObject {
     private func performRequest(_ request: URLRequest) async throws -> (Data, URLResponse) {
         let generation = sessionGeneration
         let id = UUID()
-        let task = Task { try await URLSession.shared.data(for: request) }
-        requests[id] = task
-        defer { requests.removeValue(forKey: id) }
-        do {
-            let result = try await withTaskCancellationHandler {
-                try await task.value
-            } onCancel: {
-                task.cancel()
-            }
-            guard generation == sessionGeneration else { throw CancellationError() }
-            try Task.checkCancellation()
-            return result
-        } catch {
-            guard generation == sessionGeneration else { throw CancellationError() }
-            throw error
+        var request = request
+        // Keep interactive sync bounded without shortening media transfers or AI sends.
+        if let path = request.url?.path,
+           (request.httpMethod == "GET" && ["/messages", "/message-categories", "/me/access-status", "/sync/state"].contains(path)) || path == "/messages/schedule" {
+            request.timeoutInterval = 12
         }
+        // Create and register the native task on the session owner. Avoid the
+        // async data(for:) request-copy bridge that crashed on the iOS simulator.
+        defer { requests.removeValue(forKey: id) }
+        let result: Result<(Data, URLResponse), Error> = await withTaskCancellationHandler {
+            guard !Task.isCancelled else { return .failure(CancellationError()) }
+            return await withCheckedContinuation { continuation in
+                let task = URLSession.shared.dataTask(with: request) { data, response, error in
+                    // URLSession completes once, including cancellation.
+                    if let error {
+                        continuation.resume(returning: .failure(error))
+                    } else if let response {
+                        continuation.resume(returning: .success((data ?? Data(), response)))
+                    } else {
+                        continuation.resume(returning: .failure(URLError(.badServerResponse)))
+                    }
+                }
+                requests[id] = task
+                task.resume()
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.requests[id]?.cancel() }
+        }
+        guard generation == sessionGeneration else { throw CancellationError() }
+        try Task.checkCancellation()
+        return try result.get()
     }
 
     private let baseURL: String
@@ -371,9 +388,8 @@ final class APIClient: ObservableObject {
         let delegate = UploadProgressDelegate(progress)
         let task = Task { try await URLSession.shared.upload(for: request, from: data, delegate: delegate) }
         let id = UUID()
-        requests[id] = task
         uploadRequests[id] = task
-        defer { requests.removeValue(forKey: id); uploadRequests.removeValue(forKey: id) }
+        defer { uploadRequests.removeValue(forKey: id) }
         let (responseData, response) = try await withTaskCancellationHandler {
             try await task.value
         } onCancel: { task.cancel() }
@@ -448,9 +464,8 @@ final class APIClient: ObservableObject {
         let delegate = UploadProgressDelegate(progress)
         let task = Task { try await URLSession.shared.upload(for: request, fromFile: bodyURL, delegate: delegate) }
         let id = UUID()
-        requests[id] = task
         uploadRequests[id] = task
-        defer { requests.removeValue(forKey: id); uploadRequests.removeValue(forKey: id) }
+        defer { uploadRequests.removeValue(forKey: id) }
         let (data, response) = try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
         guard generation == sessionGeneration else { throw CancellationError() }
         guard let response = response as? HTTPURLResponse else { throw APIError.invalidResponse }
@@ -499,9 +514,8 @@ final class APIClient: ObservableObject {
         request.setValue(String(totalBytes), forHTTPHeaderField: "X-Upload-Size")
         let task = Task { try await URLSession.shared.upload(for: request, fromFile: destination, delegate: UploadProgressDelegate(progress)) }
         let id = UUID()
-        requests[id] = task
         uploadRequests[id] = task
-        defer { requests.removeValue(forKey: id); uploadRequests.removeValue(forKey: id) }
+        defer { uploadRequests.removeValue(forKey: id) }
         let (data, response) = try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
         guard generation == sessionGeneration else { throw CancellationError() }
         guard let response = response as? HTTPURLResponse else { throw APIError.invalidResponse }

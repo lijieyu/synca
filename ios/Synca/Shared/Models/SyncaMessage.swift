@@ -654,7 +654,8 @@ struct DeadlineDraft {
 }
 
 struct TaskCalendar: Codable, Equatable, Sendable {
-    let today, tomorrow, zone, range: String
+    let today, tomorrow, zone: String
+    var range: String
     let shortcuts: [String]
     let bounds: [String: [String]]
     let smart, friday, china: Bool

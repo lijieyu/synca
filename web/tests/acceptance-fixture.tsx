@@ -26,7 +26,7 @@ if(new URLSearchParams(location.search).has('agenda')){
   let range: Awaited<ReturnType<typeof api.schedule>>['range']='today';
   const today='2026-12-17',tomorrow='2026-12-18';
   let scheduleBadge:boolean|undefined;
-  let friday=false,china=true,smart=false;
+  let friday=false,china=true,smart=new URLSearchParams(location.search).has('previouslySmart');
   api.schedule=async patch=>{
     scheduleBadge=patch?.scheduleBadge??scheduleBadge??patch?.inheritScheduleBadge;
     friday=patch?.friday??friday;china=patch?.china??china;smart=patch?.smart??smart;

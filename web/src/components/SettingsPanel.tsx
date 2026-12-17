@@ -115,6 +115,11 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
     : location.pathname === '/'
       ? (webSections.find((key) => key === requested) ?? null)
       : null;
+  function showUpgrade() {
+    setMobileDetail(true);
+    setSection('account');
+    showAccountPage('plan');
+  }
   function setSection(next: Section | null) {
     setAccountPage('overview');
     if (desktop) {
@@ -179,9 +184,9 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
       const target = (event as CustomEvent).detail;
       directAction.current = ['feedback','categories','ai'].includes(target);
       if (target === 'feedback' || target === 'categories' || target === 'ai') openAction(target);
-      setMobileDetail(target === 'about' || target === 'agenda' || target === 'upgrade');
+      if (target === 'upgrade') return showUpgrade();
+      setMobileDetail(target === 'about' || target === 'agenda');
       setSection(sections.includes(target) ? target : 'account');
-      if (target === 'upgrade') setAccountPage('plan');
     };
     window.addEventListener('synca-settings', show);
     return () => window.removeEventListener('synca-settings', show);
@@ -345,7 +350,7 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
                 </>
               )}
               {!mobileHome && section === 'agenda' && !action && (
-                <ScheduleSettings pro={!!accessStatus?.isUnlimited}>
+                <ScheduleSettings onUpgrade={showUpgrade} pro={accessStatus?.isUnlimited}>
                   {desktop && prefs && (
                     <label>
                       {label('deviceBadge')}
@@ -395,7 +400,7 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
                   <ShellPanel
                     inline
                     kind={section}
-                    accountPage={!compact ? accountPage : undefined}
+                    accountPage={!compact || accountPage === 'plan' ? accountPage : undefined}
                     onAccountPageChange={showAccountPage}
                     email={email}
                     onClose={close}

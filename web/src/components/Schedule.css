@@ -26,6 +26,9 @@
 .due-chip[data-level='today'] {
   color: var(--accent-color);
 }
+:is(.input-shell, .record-edit-tools) > .due-chip[data-level='today'] {
+  color: var(--text-secondary);
+}
 .due-chip[data-level='late'],
 .due-dialog [role='alert'] {
   color: light-dark(#bd323a, #ff8689);
@@ -131,27 +134,25 @@
   align-items: center;
   flex-wrap: wrap;
 }
+.agenda-upgrade {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: start;
+}
 .agenda-smart span {
-  color: var(--accent-color);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--text-secondary);
   font-weight: 600;
   font-size: 11px;
   padding: 1px 6px;
-  background: var(--selection-bg);
+  background: var(--ds-tint);
   border-radius: 5px;
-}
-.agenda-smart button {
-  background: none;
-  border: 0;
-  color: var(--text-secondary);
-  padding: 5px;
-  display: grid;
-  cursor: pointer;
-}
-.agenda-info {
-  font-size: 13px;
-  color: var(--text-secondary);
-  margin: 0 0 14px;
-  line-height: 1.5;
 }
 .message-metadata[data-agenda] .due-chip {
   order: -2;
@@ -166,6 +167,7 @@
   border-inline-start: 1px solid var(--border-color);
 }
 .due-dialog {
+  --selection-bg: color-mix(in srgb, var(--text-main) 11%, transparent);
   position: fixed;
   inset: 0;
   margin: auto;
@@ -237,13 +239,13 @@
   color: color-mix(in srgb, var(--text-main) 50%, transparent);
 }
 .month-grid button[aria-current='date'] {
-  color: var(--accent-color);
-  box-shadow: inset 0 0 0 1px var(--accent-color);
+  color: var(--text-main);
+  box-shadow: inset 0 0 0 1px var(--text-main);
 }
 .due-dialog .month-grid button[aria-pressed='true'],
 .due-end button:last-child {
-  background: var(--accent-button, var(--accent-color));
-  color: white;
+  background: var(--text-main);
+  color: var(--panel-bg-color);
 }
 .due-fields {
   border-block: 1px solid var(--border-color);
@@ -262,7 +264,7 @@
   align-items: center;
   padding: 3px;
   border-radius: 8px;
-  color: var(--accent-color);
+  color: var(--text-main);
 }
 .due-clock::before {
   content: ':';
@@ -284,7 +286,7 @@
 }
 .due-dialog .due-clock input:focus {
   background: var(--selection-bg);
-  outline: 1px solid var(--accent-color);
+  outline: 1px solid var(--text-main);
 }
 .due-clock,
 .due-quick button {
@@ -317,7 +319,7 @@
 }
 .due-dialog .due-quick button[aria-pressed='true'],
 .due-dialog .due-quick button:hover {
-  color: var(--accent-color);
+  color: var(--text-main);
   background: var(--selection-bg);
 }
 .due-end {
@@ -334,7 +336,7 @@
   padding-inline: 4px;
 }
 .due-end button:last-child:hover {
-  background: var(--accent-button, var(--accent-color));
+  background: var(--text-main);
   filter: brightness(1.08);
 }
 @media (max-width: 639px) {
@@ -343,9 +345,6 @@
   }
   .input-shell > .due-chip {
     min-width: 30px;
-  }
-  .input-shell > .due-chip:has(span) {
-    color: var(--accent-color);
   }
   .due-dialog {
     padding: 14px;
@@ -400,7 +399,11 @@
 .record-edit-tools > .due-chip svg {flex: none}
 
 .agenda-scope { flex-wrap: wrap; }
+.calm-sidebar .category-agenda-count + .category-todo-badge {
+  margin-left: 0;
+}
 .category-agenda-count {
+  margin-left: auto;
   flex: none;
   min-width: 20px;
   box-sizing: border-box;
@@ -412,4 +415,3 @@
   color: var(--accent-color);
   background: color-mix(in srgb, currentColor 12%, transparent);
 }
-.category-agenda-count.late { color: light-dark(#af323c, #ff959c); }

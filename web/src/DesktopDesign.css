@@ -88,7 +88,6 @@
     font-size:13px;
     line-height:18px;
   }
-  .calm-main .input-shell > .due-chip:has(span) { color:var(--accent-color); }
   .calm-main .input-shell > .due-chip[data-level="late"] { color:light-dark(#bd323a, #ff8689); }
   .calm-main .input-shell > .due-chip > svg { width:18px; height:18px; flex:none; }
   .calm-main .input-shell .photo-upload > svg { width:18px; height:18px; }

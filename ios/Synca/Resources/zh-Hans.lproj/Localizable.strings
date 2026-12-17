@@ -429,13 +429,16 @@
 "account.current_plan" = "当前套餐";
 
 // Compact Pro upgrade presentation
-"upgrade.current_free" = "当前：免费版";
-"upgrade.files_title" = "文件传输";
-"upgrade.files_detail" = "单个文件最大 200 MB";
-"upgrade.storage_title" = "更大附件空间";
-"upgrade.storage_detail" = "1 GB 空间 · 附件保留 30 天";
-"upgrade.ai_title" = "连接 AI";
-"upgrade.ai_detail" = "查找、整理和保存记录";
+"upgrade.current_free" = "当前为免费版";
+"upgrade.records_title" = "新增记录";
+"upgrade.records_detail" = "不限条数";
+"upgrade.files_title" = "跨设备传文件";
+"upgrade.files_detail" = "单个最大 200 MB";
+"upgrade.storage_title" = "附件空间";
+"upgrade.storage_detail" = "1 GB · 保留 30 天";
+"upgrade.ai_title" = "连接 AI 助手";
+"upgrade.ai_detail" = "查找、整理、保存";
+"upgrade.deadline_detail" = "自动加入日程";
 "upgrade.purchase" = "升级 Synca Pro";
 
 // Native email login and linked sign-in methods.
@@ -628,8 +631,7 @@
 "agenda.friday" = "本周五结束";
 "agenda.china" = "最后一个工作日（中国大陆）";
 "agenda.chinaHint" = "按法定调休安排，周六补班时本周算到周六。";
-"agenda.smart" = "自动识别截止时间 · Pro";
-"agenda.privacy" = "开启自动识别后，含时间信息的新待办正文可能发送至云端 AI，用于识别日程";
+"agenda.smart" = "AI识别截止时间";
 "agenda.badge" = "当前日程";
 "agenda.tasks" = "全部待办";
 "agenda.icon" = "应用图标徽标";
@@ -639,6 +641,5 @@
 "agenda.endSunday" = "周日";
 "agenda.scope" = "徽标计数范围";
 "agenda.deviceBadge" = "在此设备显示徽标";
-"agenda.details" = "识别说明";
 "agenda.includesLate" = "含逾期";
-"agenda.scopeHint" = "分类旁同时显示日程数和待办总数，红色表示含逾期事项";
+"agenda.scopeHint" = "分类旁的紫色数字为日程数，右侧为待办总数。日程入口的数字变红表示有逾期事项";

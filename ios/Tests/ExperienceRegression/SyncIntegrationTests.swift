@@ -13,6 +13,7 @@ final class SyncFixtureProtocol: URLProtocol {
     override func startLoading() {
         Self.lock.lock(); let phase = Self.phase; Self.paths.append(request.url!.absoluteString); Self.lock.unlock()
         let path = request.url!.path
+        if phase == 4 && path == "/messages/schedule" { return } // Hold until cancelled.
         var status = 200
         let body: [String: Any]
         func message(_ id: String, _ text: String, cleared: Bool = false, deleted: Bool = false) -> [String: Any] {
@@ -20,7 +21,22 @@ final class SyncFixtureProtocol: URLProtocol {
              "isCleared": cleared, "isDeleted": deleted, "categoryId": "0", "sourceDevice": "iPhone",
              "createdAt": "2026-11-24T05:30:00.000Z", "updatedAt": phase == 0 ? "2026-11-24T05:30:00.000Z" : "2026-11-24T05:31:00.000Z"]
         }
-        if path == "/messages" {
+        if path == "/me/access-status", phase == 3 {
+            status = 503
+            body = ["error": "quota unavailable"]
+        } else if path == "/messages/schedule" {
+            if request.httpMethod == "PATCH" {
+                status = 503
+                body = ["error": "save failed"]
+            } else {
+                body = ["today":"2026-12-17", "tomorrow":"2026-12-18", "zone":"Asia/Shanghai",
+                        "range":"all", "shortcuts":[] as [String], "bounds":["all":["","9999-12-31"]],
+                        "friday":false, "china":false, "smart":false, "scheduleBadge":false]
+            }
+        } else if path == "/messages", request.httpMethod == "POST", phase == 3 {
+            // The stream may have delivered the same ID before the HTTP acknowledgement.
+            body = message("three", "New record")
+        } else if path == "/messages" {
             if phase == 2 { status = 503; body = ["error":"unavailable"] }
             else if phase == 0 { body = ["messages": [message("one", "Original"), message("two", "Remove me")]] }
             else { body = ["messages": [message("one", "Edited", cleared: true), message("two", "Remove me", deleted: true), message("three", "New record")]] }
@@ -39,6 +55,57 @@ final class SyncFixtureProtocol: URLProtocol {
 }
 
 final class SyncIntegrationTests: XCTestCase {
+    @MainActor func testScheduleCancellationAndSessionReplacement() async throws {
+        URLProtocol.registerClass(SyncFixtureProtocol.self)
+        let api = APIClient.shared
+        defer {
+            api.cancelPendingRequests()
+            SyncFixtureProtocol.setPhase(0)
+            URLProtocol.unregisterClass(SyncFixtureProtocol.self)
+        }
+        for resetSession in [false, true] {
+            SyncFixtureProtocol.setPhase(4)
+            let request = Task { try await api.taskCalendar(nil) }
+            for _ in 0..<200 {
+                if SyncFixtureProtocol.capturedPaths().contains(where: { $0.contains("/messages/schedule") }) { break }
+                try await Task.sleep(nanoseconds: 10_000_000)
+            }
+            XCTAssertTrue(SyncFixtureProtocol.capturedPaths().contains { $0.contains("/messages/schedule") })
+            if resetSession { api.cancelPendingRequests() } else { request.cancel() }
+            do {
+                _ = try await request.value
+                XCTFail("Cancelled request returned stale schedule")
+            } catch is CancellationError {}
+            SyncFixtureProtocol.setPhase(0)
+            let fresh = try await api.taskCalendar(nil)
+            XCTAssertEqual(fresh.range, "all")
+        }
+    }
+
+    @MainActor func testRefreshSurvivesQuotaFailureAndRangeRollsBack() async {
+        URLProtocol.registerClass(SyncFixtureProtocol.self)
+        let sync = SyncManager.shared
+        sync.reset()
+        defer {
+            sync.reset()
+            URLProtocol.unregisterClass(SyncFixtureProtocol.self)
+        }
+        SyncFixtureProtocol.setPhase(3)
+        await sync.refresh()
+        XCTAssertFalse(sync.isRefreshing)
+        XCTAssertFalse(sync.syncFailed)
+        XCTAssertEqual(sync.unclearedCount, 1)
+        let result = await sync.sendText("New record", categoryId: "0")
+        XCTAssertEqual(result, .sent)
+        XCTAssertEqual(sync.messages.filter { $0.id == "three" }.count, 1)
+        XCTAssertFalse(sync.isSending)
+        await sync.refreshSchedule()
+        XCTAssertEqual(sync.schedule?.range, "all")
+        await sync.selectRange("today")
+        XCTAssertEqual(sync.schedule?.range, "all")
+        XCTAssertFalse(sync.changingSchedule)
+    }
+
     @MainActor func testPushSyncMergesAndFailurePreservesState() async throws {
         URLProtocol.registerClass(SyncFixtureProtocol.self)
         defer { URLProtocol.unregisterClass(SyncFixtureProtocol.self) }

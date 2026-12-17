@@ -40,6 +40,9 @@ try {
     await p.locator('.due-dialog[open]').getByText('明天').click();
     await p.locator('.due-dialog[open] .due-end button').last().click();
     await due.getByText('明天').waitFor();
+    await p.mouse.move(0, 0);
+    const toolColor = await composer.locator('.photo-upload').first().evaluate(el => getComputedStyle(el).color);
+    await p.waitForFunction(expected => getComputedStyle(document.querySelector('.input-shell > .due-chip')).color === expected, toolColor);
     assert.deepEqual(await toolCenters(), initial);
     await composer.screenshot({path:'/tmp/inline-date-'+dark+'.png'});
     await due.click();
@@ -62,8 +65,16 @@ try {
     await scope.getByText('当前日程').click();
     await scheduled.waitFor({ state: 'attached' });
     assert.equal(await scheduled.innerText(), '2');
-    assert.ok(await scheduled.evaluate(el => el.classList.contains('late')));
+    assert.ok(await badge.evaluate(el => el.classList.contains('late')));
+    const categoryColor = await scheduled.evaluate(el => getComputedStyle(el).color);
+    assert.notEqual(categoryColor, await badge.evaluate(el => getComputedStyle(el).backgroundColor));
     await p.keyboard.press('Escape');
+    const workTotal = p.locator('[data-category-id="work"] .category-todo-badge');
+    assert.ok(Math.abs(await center(workTotal) - await center(badge)) < 1);
+    const gap = await scheduled.evaluate(el =>
+      el.nextElementSibling.getBoundingClientRect().left - el.getBoundingClientRect().right);
+    assert.ok(gap >= 0 && gap <= 12, 'schedule count sits beside the total');
+    await p.locator('.calm-sidebar').first().screenshot({path:'/tmp/sidebar199-'+dark+'.png'});
     await p.locator('.message-metadata > span:first-child').first().waitFor();
     await badge.click();
     assert.equal(await badge.innerText(), '2');
@@ -88,7 +99,8 @@ try {
     await p.locator('.due-dialog[open] .due-end button').last().click();
     await p.locator('.agenda-pill:text-is("1")').waitFor();
     assert.equal(await scheduled.innerText(), '1');
-    assert.equal(await scheduled.evaluate(el => el.classList.contains('late')), false);
+    assert.equal(await badge.evaluate(el => el.classList.contains('late')), false);
+    assert.equal(await scheduled.evaluate(el => getComputedStyle(el).color), categoryColor);
     const select = p.locator('.agenda-select');
     await select.getByRole('combobox').click();
     await p.screenshot({ path: '/tmp/range-' + dark + '.png' });
@@ -170,7 +182,12 @@ try {
     await p.evaluate(() => window.dispatchEvent(new CustomEvent('synca-settings', { detail: 'general' })));
     const settings = p.locator('.desk-settings');
     await settings.locator('nav').getByText('日程', { exact: true }).click();
-    await settings.getByText('自动识别截止时间').waitFor();
+    await settings.getByText('AI识别截止时间').waitFor();
+    assert.equal(await settings.locator('.agenda-smart span').count(), 0);
+    const smart = settings.getByRole('switch', { name: 'AI识别截止时间' });
+    await smart.check();
+    assert.ok(await smart.isChecked());
+    await smart.uncheck();
     await settings.getByRole('button', { name: '周五' }).click();
     await settings.getByText('按中国大陆调休安排').waitFor();
     await p.screenshot({ path: '/tmp/prefs-' + dark + '.png' });
@@ -178,8 +195,8 @@ try {
     await scheduled.waitFor({ state: 'detached' });
     await settings.getByRole('button', { name: '周日' }).click();
     assert.equal(await settings.getByText('按中国大陆调休安排').count(), 0);
-    await settings.getByRole('button', { name: '识别说明' }).click();
-    await settings.getByText(/云端 AI/).waitFor();
+    assert.equal(await settings.getByRole('button', { name: '识别说明' }).count(), 0);
+    assert.equal(await settings.getByText(/云端 AI/).count(), 0);
     await settings.locator('nav').getByText('提交反馈', { exact: true }).click();
     const link = settings.locator('.feedback-social a');
     await link.waitFor();
@@ -190,7 +207,7 @@ try {
     assert.deepEqual(errors, []);
     await p.close();
   }
-  for (const platform of ['macOS', 'Windows']) {
+  for (const platform of ['macOS', 'Windows', 'Web']) {
     const p = await browser.newPage({ viewport: { width: 1140, height: 740 } });
     p.setDefaultTimeout(5500);
     await p.clock.setFixedTime(new Date('2026-12-17T01:00Z'));
@@ -198,23 +215,48 @@ try {
     await p.addInitScript(platform => {
       localStorage.setItem('synca.calendar.acceptance-editor-r3', '{}');
       const prefs = { badge: true, scheduleBadge: true, ask: true, directory: '/tmp' };
+      if (platform === 'Web') return;
       window.syncaDesktop = {
         platform, version: '1.2.2', session() {}, count() {}, subscribe: () => () => {},
         clearCompletedAvailable() {}, preferences: async () => ({ ...prefs }),
         change: async (key, value) => { prefs[key] = value; return { ...prefs }; },
       };
     }, platform);
-    await p.goto(origin + '/tests/acceptance-fixture.html?lng=zh-Hans&agenda=1&neutralContent=1');
+    await p.goto(origin + '/tests/acceptance-fixture.html?lng=zh-Hans&agenda=1&neutralContent=1&plan=free' + (platform === 'macOS' ? '&dark=1&previouslySmart' : ''));
     const scheduled = p.locator('[data-category-id="work"] .category-agenda-count');
-    await scheduled.waitFor();
-    assert.equal(await scheduled.innerText(), '2');
-    assert.equal((await p.evaluate(() => window.syncaDesktop.preferences())).scheduleBadge, false);
+    if (platform === 'Web') {
+      await p.locator('.agenda-pill').waitFor();
+    } else {
+      await scheduled.waitFor();
+      assert.equal(await scheduled.innerText(), '2');
+      assert.equal((await p.evaluate(() => window.syncaDesktop.preferences())).scheduleBadge, false);
+    }
     await p.evaluate(() => window.dispatchEvent(new CustomEvent('synca-settings', { detail: 'agenda' })));
+    if (platform === 'Web') await p.getByRole('button', { name: '当前日程' }).click();
+    await scheduled.waitFor({ state: 'attached' });
     const device = p.getByRole('switch', { name: '在此设备显示徽标' });
-    await device.click();
-    assert.equal((await p.evaluate(() => window.syncaDesktop.preferences())).badge, false);
+    assert.equal(await p.locator('.agenda-smart span').innerText(), 'Pro');
+    const upgrade = p.locator('.agenda-upgrade');
+    await upgrade.locator('svg').waitFor();
+    await p.locator('.desk-settings').screenshot({ path: '/tmp/synca-free-' + platform + '.png' });
+    if (platform !== 'Web') {
+      await device.click();
+      assert.equal((await p.evaluate(() => window.syncaDesktop.preferences())).badge, false);
+    }
     assert.equal(await scheduled.innerText(), '2');
     assert.equal(await p.getByRole('button', { name: '当前日程' }).getAttribute('aria-pressed'), 'true');
+    if (platform === 'macOS') await upgrade.locator('.agenda-locked-switch').click();
+    else if (platform === 'Windows') await upgrade.locator('.agenda-smart').click();
+    else await upgrade.press('Enter');
+    const purchase = p.locator('.desk-settings .plan-download-link');
+    await purchase.waitFor();
+    const target = await purchase.getAttribute('href');
+    await p.keyboard.press('Escape');
+    await p.locator('.desk-settings').waitFor({ state: 'hidden' });
+    await p.evaluate(() => window.dispatchEvent(new CustomEvent('synca-settings', { detail: 'upgrade' })));
+    await purchase.waitFor();
+    assert.equal(await purchase.getAttribute('href'), target);
+    await p.locator('.desk-settings').screenshot({ path: '/tmp/plan201-' + platform + '.png' });
     await p.close();
   }
   const feed = await browser.newPage({ viewport: { width: 1100, height: 720 } });

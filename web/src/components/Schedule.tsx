@@ -1,7 +1,7 @@
 import { DeadlineCalendar } from './DeadlineCalendar';
 import { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CalendarDays, Clock, Info, X } from 'lucide-react';
+import { CalendarDays, Clock, Lock, X } from 'lucide-react';
 import { api, type SyncaMessage } from '../api/client';
 import './Schedule.css';
 
@@ -25,15 +25,9 @@ const labels = {
   previous: ['上个月', '上個月', 'Previous month'],
   next: ['下个月', '下個月', 'Next month'],
   quick: ['快捷选择', '快速選擇', 'Quick dates'],
-  details: ['识别说明', '辨識說明', 'About detection'],
   clearTime: ['清除时间', '清除時間', 'Clear time'],
   china: ['按中国大陆调休安排', '按中國大陸調休安排', 'Use mainland China workdays'],
-  smart: ['自动识别截止时间', '自動識別截止時間', 'Detect deadlines'],
-  privacy: [
-    '含时间信息的新待办正文可能发送至云端 AI，用于识别日程',
-    '含時間資訊的新待辦正文可能傳送至雲端 AI，用於識別日程',
-    'New tasks with time references may be sent to a cloud AI service to detect dates and times',
-  ],
+  smart: ['AI识别截止时间', 'AI識別截止時間', 'Detect deadlines with AI'],
   badge: ['当前日程', '目前日程', 'Current schedule'],
   allTasks: ['全部待办', '全部待辦', 'All pending'],
   scope: ['徽标计数范围', '徽標計數範圍', 'Badge count'],
@@ -207,11 +201,11 @@ export function useSchedule(token: string | null | undefined, account?: string |
   return { c, now, refresh, change, error };
 }
 export const ScheduleContext = createContext<ReturnType<typeof useSchedule> | null>(null);
-export function ScheduleSettings({ pro, children }: { pro: boolean; children?: React.ReactNode }) {
+export function ScheduleSettings({ pro, children, onUpgrade }: { onUpgrade: () => void; pro?: boolean; children?: React.ReactNode }) {
   const state = useContext(ScheduleContext),
     l = useLabels();
+  const { t } = useTranslation();
   const c = state?.c;
-  const [details, setDetails] = useState(false);
   if (!c || !state) return <p role="status">{l('error')}</p>;
   return (
     <div className="settings-pref-group agenda-preferences">
@@ -261,29 +255,21 @@ export function ScheduleSettings({ pro, children }: { pro: boolean; children?: R
         </div>
       </div>
       {children}
-      <div className="settings-preference-row">
-        <span className="agenda-smart">
-          {l('smart')} <span>Pro</span>
-          <button
-            type="button"
-            aria-label={l('details')}
-            aria-expanded={details}
-            title={l('privacy')}
-            onClick={() => setDetails(!details)}
-          >
-            <Info size={15} />
-          </button>
-        </span>
-        <input
-          type="checkbox"
-          role="switch"
-          aria-label={l('smart')}
-          checked={c.smart}
-          disabled={!pro && !c.smart}
-          onChange={(e) => void state.change({ smart: e.target.checked })}
-        />
-      </div>
-      {details && <p className="agenda-info">{l('privacy')}</p>}
+      {pro === false ? (
+        <button type="button" className="settings-preference-row agenda-upgrade" onClick={onUpgrade}
+          aria-label={l('smart') + ' · ' + t('account_menu.upgrade_pro')}>
+          <span className="agenda-smart">
+            {l('smart')} <span><Lock size={11} aria-hidden="true" />Pro</span>
+          </span>
+          <span className="agenda-locked-switch" aria-hidden="true" />
+        </button>
+      ) : (
+        <label className="settings-preference-row">
+          <span className="agenda-smart">{l('smart')}</span>
+          <input type="checkbox" role="switch" aria-label={l('smart')} checked={c.smart}
+            disabled={!pro} onChange={(e) => void state.change({ smart: e.target.checked })} />
+        </label>
+      )}
       {state.error && <p role="alert">{l('error')}</p>}
     </div>
   );
