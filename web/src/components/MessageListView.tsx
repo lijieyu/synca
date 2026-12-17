@@ -763,7 +763,7 @@ export const MessageListView: React.FC = () => {
               <Check className="category-selection-check" size={13} aria-hidden="true" />
             </button>
             {c&&<button className={`category-chip category-top-level ${agenda?'active':''}`} aria-pressed={agenda} onClick={()=>{setShowCollections(false);setShowScratchpad(false);setDrawerOpen(false);setSearchTarget(null);setAgenda(true);}}>
-              <CalendarDays size={16}/>{l(c.range)}
+              <CalendarDays size={16}/>{l(c.range === 'all' ? 'agenda' : c.range === 'overdue' ? 'sidebarOverdue' : c.range)}
               {!!dueRows.length&&<span className="category-todo-badge agenda-count"><span className={'agenda-pill '+(dueRows.some(x=>late(x.deadline!,schedule.now))?'late':'')}>{dueRows.length}</span></span>}
             </button>}
             <button className={`category-chip category-top-level ${showScratchpad ? 'active' : ''}`} aria-pressed={showScratchpad} onClick={()=>{requestNoteFocus(value=>value+1);setScratchpadMounted(true);setAgenda(false);setShowScratchpad(true);setScratchSearch(undefined);setDrawerOpen(false);setSearchTarget(null);}}>

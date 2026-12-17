@@ -620,6 +620,13 @@ struct TaskCalendar: Codable, Equatable, Sendable {
     let smart, friday, china: Bool
     static let ranges = ["today", "tomorrow", "week", "nextWeek", "month", "overdue", "all"]
     var title: String { AppLocalization.string("agenda." + range) }
+    var sidebarTitle: String {
+        switch range {
+        case "all": return AppLocalization.string("agenda.title")
+        case "overdue": return AppLocalization.string("agenda.sidebar_overdue")
+        default: return title
+        }
+    }
     var defaultDate: String? {
         switch range {
         case "all": return today

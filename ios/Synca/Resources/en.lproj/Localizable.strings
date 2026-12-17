@@ -612,6 +612,7 @@
 "agenda.week" = "This week";
 "agenda.nextWeek" = "Next week";
 "agenda.month" = "This month";
+"agenda.sidebar_overdue" = "Overdue";
 "agenda.overdue" = "Overdue";
 "agenda.all" = "All scheduled";
 "agenda.time" = "Set time";

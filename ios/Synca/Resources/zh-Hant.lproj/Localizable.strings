@@ -612,6 +612,7 @@
 "agenda.week" = "本週";
 "agenda.nextWeek" = "下週";
 "agenda.month" = "本月";
+"agenda.sidebar_overdue" = "逾期";
 "agenda.overdue" = "已逾期";
 "agenda.all" = "全部日程";
 "agenda.time" = "指定時間";

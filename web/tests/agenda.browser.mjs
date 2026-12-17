@@ -66,7 +66,12 @@ try {
     await modal.getByText('移除截止时间').click();
     await p.getByText('这个范围内没有待办').waitFor();
     await select.getByRole('combobox').click();
+    const sidebar = p.locator('.category-chip:has(.lucide-calendar-days)');
+    await select.getByRole('option', { name: '全部日程' }).click();
+    await sidebar.filter({ hasText: /^日程/ }).waitFor();
+    await select.getByRole('combobox').click();
     await select.getByRole('option', { name: '已逾期' }).click();
+    await sidebar.filter({ hasText: /^逾期/ }).waitFor();
     await p.locator('.input-shell textarea').waitFor({ state: 'hidden' });
     await p.locator('[data-category-id=work]').click();
     await p.locator('.input-shell textarea').waitFor();

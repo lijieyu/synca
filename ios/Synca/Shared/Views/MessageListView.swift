@@ -1320,7 +1320,7 @@ struct MessageListView: View {
                         VStack(spacing: 4) {
                             drawerRow(id: syncManager.allCategoryPseudoId, title: String(syncaLocalized: "common.all"), color: nil, count: allTodoCount)
                             if let c = syncManager.schedule {
-                                drawerRow(id: syncManager.agendaID, title: c.title, color: nil, count: syncManager.agendaRows.count)
+                                drawerRow(id: syncManager.agendaID, title: c.sidebarTitle, color: nil, count: syncManager.agendaRows.count)
                             }
                             drawerRow(id: syncManager.scratchpadPseudoId, title: String(syncaLocalized: "scratch.title"), color: nil, count: 0)
                             drawerRow(id: syncManager.collectionsPseudoId, title: String(syncaLocalized: "collections.title"), color: nil, count: 0)
@@ -1508,7 +1508,7 @@ struct MessageListView: View {
                     }
                     .id(syncManager.allCategoryPseudoId)
                     if let c = syncManager.schedule {
-                        categoryChip(title: c.title, color: .accentColor, neutral: true, isSelected: syncManager.showingAgenda, badgeCount: syncManager.agendaRows.count) {
+                        categoryChip(title: c.sidebarTitle, color: .accentColor, neutral: true, isSelected: syncManager.showingAgenda, badgeCount: syncManager.agendaRows.count) {
                             syncManager.selectCategory(syncManager.agendaID)
                         }.id(syncManager.agendaID)
                     }

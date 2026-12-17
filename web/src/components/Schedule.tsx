@@ -11,6 +11,7 @@ const labels = {
   week: ['本周', '本週', 'This week'],
   nextWeek: ['下周', '下週', 'Next week'],
   month: ['本月', '本月', 'This month'],
+  sidebarOverdue: ['逾期', '逾期', 'Overdue'],
   overdue: ['已逾期', '已逾期', 'Overdue'],
   all: ['全部日程', '全部日程', 'All scheduled'],
   agenda: ['日程', '日程', 'Schedule'],
