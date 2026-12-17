@@ -591,6 +591,32 @@ describe('Account schedule',()=>{
 });
 
 describe('Deadline safety',()=>{
+ it.each([
+   ['明天下午三点参加例会', 'T15:00'],
+   ['明天上午九点半预约洗牙', 'T09:30'],
+   ['明天上午去医院复查', ''],
+   ['明天下午三点的例会取消了', null],
+   ['明天天气不错', null],
+ ] as const)('applies the schedule decision for %s', async (text, time) => {
+   const {recognize} = await import('../src/deadlineRecognition.js');
+   const {tomorrow} = (await apiPatch({smart:true,zone:'Asia/Shanghai'}).expect(200)).body;
+   const m = await record(text);
+   const deadline = time === null ? null : tomorrow + time;
+   const notify = vi.fn(async () => {});
+   vi.stubEnv('DASHSCOPE_API_KEY','fixture');
+   const model = vi.spyOn(globalThis,'fetch').mockResolvedValueOnce(
+     Response.json({choices:[{message:{content:JSON.stringify({deadline})}}]})
+   );
+   try {
+     await recognize(m,notify);
+     expect(model).toHaveBeenCalledOnce();
+     expect(notify).toHaveBeenCalledTimes(deadline ? 1 : 0);
+     expect((await call('read_record',{id:m.id})).body.deadline).toBe(deadline);
+   } finally {
+     vi.unstubAllEnvs();
+     model.mockRestore();
+   }
+ });
  const apiPatch=(delta:unknown)=>request(app).patch('/messages/schedule').set('Authorization','Bearer '+session).send(delta);
  it('keeps old clients unchanged, excludes completed and collected records and guards ownership',async()=>{
    const c=await apiPatch({zone:'Asia/Shanghai',range:'today'}).expect(200);
