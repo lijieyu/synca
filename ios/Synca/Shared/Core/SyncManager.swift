@@ -107,34 +107,69 @@ final class SyncManager: ObservableObject {
     }
     private var scheduleRequest = UUID()
     @Published private(set) var changingSchedule = false
+    private var queuedRange: String?
+
+    private func displayCalendar(_ value: TaskCalendar) {
+        guard value != schedule else { return }
+        let previousScope = schedule?.scheduleBadge
+        schedule = value
+        rebuildAgenda(scopeChanged: previousScope != value.scheduleBadge)
+    }
+
+    // Apply the filter locally. Serialize writes so a slow reply cannot undo a later selection.
+    func selectRange(_ range: String) async {
+        guard var value = schedule, value.range != range, TaskCalendar.ranges.contains(range) else { return }
+        if changingSchedule {
+            queuedRange = range
+            value.range = range
+            displayCalendar(value)
+        } else {
+            await refreshSchedule(["range": range])
+        }
+    }
+
     func refreshSchedule(_ patch: [String: Any]? = nil) async {
         guard let owner = api.currentUserId, !changingSchedule else { return }
         let request = UUID()
         scheduleRequest = request
         changingSchedule = patch != nil
         defer { if request == scheduleRequest { changingSchedule = false } }
-        do {
-            var value = try await api.taskCalendar(patch)
-            guard api.currentUserId == owner, scheduleRequest == request else { return }
-            let hasCachedCalendar = UserDefaults.standard.data(forKey: "agenda." + owner) != nil
-            if badgeMode == "schedule", value.scheduleBadge == nil, hasCachedCalendar {
-                if let migrated = try? await api.taskCalendar(["inheritScheduleBadge": true]) {
-                    value = migrated
-                }
-                guard api.currentUserId == owner, scheduleRequest == request else { return }
-            }
-            if badgeMode == "schedule", value.scheduleBadge != nil || !hasCachedCalendar {
-                badgeMode = "all"
-            }
-            if schedule != value {
-                let previousScope = schedule?.scheduleBadge
-                schedule = value
-                UserDefaults.standard.set(try? JSONEncoder().encode(value), forKey: "agenda." + owner)
-                rebuildAgenda(scopeChanged: previousScope != value.scheduleBadge)
-            }
-        } catch {
-            if patch != nil && request == scheduleRequest { updateStatus(.error(AppLocalization.string("agenda.failed"))) }
+        var confirmed = schedule
+        var change = patch
+        if let range = change?["range"] as? String, var preview = confirmed {
+            preview.range = range
+            displayCalendar(preview)
         }
+        repeat {
+            do {
+                var value = try await api.taskCalendar(change)
+                guard api.currentUserId == owner, scheduleRequest == request else { return }
+                let hasCachedCalendar = UserDefaults.standard.data(forKey: "agenda." + owner) != nil
+                if badgeMode == "schedule", value.scheduleBadge == nil, hasCachedCalendar {
+                    if let migrated = try? await api.taskCalendar(["inheritScheduleBadge": true]) {
+                        value = migrated
+                    }
+                    guard api.currentUserId == owner, scheduleRequest == request else { return }
+                }
+                if badgeMode == "schedule", value.scheduleBadge != nil || !hasCachedCalendar {
+                    badgeMode = "all"
+                }
+                confirmed = value
+                UserDefaults.standard.set(try? JSONEncoder().encode(value), forKey: "agenda." + owner)
+            } catch {
+                guard api.currentUserId == owner, scheduleRequest == request else { return }
+                if change != nil && (queuedRange == nil || change?["range"] == nil) {
+                    updateStatus(.error(AppLocalization.string("agenda.failed")))
+                }
+            }
+            if let next = queuedRange {
+                queuedRange = nil
+                change = ["range": next]
+            } else {
+                if let confirmed { displayCalendar(confirmed) }
+                return
+            }
+        } while true
     }
     func scheduleTick() async {
         guard let schedule else { await refreshSchedule(); return }
@@ -289,10 +324,7 @@ final class SyncManager: ObservableObject {
             lastRefreshDate = Date()
             normalizeCategorySelections()
             let appendedRemotely = hasCompletedInitialLoad && allMessages.contains { !existingIDs.contains($0.id) && !$0.isDeleted }
-            guard await AccessManager.shared.refresh() else {
-                if ticket.generation == syncState.generation { reportSyncFailure(manual: manual) }
-                return false
-            }
+            AccessManager.shared.refreshAfterMutation()
             guard ticket.generation == syncState.generation else { return false }
             if appendedRemotely {
                 remoteAppendEvent = UUID()
@@ -358,10 +390,7 @@ final class SyncManager: ObservableObject {
             normalizeCategorySelections()
             unclearedCount = messages.filter { !$0.isCleared && $0.collectedAt == nil && !$0.isDeleted }.count
             if state == nil || state?.access != confirmedServerState?.access {
-                guard await AccessManager.shared.refresh() else {
-                    if ticket.generation == syncState.generation { reportSyncFailure(manual: manual) }
-                    return false
-                }
+                AccessManager.shared.refreshAfterMutation()
             }
             guard ticket.generation == syncState.generation else { return false }
             if appendedRemotely && hasCompletedInitialLoad {
@@ -567,13 +596,13 @@ final class SyncManager: ObservableObject {
                 isCollected: targetIsCollected, deadline: due, recognize: !targetIsCollected && autoDeadline
             )
             guard operationGeneration == syncState.generation else { return .failed }
-            messages.append(message)
+            if !messages.contains(where: { $0.id == message.id }) { messages.append(message) }
             reportSent(message.id)
             manualDates[scope] = nil
             unclearedCount = messageIndex.todoCount
             lastRefreshDate = Date()
             persistMessages()
-            await AccessManager.shared.refresh()
+            AccessManager.shared.refreshAfterMutation()
             return .sent
         } catch APIError.dailyLimitReached(let status) {
             guard operationGeneration == syncState.generation else { return .failed }
@@ -628,7 +657,7 @@ final class SyncManager: ObservableObject {
             unclearedCount = messageIndex.todoCount
             lastRefreshDate = Date()
             persistMessages()
-            await AccessManager.shared.refresh()
+            AccessManager.shared.refreshAfterMutation()
             return .sent
         } catch {
             guard generation == syncState.generation, cancellation == uploadCancellationID, !isCancellationError(error) else { return .failed }
@@ -682,13 +711,13 @@ final class SyncManager: ObservableObject {
                 progress: uploadProgressHandler(uploadID, generation: operationGeneration)
             )
             guard operationGeneration == syncState.generation, cancellationID == uploadCancellationID else { return }
-            messages.append(message)
+            if !messages.contains(where: { $0.id == message.id }) { messages.append(message) }
             reportSent(message.id)
             manualDates[scope] = nil
             unclearedCount = messageIndex.todoCount
             lastRefreshDate = Date()
             persistMessages()
-            await AccessManager.shared.refresh()
+            AccessManager.shared.refreshAfterMutation()
         } catch APIError.dailyLimitReached(let status) {
             guard operationGeneration == syncState.generation, cancellationID == uploadCancellationID else { return }
             AccessManager.shared.presentUpgrade(using: status)
@@ -750,7 +779,7 @@ final class SyncManager: ObservableObject {
             unclearedCount = messages.filter { !$0.isCleared && $0.collectedAt == nil && !$0.isDeleted }.count
             lastRefreshDate = Date()
             persistMessages()
-            await AccessManager.shared.refresh()
+            AccessManager.shared.refreshAfterMutation()
         } catch APIError.dailyLimitReached(let status) {
             guard operationGeneration == syncState.generation else { return }
             AccessManager.shared.presentUpgrade(using: status)
@@ -839,7 +868,7 @@ final class SyncManager: ObservableObject {
         } else if wasBlocked && sentCount > 0 {
             errorMessage = String(format: String(syncaLocalized: "sync.images_send_limit", bundle: .main), sentCount, count - unavailableCount - sentCount)
         }
-        if sentCount > 0 { await AccessManager.shared.refresh() }
+        if sentCount > 0 { AccessManager.shared.refreshAfterMutation() }
     }
 
     // MARK: - Clear
@@ -1094,6 +1123,7 @@ final class SyncManager: ObservableObject {
 
     func reset() {
         scheduleRequest = UUID()
+        queuedRange = nil
         changingSchedule = false
         schedule = nil
         agendaCategory = nil

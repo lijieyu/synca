@@ -13,6 +13,17 @@ final class AccessManager: ObservableObject {
 
     private init() {}
 
+    private var pendingRefresh: Task<Void, Never>?
+
+    // Quota is ancillary to an acknowledged send or a successful records sync.
+    func refreshAfterMutation() {
+        pendingRefresh?.cancel()
+        pendingRefresh = Task {
+            guard !Task.isCancelled else { return }
+            _ = await refresh()
+        }
+    }
+
     @discardableResult
     func refresh() async -> Bool {
         guard APIClient.shared.isAuthenticated else {
@@ -37,6 +48,7 @@ final class AccessManager: ObservableObject {
     }
 
     func apply(_ newStatus: AccessStatus) {
+        pendingRefresh?.cancel()
         refreshID = UUID()
         isLoading = false
         status = newStatus
@@ -51,6 +63,7 @@ final class AccessManager: ObservableObject {
     }
 
     func clear() {
+        pendingRefresh?.cancel()
         refreshID = UUID()
         status = nil
         isLoading = false
