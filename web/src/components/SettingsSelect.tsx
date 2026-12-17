@@ -3,7 +3,8 @@ import { Check, ChevronDown } from 'lucide-react';
 import './SettingsSelect.css';
 
 type Option<T> = { value: T; label: string };
-export function SettingsSelect<T extends string>({ label, value, options, onChange, align = 'end' }: {
+export function SettingsSelect<T extends string>({ label, value, options, onChange, triggerLabel, align = 'end' }: {
+  triggerLabel?: string;
   align?: 'start' | 'end';
   label: string; value: T; options: Option<T>[]; onChange: (value: T) => void;
 }) {
@@ -66,7 +67,7 @@ export function SettingsSelect<T extends string>({ label, value, options, onChan
     }}>
     <button ref={trigger} type="button" className="settings-select-trigger" role="combobox" aria-label={label}
       aria-expanded={open} aria-haspopup="listbox" aria-controls={id} onClick={() => setOpen(!open)}>
-      <span>{options.find(option => option.value === value)?.label}</span><ChevronDown size={15} aria-hidden="true"/>
+      <span>{triggerLabel ?? options.find(option => option.value === value)?.label}</span><ChevronDown size={15} aria-hidden="true"/>
     </button>
     {open && <div ref={menu} id={id} role="listbox" aria-label={label} popover="manual" className="settings-select-options">
       {options.map(option => <button type="button" key={option.value} role="option" tabIndex={-1} aria-selected={value === option.value}

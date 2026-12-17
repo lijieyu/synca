@@ -72,7 +72,9 @@ try {
     const sidebar = p.locator('.category-chip:has(.lucide-calendar-days)');
     await select.getByRole('option', { name: '全部日程' }).click();
     await sidebar.filter({ hasText: /^日程/ }).waitFor();
+    assert.equal(await select.getByRole('combobox').innerText(), '日程');
     await select.getByRole('combobox').click();
+    await select.getByRole('option', { name: '全部日程', selected: true }).waitFor();
     await select.getByRole('option', { name: '已逾期' }).click();
     await sidebar.filter({ hasText: /^逾期/ }).waitFor();
     await p.locator('.input-shell textarea').waitFor({ state: 'hidden' });

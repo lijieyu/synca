@@ -344,7 +344,7 @@ export const MessageListView: React.FC = () => {
   const effectiveDefaultSendCategoryId = defaultSendCategoryId ?? defaultCategory?.id ?? null;
   const selectedScopeIsAll = !agenda && !showScratchpad && !showCollections && selectedCategoryId === ALL_CATEGORY_ID;
   const selectedCategory = agenda||showCollections ? undefined : categories.find(category => category.id === selectedCategoryId);
-  const heading = agenda&&c?l(c.range):showScratchpad ? t('scratch.title') : showCollections ? t('collections.title') : selectedScopeIsAll ? t('common.all') : selectedCategory?.isDefault ? t('message_category.default_badge') : selectedCategory?.name;
+  const heading = agenda&&c?l(c.range === 'all' ? 'agenda' : c.range):showScratchpad ? t('scratch.title') : showCollections ? t('collections.title') : selectedScopeIsAll ? t('common.all') : selectedCategory?.isDefault ? t('message_category.default_badge') : selectedCategory?.name;
   const activeSendCategoryId = agenda?(filter===ALL_CATEGORY_ID?effectiveDefaultSendCategoryId:filter):showCollections ? (collectionCategory === ALL_CATEGORY_ID ? defaultCategory?.id : collectionCategory) : selectedScopeIsAll ? effectiveDefaultSendCategoryId : selectedCategoryId;
   const composerScope = agenda?`agenda:${filter}`:showCollections ? `collection:${collectionCategory}` : selectedCategoryId;
   const listScope = showScratchpad ? null : JSON.stringify([token, composerScope]);
@@ -832,7 +832,7 @@ export const MessageListView: React.FC = () => {
                 <PanelLeft size={19} aria-hidden="true"/>{!showScratchpad && selectedCategory && <i style={categoryStyle(selectedCategory.colorHex,selectedCategory.color)} aria-hidden="true" />}{!agenda&&<strong>{heading}</strong>}
               </button> : agenda?null:heading}
               {agenda&&c&&<span className="agenda-select">
-                <SettingsSelect align="start" label={l('agenda')} value={c.range}
+                <SettingsSelect align="start" label={l('agenda')} value={c.range} triggerLabel={heading}
                   options={ranges.map(value=>({value,label:l(value)}))}
                   onChange={range=>void schedule.change({range})}/>
               </span>}

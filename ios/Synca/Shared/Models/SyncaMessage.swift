@@ -625,10 +625,9 @@ struct TaskCalendar: Codable, Equatable, Sendable {
         guard let time else { return end }
         return end + String(Self.format(true).string(from: time).suffix(6))
     }
-    var title: String { AppLocalization.string("agenda." + range) }
+    var title: String { AppLocalization.string(range == "all" ? "agenda.title" : "agenda." + range) }
     var sidebarTitle: String {
         switch range {
-        case "all": return AppLocalization.string("agenda.title")
         case "overdue": return AppLocalization.string("agenda.sidebar_overdue")
         default: return title
         }
