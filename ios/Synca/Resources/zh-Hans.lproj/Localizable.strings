@@ -615,6 +615,10 @@
 "agenda.sidebar_overdue" = "逾期";
 "agenda.overdue" = "已逾期";
 "agenda.all" = "全部日程";
+"agenda.dateLabel" = "日期";
+"agenda.timeLabel" = "时间";
+"agenda.unset" = "未设置";
+"agenda.clearTime" = "清除时间";
 "agenda.time" = "指定时间";
 "agenda.due" = "截止时间";
 "agenda.remove" = "移除截止时间";

@@ -615,6 +615,10 @@
 "agenda.sidebar_overdue" = "Overdue";
 "agenda.overdue" = "Overdue";
 "agenda.all" = "All scheduled";
+"agenda.dateLabel" = "Date";
+"agenda.timeLabel" = "Time";
+"agenda.unset" = "Not set";
+"agenda.clearTime" = "Clear time";
 "agenda.time" = "Set time";
 "agenda.due" = "Deadline";
 "agenda.remove" = "Remove deadline";

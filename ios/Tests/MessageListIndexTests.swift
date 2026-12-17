@@ -92,6 +92,19 @@ struct MessageListIndexTests {
                      ["2026-12-18", "2026-12-19", "2026-12-18", "2026-12-25", "2026-12-31"])
         let time = TaskCalendar.format(true).date(from: "2026-12-18T15:30")
         precondition(friday.quickDeadline("nextWeek", time: time) == "2026-12-25T15:30")
+        var draft = DeadlineDraft(value: nil, today: friday.today)
+        precondition(draft.deadline == friday.today)
+        draft.select("week", in: friday)
+        precondition(draft.shortcut(in: friday) == "week" && draft.deadline == "2026-12-18")
+        draft.select("today", in: friday)
+        precondition(draft.shortcut(in: friday) == "today")
+        draft = DeadlineDraft(value: "2026-12-18T15:30", today: friday.today)
+        draft.select("nextWeek", in: friday)
+        precondition(draft.deadline == "2026-12-25T15:30")
+        draft.timed = false
+        precondition(draft.deadline == "2026-12-25")
+        draft.select("tomorrow", in: friday)
+        precondition(draft.deadline == "2026-12-19")
         let now = "2026-12-17T10:00"
         var sampleRows = ["2026-12-17", "2026-12-17T10:00", "2026-12-16", "2026-12-18", "2026-12-15", "2026-12-14", "2026-12-13"].map { day in
             var row = message(day, category: nil)
