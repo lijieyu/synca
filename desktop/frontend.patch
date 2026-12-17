@@ -44,7 +44,7 @@
 -import { createComposerDrafts } from '../utils/composerDrafts';
 +import { createDesktopDrafts as createComposerDrafts } from '../desktop/snapshot';
  import React, { useState, useRef, useCallback, useEffect } from 'react';
- import { api, DailyLimitError, StorageError } from '../api/client';
+ import { api, type SyncaMessage, DailyLimitError, StorageError } from '../api/client';
  import { ImagePlus, Paperclip, X, RotateCcw } from 'lucide-react';
 --- a/src/api/client.ts
 +++ b/src/api/client.ts
