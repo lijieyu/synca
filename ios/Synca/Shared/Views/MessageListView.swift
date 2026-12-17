@@ -23,12 +23,12 @@ struct SyncStatusToastView: View {
                 HStack(spacing: 8) {
                     ProgressView()
                         .controlSize(.small)
-                        .tint(.white)
+                        .tint(.syncaOnAccent)
                     Text(message)
                         .lineLimit(2)
                         .multilineTextAlignment(.center)
                 }
-                .modifier(StatusToastStyle(backgroundColor: Color.accentColor, topInset: resolvedTopInset))
+                .modifier(StatusToastStyle(backgroundColor: Color.accentColor, topInset: resolvedTopInset, foreground: .syncaOnAccent))
             case .error(let message):
                 Label {
                     Text(message)
@@ -68,11 +68,12 @@ struct SyncStatusToastView: View {
 private struct StatusToastStyle: ViewModifier {
     let backgroundColor: Color
     let topInset: CGFloat
+    var foreground: Color = .white
 
     func body(content: Content) -> some View {
         content
             .font(.system(size: 13, weight: .semibold))
-            .foregroundColor(.white)
+            .foregroundColor(foreground)
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
             .background(backgroundColor)
@@ -1315,9 +1316,8 @@ struct MessageListView: View {
 
     private func categoryScheduleBadge(_ value: TaskCalendar.CategoryCount) -> some View {
         let dark = colorScheme == .dark
-        let purple = dark ? Color(red: 0.80, green: 0.69, blue: 1) : Color(red: 0.39, green: 0.24, blue: 0.62)
         let red = dark ? Color(red: 1, green: 0.60, blue: 0.63) : Color(red: 0.67, green: 0.15, blue: 0.20)
-        let tint = value.overdue ? red : purple
+        let tint = value.overdue ? red : Color.accentColor
         return Text(value.count, format: .number)
             .font(.caption.weight(.medium)).monospacedDigit().fixedSize()
             .padding(.horizontal, 6).padding(.vertical, 2)
@@ -1350,7 +1350,7 @@ struct MessageListView: View {
                     let late = syncManager.agendaRows.contains { row in
                         syncManager.schedule?.late(row.deadline ?? "", now: syncManager.currentMinute) == true
                     }
-                    Text(String(count)).font(.caption.weight(.semibold)).foregroundStyle(.white)
+                    Text(String(count)).font(.caption.weight(.semibold)).foregroundStyle(late ? Color.white : Color.syncaOnAccent)
                         .padding(.horizontal, 7).padding(.vertical, 2).background(late ? Color.red : Color.accentColor, in: Capsule())
                 } else if count > 0 {
                     Text("\(count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(minWidth: 24, alignment: .trailing)
@@ -2084,15 +2084,9 @@ struct MessageListView: View {
         CompositionDraftImages(items: composition.items, onRemove: { composition.remove(at: $0) })
             .disabled(syncManager.isSending).padding(.horizontal, 8)
         #endif
-        if let c = syncManager.schedule, !syncManager.showingCollections, let due = syncManager.draftDeadline {
-            Button { choosingDeadline = true } label: {
-                Label(c.label(due, now: syncManager.currentMinute), systemImage: "calendar")
-                    .font(.caption).padding(.horizontal, 10).padding(.vertical, 5)
-            }.disabled(syncManager.isSending)
-        }
         #if os(iOS)
         // Keep UITextView mounted when the tools move below the text.
-        let expanded = composerEditing || !inputText.isEmpty || !composition.items.isEmpty || syncManager.uploadProgress != nil
+        let expanded = composerEditing || (!syncManager.showingCollections && syncManager.draftDeadline != nil) || !inputText.isEmpty || !composition.items.isEmpty || syncManager.uploadProgress != nil
         let layout = expanded ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(ZStackLayout())
         layout {
             inputField
@@ -2175,10 +2169,24 @@ struct MessageListView: View {
             attachmentButton
 
             if let c = syncManager.schedule, !syncManager.showingCollections {
+                let due = syncManager.draftDeadline
+                let label = due.map { c.label($0, now: syncManager.currentMinute) } ?? ""
+                let overdue = due.map { c.late($0, now: syncManager.currentMinute) } ?? false
                 Button { choosingDeadline = true } label: {
-                    Image(systemName: "calendar").font(.system(size: 19))
-                        .frame(width: composerControlSize, height: composerControlSize).contentShape(Rectangle())
-                }.buttonStyle(.plain).disabled(syncManager.isSending).accessibilityLabel(Text("agenda.due"))
+                    HStack(spacing: 0) {
+                        Image(systemName: "calendar").font(.system(size: 20))
+                            .frame(width: composerControlSize, height: composerControlSize)
+                        if due != nil {
+                            Text(label).font(.subheadline).lineLimit(1).truncationMode(.middle)
+                                .padding(.trailing, 8)
+                        }
+                    }
+                    .foregroundStyle(due == nil ? Color.primary : (overdue ? Color.red : Color.accentColor))
+                    .contentShape(Rectangle())
+                }.buttonStyle(.plain).disabled(syncManager.isSending)
+                .accessibilityIdentifier("composer-deadline")
+                .accessibilityLabel(Text("agenda.due"))
+                .accessibilityValue(Text(label))
                 .sheet(isPresented: $choosingDeadline) {
                     DeadlineEditor(calendar: c, value: syncManager.draftDeadline) { due in
                         syncManager.manualDates[syncManager.deadlineScope] = due ?? ""

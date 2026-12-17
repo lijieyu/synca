@@ -38,7 +38,7 @@ struct PasteAwareTextView: UIViewRepresentable {
         textView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         textView.returnKeyType = .send
         textView.enablesReturnKeyAutomatically = true
-        textView.tintColor = .systemBlue
+        textView.tintColor = UIColor(named: "AccentColor")
         textView.text = text
         return textView
     }

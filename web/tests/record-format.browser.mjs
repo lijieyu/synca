@@ -178,17 +178,11 @@ try {
   const initialY=(await note.boundingBox()).y;
   const bar=page.locator('#scratch-header-formats .format-bar');
   await primary(bar);
-  const toggle=page.locator('.scratch-format-toggle');
-  const reopen=async()=>{
-   await page.reload();
-   await page.getByRole('button',{name:/^(便笺|Scratchpad)$/}).click();
-   await toggle.waitFor();
-  };
-  await toggle.click();
-  await reopen();
-  assert.equal(await toggle.getAttribute('aria-pressed'),'false');
-  await toggle.click();
-  await reopen();
+  // Previously collapsed installations also get the permanent header toolbar.
+  await page.evaluate(()=>localStorage.setItem('synca:preferences:scratch-format-expanded','false'));
+  await page.reload();
+  await page.getByRole('button',{name:/^(便笺|Scratchpad)$/}).click();
+  assert.equal(await page.locator('.scratch-format-toggle').count(),0);
   await primary(bar);
   await page.locator('[data-category-id=work]').click();
   await bar.waitFor({state:'detached'});
@@ -220,9 +214,6 @@ try {
   await page.locator('.scratch-content h2').click();
   await page.waitForTimeout(1600);
   await page.screenshot({path:'/tmp/scratch-format-'+dark+'.png'});
-  await page.locator('.scratch-format-toggle').click();
-  assert.equal(await page.locator('#scratch-header-formats .format-bar').count(),0);
-  await page.locator('.scratch-format-toggle').click();
   await bar.locator('select').waitFor();
   await checkHeadingMenu(bar.locator('select'));
   for(let level=1;level<=4;level++){

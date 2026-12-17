@@ -297,13 +297,6 @@
   background: var(--accent-button, var(--accent-color));
   filter: brightness(1.08);
 }
-@media (min-width: 640px) {
-  .calm-main .input-shell > .due-chip {
-    grid-area: 2/3;
-    justify-self: start;
-    max-width: calc(100% - 66px);
-  }
-}
 @media (max-width: 639px) {
   .input-shell > .due-chip span {
     display: none;

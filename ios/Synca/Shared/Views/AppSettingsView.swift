@@ -268,6 +268,6 @@ private struct AgendaSettings: View {
             } else {
                 Button("common.retry") { Task { await manager.refreshSchedule() } }
             }
-        }.navigationTitle("agenda.title")
+        }.navigationTitle("agenda.title").tint(.accentColor)
     }
 }

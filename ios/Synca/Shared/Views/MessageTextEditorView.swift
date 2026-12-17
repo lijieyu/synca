@@ -352,7 +352,7 @@ struct MacPrimaryActionButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundStyle(isEnabled ? Color.white : Color.secondary)
+            .foregroundStyle(isEnabled ? Color.syncaOnAccent : Color.secondary)
             .padding(.horizontal, 12)
             .padding(.vertical, 4)
             .background(

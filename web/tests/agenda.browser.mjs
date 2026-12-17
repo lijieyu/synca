@@ -22,6 +22,29 @@ try {
         (dark ? '&dark=1' : ''),
     );
     const badge = p.locator('.agenda-pill');
+    const composer = p.locator('.input-shell');
+    const due = composer.locator('.due-chip');
+    await due.waitFor();
+    const toolCenters = async () => composer.locator(':scope > .photo-upload, :scope > .due-chip').evaluateAll(tools =>
+      tools.map(tool => {
+        const box = tool.getBoundingClientRect();
+        const icon = tool.querySelector('svg').getBoundingClientRect();
+        return [icon.x + icon.width/2, icon.y + icon.height/2, icon.width, icon.height, box.height];
+      }));
+    const initial = await toolCenters();
+    assert.equal(initial.length, 3);
+    for (const [index, point] of initial.entries()) {
+      assert.deepEqual(point, [initial[0][0]+42*index, initial[0][1], 18, 18, 36]);
+    }
+    await due.click();
+    await p.locator('.due-dialog[open]').getByText('明天').click();
+    await due.getByText('明天').waitFor();
+    assert.deepEqual(await toolCenters(), initial);
+    await composer.screenshot({path:'/tmp/inline-date-'+dark+'.png'});
+    await due.click();
+    await p.locator('.due-dialog[open]').getByText('移除截止时间').click();
+    await due.locator('span').waitFor({state:'detached'});
+    assert.deepEqual(await toolCenters(), initial);
     const center = async (locator) => {
       const box = await locator.boundingBox();
       return box.x + box.width / 2;

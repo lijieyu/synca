@@ -1145,7 +1145,7 @@ private struct PlanActionButtonStyle: ButtonStyle {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(Color.accentColor.opacity(configuration.isPressed ? 0.75 : 1))
             )
-            .foregroundStyle(.white)
+            .foregroundStyle(Color.syncaOnAccent)
     }
 }
 
