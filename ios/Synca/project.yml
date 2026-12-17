@@ -52,6 +52,7 @@ targets:
         PRODUCT_NAME: Synca
         PRODUCT_MODULE_NAME: Synca
         ENABLE_TESTABILITY: YES
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         INFOPLIST_FILE: iOS/Info.plist
         CODE_SIGN_ENTITLEMENTS: iOS/Synca.entitlements
     info:

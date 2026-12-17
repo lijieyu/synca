@@ -23,12 +23,12 @@ struct SyncStatusToastView: View {
                 HStack(spacing: 8) {
                     ProgressView()
                         .controlSize(.small)
-                        .tint(.white)
+                        .tint(.syncaOnAccent)
                     Text(message)
                         .lineLimit(2)
                         .multilineTextAlignment(.center)
                 }
-                .modifier(StatusToastStyle(backgroundColor: Color.accentColor, topInset: resolvedTopInset))
+                .modifier(StatusToastStyle(backgroundColor: Color.accentColor, topInset: resolvedTopInset, foreground: .syncaOnAccent))
             case .error(let message):
                 Label {
                     Text(message)
@@ -68,11 +68,12 @@ struct SyncStatusToastView: View {
 private struct StatusToastStyle: ViewModifier {
     let backgroundColor: Color
     let topInset: CGFloat
+    var foreground: Color = .white
 
     func body(content: Content) -> some View {
         content
             .font(.system(size: 13, weight: .semibold))
-            .foregroundColor(.white)
+            .foregroundColor(foreground)
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
             .background(backgroundColor)
@@ -1315,9 +1316,8 @@ struct MessageListView: View {
 
     private func categoryScheduleBadge(_ value: TaskCalendar.CategoryCount) -> some View {
         let dark = colorScheme == .dark
-        let purple = dark ? Color(red: 0.80, green: 0.69, blue: 1) : Color(red: 0.39, green: 0.24, blue: 0.62)
         let red = dark ? Color(red: 1, green: 0.60, blue: 0.63) : Color(red: 0.67, green: 0.15, blue: 0.20)
-        let tint = value.overdue ? red : purple
+        let tint = value.overdue ? red : Color.accentColor
         return Text(value.count, format: .number)
             .font(.caption.weight(.medium)).monospacedDigit().fixedSize()
             .padding(.horizontal, 6).padding(.vertical, 2)
@@ -1350,7 +1350,7 @@ struct MessageListView: View {
                     let late = syncManager.agendaRows.contains { row in
                         syncManager.schedule?.late(row.deadline ?? "", now: syncManager.currentMinute) == true
                     }
-                    Text(String(count)).font(.caption.weight(.semibold)).foregroundStyle(.white)
+                    Text(String(count)).font(.caption.weight(.semibold)).foregroundStyle(late ? Color.white : Color.syncaOnAccent)
                         .padding(.horizontal, 7).padding(.vertical, 2).background(late ? Color.red : Color.accentColor, in: Capsule())
                 } else if count > 0 {
                     Text("\(count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(minWidth: 24, alignment: .trailing)

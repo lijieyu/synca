@@ -16,7 +16,6 @@
 .format-style svg {position:absolute;right:5px;top:9px;pointer-events:none}
 .format-link input {flex:1;min-width:0;border:0;background:transparent;color:var(--text-main);font:inherit;padding:4px 8px}
 .format-bar :is(button,select,input):focus-visible {outline:2px solid var(--accent-color);outline-offset:-2px}
-.scratch-header-tools .header-btn[aria-pressed=true] {color:var(--accent-color);background:var(--selection-bg)}
 #scratch-header-formats:empty {display:none}
 @media(min-width:640px){
  .header:has(#scratch-header-formats:not(:empty)) .stream-heading {flex:0 1 auto;flex-wrap:nowrap}
@@ -31,7 +30,7 @@
  .header:has(#scratch-header-formats:not(:empty)) .scratch-save-status > :first-child {display:none}
  #scratch-header-formats .format-more .format-overflow {right:-48px}
 }
-@media(max-width:639px){.scratch-format-toggle,#scratch-header-formats {display:none}}
+@media(max-width:639px){#scratch-header-formats {display:none}}
 
 .format-more {position:relative;flex:none}
 .format-name {display:none}

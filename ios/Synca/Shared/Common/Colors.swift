@@ -6,8 +6,12 @@ import AppKit
 #endif
 
 extension Color {
-    /// Synca's primary brand color: Comet Purple
-    static let syncaPurple = Color(red: 0.490, green: 0.302, blue: 1.000)
+    // Solid accent surfaces are dark in light mode and light in dark mode.
+    #if os(iOS)
+    static let syncaOnAccent = Color(uiColor: .systemBackground)
+    #else
+    static let syncaOnAccent = Color.white
+    #endif
     
     /// Synca's secondary accent color: Mint Green (for processed items)
     static let syncaMint = Color.green.opacity(0.8)
