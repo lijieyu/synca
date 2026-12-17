@@ -1,3 +1,4 @@
+import {deadlineSchema} from './schedule.js';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -183,7 +184,7 @@ export const createComposedSchema = z.object({
     textContent: caption.default(''),
     imageIds: z.array(imageIdSchema).min(1).max(12).refine(uniqueImages, 'Duplicate images'),
     categoryId: z.string().uuid().optional(),
-    isCollected: z.boolean().optional(),
+    isCollected: z.boolean().optional(),deadline:deadlineSchema.optional(),
     idempotencyKey: keySchema,
 }).strict();
 export const updateComposedSchema = versionedId.extend({
@@ -234,7 +235,7 @@ export async function createComposed(actor: Actor, args: z.infer<typeof createCo
         await prepareCompositionImages(trx, actor.userId, id, args.imageIds, now, Boolean(args.isCollected));
         await createMessage({
             id, userId: actor.userId, type: 'text', textContent: content, composedImageIds: args.imageIds, categoryId: args.categoryId,
-            sourceDevice: `AI: ${actor.name}`.slice(0, 50), now, isCollected: args.isCollected,
+            sourceDevice: `AI: ${actor.name}`.slice(0, 50), now, isCollected: args.isCollected,deadline:args.deadline,
         }, trx);
         const row = await trx.selectFrom('messages').select('updated_at').where('id', '=', id).executeTakeFirstOrThrow();
         return { id, created: true, updatedAt: row.updated_at };

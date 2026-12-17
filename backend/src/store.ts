@@ -30,6 +30,7 @@ function toUser(row: UsersTable): SyncaUser {
 function toMessage(row: Selectable<MessagesTable>, baseUrl?: string): SyncaMessage {
     const expired = Boolean(row.attachment_purged || (row.attachment_expires_at && row.attachment_expires_at <= new Date().toISOString()));
     return {
+        deadline: row.is_deleted?null:row.deadline,
         composedImageIds: !row.is_deleted && row.composition_image_ids ? JSON.parse(row.composition_image_ids) : undefined,
         scratchpadAsset: row.scratchpad_asset === 1,
         collectedAt: row.collected_at ?? null,
@@ -418,6 +419,7 @@ export async function deleteAccount(input: {
         }
         await trx.deleteFrom('feedbacks').where('user_id', '=', input.userId).execute();
         await trx.deleteFrom('iap_transactions').where('user_id', '=', input.userId).execute();
+        await sql`DELETE FROM schedule_settings WHERE user_id=${input.userId}`.execute(trx);
         await trx.deleteFrom('device_push_tokens').where('user_id', '=', input.userId).execute();
         await trx.deleteFrom('lifetime_upgrade_offer_codes').where('assigned_user_id', '=', input.userId).execute();
         await sql`DELETE FROM daily_activities WHERE user_id = ${input.userId}`.execute(trx);
@@ -754,6 +756,7 @@ export class MessageWriteError extends Error {
 }
 
 type NewMessage = {
+    deadline?:string|null;
     id: string;
     userId: string;
     type: 'text' | 'image' | 'file';
@@ -810,6 +813,7 @@ export async function createMessage(message: NewMessage, transaction?: Transacti
         }
         const compositionIds = message.composedImageIds ?? message.compositionImages?.map(image => image.id);
         await trx.insertInto('messages').values({
+            deadline:message.isCollected||message.scratchpadAsset?null:message.deadline??null,
             composition_image_ids: compositionIds ? JSON.stringify(compositionIds) : null,
             scratchpad_asset: message.scratchpadAsset ? 1 : 0,
             record_usage_exempt: message.exemptFromRecordUsage ? 1 : 0,
@@ -1064,6 +1068,7 @@ export async function getSession(token: string): Promise<string | undefined> {
 // ── Device Push Token DAO ──
 
 export type DevicePushTokenRecord = {
+    badgeMode?:string;
     id: string;
     userId: string;
     platform: string;
@@ -1078,6 +1083,7 @@ export type DevicePushTokenRecord = {
 };
 
 export async function upsertDevicePushToken(input: {
+    badgeMode?:string;
     id: string;
     userId: string;
     platform: string;
@@ -1088,6 +1094,7 @@ export async function upsertDevicePushToken(input: {
 }): Promise<void> {
     await db.insertInto('device_push_tokens')
         .values({
+            badge_mode:input.badgeMode??'all',
             id: input.id,
             user_id: input.userId,
             platform: input.platform,
@@ -1101,6 +1108,7 @@ export async function upsertDevicePushToken(input: {
             updated_at: input.now,
         })
         .onConflict((oc) => oc.column('token').doUpdateSet({
+            badge_mode:input.badgeMode??'all',
             user_id: input.userId,
             platform: input.platform,
             apns_environment: input.apnsEnvironment,
@@ -1123,7 +1131,7 @@ export async function listActiveDevicePushTokens(userId: string): Promise<Device
         id: row.id,
         userId: row.user_id,
         platform: row.platform,
-        token: row.token,
+        token: row.token, badgeMode:row.badge_mode,
         apnsEnvironment: (row.apns_environment as 'production' | 'sandbox') ?? 'production',
         topic: row.topic ?? undefined,
         isActive: row.is_active,

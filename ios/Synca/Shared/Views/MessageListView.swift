@@ -90,6 +90,7 @@ struct MessageListView: View {
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSize
     @State private var feedViewport = FeedViewportReference()
+    @State private var choosingDeadline = false
     @State private var followsFeedBottom = true
     @ScaledMetric(relativeTo: .caption) private var categoryBadgeDiameter: CGFloat = 22
     @State private var drawerOpen = false
@@ -337,6 +338,12 @@ struct MessageListView: View {
         }
         .onChange(of: horizontalSize) { _ in drawerOpen = false; drawerMotion.translation = 0 }
         .onAppear { switchComposer(to: composerKey) }
+        .task {
+            while !Task.isCancelled {
+                do { try await Task.sleep(nanoseconds: 15_000_000_000) } catch { break }
+                await syncManager.scheduleTick()
+            }
+        }
         .onChange(of: composerKey) { switchComposer(to: $0) }
         .onChange(of: api.currentUserId) { _ in
             composerSession = UUID(); composition = CompositionDraft(); composerDrafts = [:]
@@ -632,7 +639,7 @@ struct MessageListView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(selectedCategoryTitle).font(.title2.weight(.semibold))
-                        if !syncManager.showingCollections && !syncManager.showingScratchpad { (Text(String(format: String(syncaLocalized: "message_list.pending_count"), todoCount(for: selectedFilterCategoryId)))
+                        if !syncManager.showingAgenda && !syncManager.showingCollections && !syncManager.showingScratchpad { (Text(String(format: String(syncaLocalized: "message_list.pending_count"), todoCount(for: selectedFilterCategoryId)))
                             + Text(" · ")
                             + Text(String(format: String(syncaLocalized: "message_list.completed_count"), filteredMessages.filter { $0.isCleared }.count)))
                             .font(.caption).foregroundStyle(.secondary) }
@@ -641,7 +648,7 @@ struct MessageListView: View {
                     HStack(spacing: 8) {
                         searchButton
                         refreshButton.help(Text("message_list.sync"))
-                        if !syncManager.showingCollections && !syncManager.showingScratchpad { clearAllButton.help(Text("message_list.clear_completed")) }
+                        if !syncManager.showingAgenda && !syncManager.showingCollections && !syncManager.showingScratchpad { clearAllButton.help(Text("message_list.clear_completed")) }
                     }
                 }
                 .padding(.horizontal, 28).padding(.vertical, 18)
@@ -782,6 +789,40 @@ struct MessageListView: View {
         min(360, CGFloat(syncManager.categories.count + 1) * libraryCategoryRowHeight + 24)
     }
 
+    @ViewBuilder private var agendaMenu: some View {
+        if let c = syncManager.schedule {
+            Menu {
+                ForEach(TaskCalendar.ranges, id: \.self) { key in
+                    Button {
+                        Task { await syncManager.refreshSchedule(["range":key]) }
+                    } label: {
+                        Label(AppLocalization.string("agenda." + key), systemImage: key == c.range ? "checkmark" : "calendar")
+                    }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(c.title).font(.subheadline.weight(.semibold))
+                    Image(systemName: "chevron.down").font(.caption2)
+                }.frame(minHeight: 44)
+            }.disabled(syncManager.changingSchedule)
+            Menu {
+                Button { syncManager.agendaCategory = nil } label: {
+                    Label(AppLocalization.string("common.all") + " · " + String(syncManager.agendaRows.count), systemImage: syncManager.agendaCategory == nil ? "checkmark" : "square.grid.2x2")
+                }
+                ForEach(syncManager.categories) { item in
+                    let count = syncManager.agendaRows.filter { $0.categoryId == item.id }.count
+                    Button { syncManager.agendaCategory = item.id } label: {
+                        Label(libraryCategoryName(item) + (count == 0 ? "" : " · " + String(count)), systemImage: item.id == syncManager.agendaCategory ? "checkmark" : "tag")
+                    }
+                }
+            } label: {
+                let category = syncManager.categories.first { $0.id == syncManager.agendaCategory }
+                Text(category.map(libraryCategoryName) ?? AppLocalization.string("common.all"))
+                    .font(.caption).lineLimit(1).frame(maxWidth: 76, minHeight: 44)
+            }
+        }
+    }
+
     private var libraryCategoryMenu: some View {
         let category = selectedLibraryCategory
         let name = category.map(libraryCategoryName) ?? String(syncaLocalized: "collections.title")
@@ -866,7 +907,9 @@ struct MessageListView: View {
                 .accessibilityAction(named: Text("message_list.next_category")) { switchCategory(horizontal: -80, vertical: 0) }
                 .accessibilityAction(named: Text("message_list.previous_category")) { switchCategory(horizontal: 80, vertical: 0) }
                 #endif
-            inputBar.frame(maxWidth: streamMaximumWidth + 40)
+            if !syncManager.showingAgenda || syncManager.schedule?.range != "overdue" {
+                inputBar.frame(maxWidth: streamMaximumWidth + 40)
+            }
         }
     }
 
@@ -879,6 +922,7 @@ struct MessageListView: View {
     #endif
 
     private var selectedCategoryTitle: String {
+        if syncManager.showingAgenda { return syncManager.schedule?.title ?? AppLocalization.string("agenda.title") }
         if syncManager.showingScratchpad { return String(syncaLocalized: "scratch.title") }
         if syncManager.showingCollections { return String(syncaLocalized: "collections.title") }
         guard let category = syncManager.categories.first(where: { $0.id == selectedFilterCategoryId }) else {
@@ -1113,7 +1157,7 @@ struct MessageListView: View {
     @ViewBuilder private var workspaceActionButtons: some View {
         searchButton
         refreshButton.accessibilityLabel(Text("message_list.sync")).accessibilityIdentifier("phone-sync")
-        if !syncManager.showingCollections && !syncManager.showingScratchpad {
+        if !syncManager.showingAgenda && !syncManager.showingCollections && !syncManager.showingScratchpad {
             clearAllButton.accessibilityIdentifier("phone-clear")
         }
         if !phoneLayout {
@@ -1138,13 +1182,13 @@ struct MessageListView: View {
                     HStack(spacing: 0) {
                         sidebarToolbarGlyph
                         HStack(spacing: 8) {
-                        if !syncManager.showingCollections {
+                        if !syncManager.showingCollections && !syncManager.showingAgenda {
                             Text(selectedCategoryTitle)
                                 .font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                                 .lineLimit(1).truncationMode(.tail)
                                 .frame(maxWidth: toolbarTitleMaximumWidth, alignment: .leading)
                         }
-                        if !syncManager.showingCollections && !syncManager.showingScratchpad { Text("\(todoCount(for: selectedFilterCategoryId))")
+                        if !syncManager.showingAgenda && !syncManager.showingCollections && !syncManager.showingScratchpad { Text("\(todoCount(for: selectedFilterCategoryId))")
                             .font(.caption.weight(.semibold)).monospacedDigit()
                             .foregroundStyle(Color.primary.opacity(0.85))
                             .padding(.horizontal, 6)
@@ -1162,13 +1206,13 @@ struct MessageListView: View {
                 .accessibilityIdentifier("phone-categories")
                 .accessibilityLabel(syncManager.showingCollections || syncManager.showingScratchpad ? Text(selectedCategoryTitle) : Text(selectedCategoryTitle) + Text("、") + Text(String(format: String(syncaLocalized: "message_list.pending_count"), todoCount(for: selectedFilterCategoryId))))
                 .accessibilityHint(Text("message_category.section_title"))
-                if syncManager.showingCollections { libraryCategoryMenu.buttonStyle(.plain) }
+                if syncManager.showingAgenda { agendaMenu } else if syncManager.showingCollections { libraryCategoryMenu.buttonStyle(.plain) }
                 }
             }
         } else if !syncManager.showingScratchpad {
         ToolbarItem(placement: .principal) {
             HStack(spacing: 8) {
-                if syncManager.showingCollections { libraryCategoryMenu }
+                if syncManager.showingAgenda { agendaMenu } else if syncManager.showingCollections { libraryCategoryMenu }
                 else { Text("Synca").font(.system(size: 17, weight: .semibold)) }
 
 
@@ -1234,14 +1278,20 @@ struct MessageListView: View {
                 if let color { Circle().fill(color).frame(width: 9, height: 9) }
                 else {
                     Group {
-                        if id == syncManager.collectionsPseudoId {
+                        if id == syncManager.agendaID { Image(systemName: "calendar") } else if id == syncManager.collectionsPseudoId {
                             Image("LibraryLock").resizable().scaledToFit().frame(width: 20, height: 20)
                         } else { Image(systemName: id == syncManager.scratchpadPseudoId ? "square.and.pencil" : "square.grid.2x2") }
                     }.frame(width: 24).accessibilityHidden(true)
                 }
                 Text(title).lineLimit(2)
                 Spacer()
-                if count > 0 {
+                if count > 0 && id == syncManager.agendaID {
+                    let late = syncManager.agendaRows.contains { row in
+                        syncManager.schedule?.late(row.deadline ?? "", now: syncManager.currentMinute) == true
+                    }
+                    Text(String(count)).font(.caption.weight(.semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 7).padding(.vertical, 2).background(late ? Color.red : Color.accentColor, in: Capsule())
+                } else if count > 0 {
                     Text("\(count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(minWidth: 24, alignment: .trailing)
                 }
 
@@ -1269,6 +1319,9 @@ struct MessageListView: View {
                     ScrollView {
                         VStack(spacing: 4) {
                             drawerRow(id: syncManager.allCategoryPseudoId, title: String(syncaLocalized: "common.all"), color: nil, count: allTodoCount)
+                            if let c = syncManager.schedule {
+                                drawerRow(id: syncManager.agendaID, title: c.title, color: nil, count: syncManager.agendaRows.count)
+                            }
                             drawerRow(id: syncManager.scratchpadPseudoId, title: String(syncaLocalized: "scratch.title"), color: nil, count: 0)
                             drawerRow(id: syncManager.collectionsPseudoId, title: String(syncaLocalized: "collections.title"), color: nil, count: 0)
                             HStack {
@@ -1340,6 +1393,7 @@ struct MessageListView: View {
     private var isTiledLayout: Bool { false }
 
     private var selectedFilterCategoryId: String? {
+        if syncManager.showingAgenda { return syncManager.agendaCategory }
         if syncManager.showingCollections { return syncManager.collectionCategoryId }
         let selected = syncManager.selectedCategoryId
         if selected == syncManager.allCategoryPseudoId {
@@ -1349,6 +1403,7 @@ struct MessageListView: View {
     }
 
     private var activeSendCategoryId: String? {
+        if syncManager.showingAgenda { return syncManager.agendaCategory ?? syncManager.defaultSendCategoryId() }
         if syncManager.showingCollections { return syncManager.collectionCategoryId ?? syncManager.defaultCategory?.id }
         if syncManager.selectedCategoryId == syncManager.allCategoryPseudoId {
             return syncManager.defaultSendCategoryId()
@@ -1363,6 +1418,9 @@ struct MessageListView: View {
     }
 
     private var filteredMessages: [SyncaMessage] {
+        if syncManager.showingAgenda {
+            return syncManager.agendaRows.filter { syncManager.agendaCategory == nil || $0.categoryId == syncManager.agendaCategory }
+        }
         if syncManager.showingCollections { return libraryMessages(in: syncManager.collectionCategoryId) }
         return syncManager.messages(for: selectedFilterCategoryId)
     }
@@ -1449,6 +1507,11 @@ struct MessageListView: View {
                         syncManager.selectCategory(syncManager.allCategoryPseudoId)
                     }
                     .id(syncManager.allCategoryPseudoId)
+                    if let c = syncManager.schedule {
+                        categoryChip(title: c.title, color: .accentColor, neutral: true, isSelected: syncManager.showingAgenda, badgeCount: syncManager.agendaRows.count) {
+                            syncManager.selectCategory(syncManager.agendaID)
+                        }.id(syncManager.agendaID)
+                    }
                     categoryChip(title: String(syncaLocalized: "scratch.title"), color: .primary,
                                  neutral: true, isSelected: syncManager.showingScratchpad, badgeCount: 0) {
                         syncManager.selectCategory(syncManager.scratchpadPseudoId)
@@ -1559,12 +1622,17 @@ struct MessageListView: View {
         let messages = filteredMessages
         let completed = messages.filter { $0.isCleared }
         let uncompleted = messages.filter { !$0.isCleared }
-        let inlineCategory = syncManager.showingCollections ? nil : selectedFilterCategoryId
+        let inlineCategory = syncManager.showingCollections || syncManager.showingAgenda ? nil : selectedFilterCategoryId
         let inlineLibrary = inlineCategory.map { libraryMessages(in: $0) } ?? []
         let expanded = inlineCategory.map { !collapsedLibraryCategories.contains($0) } ?? false
-        let visibleMessages = syncManager.showingCollections ? messages
+        let visibleMessages = syncManager.showingCollections || syncManager.showingAgenda ? messages
             : (expanded ? inlineLibrary : []) + completed + uncompleted
 
+        let groupStarts: Set<String> = syncManager.showingAgenda ? Set(messages.indices.compactMap { i -> String? in
+            guard i == 0 || messages[i-1].deadline?.prefix(10) != messages[i].deadline?.prefix(10) else { return nil }
+            return messages[i].id
+        }) : []
+        let agendaKey = syncManager.showingAgenda ? (syncManager.schedule?.range ?? "") + (syncManager.agendaCategory ?? "all") : ""
         if !syncManager.hasCompletedInitialLoad {
             ProgressView("message_list.loading")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1579,7 +1647,11 @@ struct MessageListView: View {
                         }
                         // One identity domain keeps image/text state while completion moves a row.
                         ForEach(visibleMessages, id: \.listRowID) { message in
-                            if !syncManager.showingCollections && message.id == uncompleted.first?.id {
+                            if groupStarts.contains(message.id), let date = message.deadline {
+                                Text(String(date.prefix(10))).font(.caption.weight(.semibold)).foregroundStyle(Color.accentColor)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            if !syncManager.showingAgenda && !syncManager.showingCollections && message.id == uncompleted.first?.id {
                                 HStack {
                                     Text("message_list.todo_section", bundle: .main)
                                         .font(.system(size: 12, weight: .bold))
@@ -1601,7 +1673,7 @@ struct MessageListView: View {
                     #if os(iOS)
                     .background(FeedViewportReader(reference: feedViewport,
                         edgePanEnabled: phoneLayout && !drawerOpen,
-                        followsBottom: followsFeedBottom && !searchScrollSuppressed && !searchPresentationSuppressesScroll && !showSearch,
+                        followsBottom: !syncManager.showingAgenda && followsFeedBottom && !searchScrollSuppressed && !searchPresentationSuppressesScroll && !showSearch,
                         onEdgePan: handleDrawerEdgePan,
                         onUserScroll: interruptFeedPositioning))
                     #endif
@@ -1762,7 +1834,7 @@ struct MessageListView: View {
             // A filtered list must not inherit the previous category's lazy-row
             // estimates or scroll offset. Decoded thumbnails remain shared in
             // ImageCacheManager; only the feed's layout lifetime changes.
-            .id("\(syncManager.collectionCategoryId ?? "all")-\(syncManager.selectedCategoryId ?? syncManager.allCategoryPseudoId)-\(textLayoutRevision)")
+            .id("\(agendaKey)-\(syncManager.collectionCategoryId ?? "all")-\(syncManager.selectedCategoryId ?? syncManager.allCategoryPseudoId)-\(textLayoutRevision)")
         }
     }
 
@@ -1949,7 +2021,24 @@ struct MessageListView: View {
         CompositionDraftImages(items: composition.items, onRemove: { composition.remove(at: $0) })
             .disabled(syncManager.isSending).padding(.horizontal, 8)
         #endif
+        if let c = syncManager.schedule, !syncManager.showingCollections, let due = syncManager.draftDeadline {
+            Button { choosingDeadline = true } label: {
+                Label(c.label(due, now: syncManager.currentMinute), systemImage: "calendar")
+                    .font(.caption).padding(.horizontal, 10).padding(.vertical, 5)
+            }.disabled(syncManager.isSending)
+        }
         HStack(spacing: composerControlSpacing) {
+            if let c = syncManager.schedule, !syncManager.showingCollections {
+                Button { choosingDeadline = true } label: {
+                    Image(systemName: "calendar").font(.system(size: 19))
+                        .frame(width: composerControlSize, height: composerControlSize).contentShape(Rectangle())
+                }.buttonStyle(.plain).disabled(syncManager.isSending).accessibilityLabel(Text("agenda.due"))
+                .sheet(isPresented: $choosingDeadline) {
+                    DeadlineEditor(calendar: c, value: syncManager.draftDeadline) { due in
+                        syncManager.manualDates[syncManager.deadlineScope] = due ?? ""
+                    }
+                }
+            }
             PhotosPicker(selection: $selectedPhotoItems, maxSelectionCount: 12, selectionBehavior: .ordered, matching: .images) {
                 Image(systemName: "photo.badge.plus")
                     .font(.system(size: 20))
@@ -2127,7 +2216,8 @@ struct MessageListView: View {
 
     #if os(iOS)
     private var composerKey: String {
-        syncManager.showingCollections ? "library:" + (syncManager.collectionCategoryId ?? "all")
+        if syncManager.showingAgenda { return syncManager.deadlineScope }
+        return syncManager.showingCollections ? "library:" + (syncManager.collectionCategoryId ?? "all")
             : "records:" + (syncManager.selectedCategoryId ?? syncManager.allCategoryPseudoId)
     }
     private func switchComposer(to context: String) {
@@ -2318,6 +2408,7 @@ struct MessageListView: View {
     }
 
     private func scrollToBottomAfterLayoutSettles(proxy: ScrollViewProxy) {
+        guard !syncManager.showingAgenda else { return }
         guard !searchScrollSuppressed, !searchPresentationSuppressesScroll, !showSearch else { return }
         scrollTask?.cancel()
         let categoryId = syncManager.selectedCategoryId
@@ -2388,7 +2479,7 @@ struct MessageListView: View {
 
     @MainActor
     private func updateBadge() {
-        let count = syncManager.unclearedCount
+        let count = syncManager.badgeCount
         #if os(iOS)
         if #available(iOS 17.0, *) {
             UNUserNotificationCenter.current().setBadgeCount(count)

@@ -1,0 +1,317 @@
+import { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
+import { CalendarDays } from 'lucide-react';
+import { api, type SyncaMessage } from '../api/client';
+import './Schedule.css';
+
+const labels = {
+  today: ['今天', '今天', 'Today'],
+  tomorrow: ['明天', '明天', 'Tomorrow'],
+  week: ['本周', '本週', 'This week'],
+  nextWeek: ['下周', '下週', 'Next week'],
+  month: ['本月', '本月', 'This month'],
+  overdue: ['已逾期', '已逾期', 'Overdue'],
+  all: ['全部日程', '全部日程', 'All scheduled'],
+  agenda: ['日程', '日程', 'Schedule'],
+  due: ['截止时间', '截止時間', 'Deadline'],
+  remove: ['移除截止时间', '移除截止時間', 'Remove deadline'],
+  apply: ['确定', '確定', 'Apply'],
+  cancel: ['取消', '取消', 'Cancel'],
+  friday: ['本周五结束', '本週五結束', 'End week on Friday'],
+  china: ['按中国大陆调休安排', '按中國大陸調休安排', 'Use mainland China workdays'],
+  smart: ['自动识别截止时间 · Pro', '自動識別截止時間 · Pro', 'Detect deadlines · Pro'],
+  privacy: [
+    '含时间线索的新待办正文可能发送至通义千问处理',
+    '含時間線索的新待辦正文可能傳送至通義千問處理',
+    'New task text with date clues may be sent to Qwen',
+  ],
+  badge: ['仅统计当前日程', '僅統計目前日程', 'Count current schedule only'],
+  empty: ['这个范围内没有待办', '這個範圍內沒有待辦', 'No tasks in this range'],
+  error: ['未能保存，请刷新后重试', '未能儲存，請重新整理後重試', 'Could not save, refresh and try again'],
+  time: ['时间（可选）', '時間（選填）', 'Time (optional)'],
+};
+export function useLabels() {
+  const { i18n } = useTranslation();
+  const i = i18n.language.startsWith('zh') ? (/Hant|TW|HK/.test(i18n.language) ? 1 : 0) : 2;
+  return (name: keyof typeof labels) => labels[name][i];
+}
+export const ranges = ['today', 'tomorrow', 'week', 'nextWeek', 'month', 'overdue', 'all'] as const;
+type RangeName = (typeof ranges)[number];
+export type Prefs = { range: RangeName; smart: boolean; china: boolean; friday: boolean; zone: string };
+export type Schedule = Prefs & {
+  today: string;
+  tomorrow: string;
+  bounds: Record<RangeName, [string, string]>;
+  shortcuts: string[];
+};
+export function minute(zone: string, now = new Date()) {
+  return new Intl.DateTimeFormat('sv-SE', {
+    timeZone: zone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  })
+    .format(now)
+    .replace(' ', 'T');
+}
+export const late = (date: string, now: string) => date < now.slice(0, date.length);
+export function agendaRows(rows: SyncaMessage[], c: Schedule, now: string) {
+  const [a, b] = c.bounds[c.range];
+  const key = (d: string) => (d.length === 10 ? d + 'T24:00' : d);
+  return rows
+    .filter(
+      (m) =>
+        !m.isDeleted &&
+        !m.isCleared &&
+        !m.collectedAt &&
+        m.deadline &&
+        (c.range === 'overdue' ? late(m.deadline, now) : m.deadline >= a && m.deadline <= b + 'T23:59'),
+    )
+    .sort((a, b) => key(a.deadline!).localeCompare(key(b.deadline!)));
+}
+export function useSchedule(token: string | null | undefined, account?: string | null) {
+  const cache = account ? 'synca.calendar.' + account : null;
+  const remember = useCallback(
+    (data: Schedule) => {
+      if (cache)
+        try {
+          localStorage.setItem(cache, JSON.stringify(data));
+        } catch {
+          /* Private storage is optional. */
+        }
+      set(data);
+      tick(minute(data.zone));
+    },
+    [cache],
+  );
+  const [c, set] = useState<Schedule>();
+  const [now, tick] = useState('');
+  const seq = useRef(0),
+    saving = useRef(false);
+  const refresh = useCallback(async () => {
+    if (!token || saving.current) return;
+    const id = ++seq.current;
+    try {
+      const data = await api.schedule();
+      if (id === seq.current) remember(data);
+    } catch {
+      /* Old servers and offline launches keep the ordinary inbox available. */
+    }
+  }, [token, remember]);
+  useEffect(() => {
+    set(undefined);
+    saving.current = false;
+    setError(false);
+    if (!token) return;
+    try {
+      const data = cache && JSON.parse(localStorage.getItem(cache) ?? 'null');
+      if (
+        data &&
+        ranges.includes(data.range) &&
+        data.bounds?.[data.range]?.length === 2 &&
+        Array.isArray(data.shortcuts) &&
+        minute(data.zone).startsWith(data.today)
+      )
+        remember(data);
+    } catch {
+      /* Ignore unreadable or stale calendar snapshots. */
+    }
+    void refresh();
+    window.addEventListener('focus', refresh);
+    return () => {
+      seq.current++;
+      window.removeEventListener('focus', refresh);
+    };
+  }, [refresh, token, cache, remember]);
+  useEffect(() => {
+    if (!token) return;
+    const id = setInterval(() => {
+      if (!c) {
+        void refresh();
+        return;
+      }
+      const t = minute(c.zone);
+      tick(t);
+      if (!t.startsWith(c.today)) void refresh();
+    }, 15000);
+    return () => clearInterval(id);
+  }, [c, refresh, token]);
+  const [error, setError] = useState(false);
+  async function change(patch: Partial<Prefs>) {
+    if (saving.current) return;
+    const id = ++seq.current;
+    saving.current = true;
+    setError(false);
+    try {
+      const next = await api.schedule(patch);
+      if (id === seq.current) {
+        remember(next);
+        setError(false);
+      }
+    } catch {
+      if (id === seq.current) setError(true);
+    } finally {
+      if (id === seq.current) saving.current = false;
+    }
+  }
+  return { c, now, refresh, change, error };
+}
+export const ScheduleContext = createContext<ReturnType<typeof useSchedule> | null>(null);
+export function ScheduleSettings({ pro }: { pro: boolean }) {
+  const state = useContext(ScheduleContext),
+    l = useLabels();
+  const c = state?.c;
+  if (!c || !state) return null;
+  const toggle = (key: 'friday' | 'smart' | 'china') => (
+    <label>
+      {l(key)}
+      <input
+        type="checkbox"
+        role="switch"
+        checked={c[key]}
+        disabled={key === 'smart' && !pro && !c.smart}
+        onChange={(e) => void state.change({ [key]: e.target.checked })}
+      />
+    </label>
+  );
+  return (
+    <>
+      <h3>
+        {l('agenda')} · {c.zone}
+      </h3>
+      <div className="settings-pref-group">
+        {toggle('friday')}
+        {c.friday && toggle('china')}
+        {toggle('smart')}
+        <small>{l('privacy')}</small>
+        {state.error && <span role="alert">{l('error')}</span>}
+      </div>
+    </>
+  );
+}
+export function Due({
+  value,
+  save,
+  disabled = false,
+}: {
+  value?: string | null;
+  save: (d: string | null) => Promise<void> | void;
+  disabled?: boolean;
+}) {
+  const state = useContext(ScheduleContext),
+    l = useLabels(),
+    { i18n } = useTranslation();
+  const ref = useRef<HTMLDialogElement>(null);
+  const [open, show] = useState(false);
+  useEffect(() => {
+    if (open) ref.current?.showModal();
+  }, [open]);
+  const [day, date] = useState(''),
+    [time, clock] = useState(''),
+    [busy, wait] = useState(false),
+    [failed, fail] = useState(false);
+  const c = state?.c;
+  if (!c) return null;
+  const describe = (d: string) =>
+    d === c.today
+      ? l('today')
+      : d === c.tomorrow
+        ? l('tomorrow')
+        : new Date(d + 'T12:00Z').toLocaleDateString(i18n.language, {
+            timeZone: 'UTC',
+            weekday: 'short',
+            month: 'short',
+            day: 'numeric',
+            year: d.slice(0, 4) !== c.today.slice(0, 4) ? 'numeric' : undefined,
+          });
+  const expired = value && late(value, state.now);
+  const title = value
+    ? (expired ? l('overdue') + ' · ' : '') + describe(value.slice(0, 10)) + ' ' + value.slice(11)
+    : '';
+  async function submit(next: string | null) {
+    wait(true);
+    try {
+      await save(next);
+      ref.current?.close();
+    } catch {
+      fail(true);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <>
+      <button
+        type="button"
+        disabled={disabled}
+        className="due-chip"
+        data-level={expired ? 'late' : value?.startsWith(c.today) ? 'today' : ''}
+        title={l('due')}
+        aria-label={l('due') + ' ' + title}
+        aria-haspopup="dialog"
+        onClick={() => {
+          date(value?.slice(0, 10) || c.today);
+          clock(value?.slice(11) || '');
+          fail(false);
+          show(true);
+        }}
+      >
+        <CalendarDays size={value ? 14 : 17} />
+        {title && <span>{title}</span>}
+      </button>
+      {open && (
+        <dialog
+          onClose={() => show(false)}
+          ref={ref}
+          className="due-dialog"
+          aria-label={l('due')}
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          <strong>{l('due')}</strong>
+          <fieldset disabled={busy}>
+            <div className="due-quick">
+              {c.shortcuts.map((d) => (
+                <button type="button" key={d} onClick={() => void submit(d + (time ? 'T' + time : ''))}>
+                  {describe(d)}
+                </button>
+              ))}
+            </div>
+            <input
+              aria-label={l('due')}
+              type="date"
+              value={day}
+              min="0001-01-01"
+              max="9999-12-31"
+              onChange={(e) => date(e.target.value)}
+            />
+            <label>
+              {l('time')} <input type="time" value={time} onChange={(e) => clock(e.target.value)} />
+            </label>
+            {value && (
+              <button type="button" onClick={() => void submit(null)}>
+                {l('remove')}
+              </button>
+            )}
+            {failed && <div role="alert">{l('error')}</div>}
+            <div className="due-end">
+              <button type="button" onClick={() => ref.current?.close()}>
+                {l('cancel')}
+              </button>
+              <button
+                type="button"
+                disabled={!day}
+                onClick={() => void submit(day + (time ? 'T' + time : ''))}
+              >
+                {l('apply')}
+              </button>
+            </div>
+          </fieldset>
+        </dialog>
+      )}
+    </>
+  );
+}

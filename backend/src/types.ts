@@ -37,6 +37,7 @@ export interface SyncaAccessStatus {
 }
 
 export interface SyncaMessage {
+    deadline?:string|null;
     composedImageIds?: string[];
     scratchpadAsset?: boolean;
     collectedAt?: string | null;

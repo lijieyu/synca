@@ -1,3 +1,5 @@
+import {CalendarDays} from 'lucide-react';
+import {ScheduleContext,useLabels,agendaRows,ranges,late} from './Schedule';
 import {restoreNavigation} from '../utils/navigationState';
 import { UpgradeLink } from './UpdateNotice';
 
@@ -145,7 +147,7 @@ export const MessageListView: React.FC = () => {
   scratchActiveRef.current = showScratchpad;
   const [scratchpadMounted,setScratchpadMounted]=useState(false);
   const [scratchSearch,setScratchSearch]=useState<{text?:string;nonce:number}>();
-  const selectScratchSearch=useCallback((text?:string)=>{setScratchpadMounted(true);setShowScratchpad(true);setShowSearch(false);setScratchSearch({text,nonce:Date.now()});setSearchTarget(null);},[]);
+  const selectScratchSearch=useCallback((text?:string)=>{setScratchpadMounted(true);setAgenda(false);setShowScratchpad(true);setShowSearch(false);setScratchSearch({text,nonce:Date.now()});setSearchTarget(null);},[]);
   const [showCollections, setShowCollections] = useState(false);
   const [sendScrollRequest, setSendScrollRequest] = useState(0);
   const [collectionCategory, setCollectionCategory] = useState(ALL_CATEGORY_ID);
@@ -195,6 +197,13 @@ export const MessageListView: React.FC = () => {
     return () => { saved?.(); failed?.(); };
   }, [t]);
 
+  const schedule=React.useContext(ScheduleContext)!,l=useLabels(),c=schedule.c;
+  const [agenda,setAgenda]=useState(false);
+  useEffect(()=>{if(schedule.error)setToast({message:l('error'),variant:'error',id:Date.now()});},[schedule.error]);
+  const [filter,setFilter]=useState(ALL_CATEGORY_ID);
+  const dueRows=useMemo(()=>c?agendaRows(messages,c,schedule.now):[],[c,messages,schedule.now]);
+  const dueCounts=useMemo(()=>taskCounts(dueRows),[dueRows]);
+  useEffect(()=>{if(!categories.some(x=>x.id===filter))setFilter(ALL_CATEGORY_ID);},[categories,filter]);
   const fetchData = async (state?: SyncState, manual = false) => {
     const revision = ++fetchRevision.current;
     const previousState = confirmedSyncState.current;
@@ -202,6 +211,7 @@ export const MessageListView: React.FC = () => {
     const incremental = messageCheckpoint.current !== null && !reset;
     const recordsChanged = !state || !previousState || state.messages !== previousState.messages;
     const categoriesChanged = !state || !previousState || state.categories !== previousState.categories;
+    if(categoriesChanged&&previousState)void schedule.refresh();
     const checkpoint = messageCheckpoint.current;
     const token = localStorage.getItem('authToken');
     pendingFetches.current += 1;
@@ -331,19 +341,20 @@ export const MessageListView: React.FC = () => {
   );
 
   const effectiveDefaultSendCategoryId = defaultSendCategoryId ?? defaultCategory?.id ?? null;
-  const selectedScopeIsAll = !showScratchpad && !showCollections && selectedCategoryId === ALL_CATEGORY_ID;
-  const selectedCategory = showCollections ? undefined : categories.find(category => category.id === selectedCategoryId);
-  const heading = showScratchpad ? t('scratch.title') : showCollections ? t('collections.title') : selectedScopeIsAll ? t('common.all') : selectedCategory?.isDefault ? t('message_category.default_badge') : selectedCategory?.name;
-  const activeSendCategoryId = showCollections ? (collectionCategory === ALL_CATEGORY_ID ? defaultCategory?.id : collectionCategory) : selectedScopeIsAll ? effectiveDefaultSendCategoryId : selectedCategoryId;
-  const composerScope = showCollections ? `collection:${collectionCategory}` : selectedCategoryId;
+  const selectedScopeIsAll = !agenda && !showScratchpad && !showCollections && selectedCategoryId === ALL_CATEGORY_ID;
+  const selectedCategory = agenda||showCollections ? undefined : categories.find(category => category.id === selectedCategoryId);
+  const heading = agenda&&c?l(c.range):showScratchpad ? t('scratch.title') : showCollections ? t('collections.title') : selectedScopeIsAll ? t('common.all') : selectedCategory?.isDefault ? t('message_category.default_badge') : selectedCategory?.name;
+  const activeSendCategoryId = agenda?(filter===ALL_CATEGORY_ID?effectiveDefaultSendCategoryId:filter):showCollections ? (collectionCategory === ALL_CATEGORY_ID ? defaultCategory?.id : collectionCategory) : selectedScopeIsAll ? effectiveDefaultSendCategoryId : selectedCategoryId;
+  const composerScope = agenda?`agenda:${filter}`:showCollections ? `collection:${collectionCategory}` : selectedCategoryId;
   const listScope = showScratchpad ? null : JSON.stringify([token, composerScope]);
-  const { listRef, contentRef, recordScroll, stopFollowingBottom } = useRecordBottom(listScope, sendScrollRequest, Boolean(searchTarget));
+  const { listRef, contentRef, recordScroll, stopFollowingBottom } = useRecordBottom(listScope, sendScrollRequest, agenda||Boolean(searchTarget));
+  useLayoutEffect(()=>{if(agenda&&listRef.current)listRef.current.scrollTop=0;},[agenda,c?.range,filter,listRef]);
   const activeList = useRef({ listScope, searchSequence, showSearch });
   useLayoutEffect(() => { activeList.current = { listScope, searchSequence, showSearch }; });
 
-  const filteredMessages = useMemo(() => recordsInArea(messages, showCollections,
+  const filteredMessages = useMemo(() => agenda?dueRows.filter(x=>filter===ALL_CATEGORY_ID||x.categoryId===filter):recordsInArea(messages, showCollections,
     (showCollections ? collectionCategory : selectedCategoryId) === ALL_CATEGORY_ID ? undefined : (showCollections ? collectionCategory : selectedCategoryId)),
-    [messages, showCollections, collectionCategory, selectedCategoryId]);
+    [messages, showCollections, collectionCategory, selectedCategoryId,agenda,filter,dueRows]);
   const [collapsedLibraryCategories, setCollapsedLibraryCategories] = useState<ReadonlySet<string>>(() => new Set());
   const inlineLibraryCategory = !showScratchpad && !showCollections ? selectedCategory?.id : undefined;
   const inlineLibrary = useMemo(() => inlineLibraryCategory
@@ -612,7 +623,7 @@ export const MessageListView: React.FC = () => {
 
   const activateCategory = (id: string) => {
     setShowScratchpad(false);
-    setShowCollections(false);
+    setAgenda(false);setShowCollections(false);
     setDrawerOpen(false);
     setSearchTarget(null);
     setSelectedCategoryId(id);
@@ -629,7 +640,7 @@ export const MessageListView: React.FC = () => {
     buttons[next].focus();
     setSearchTarget(null);
     setShowScratchpad(false);
-    setShowCollections(false);
+    setAgenda(false);setShowCollections(false);
     setSelectedCategoryId(buttons[next].dataset.categoryId!);
   };
 
@@ -671,7 +682,7 @@ export const MessageListView: React.FC = () => {
     const live = messages.find(message => message.id === id && !message.isDeleted);
     if (!live) { setToast({ message: t('search.unavailable'), variant: 'error' }); return false; }
     setShowScratchpad(false);
-    setShowCollections(Boolean(live.collectedAt));
+    setAgenda(false);setShowCollections(Boolean(live.collectedAt));
     if (live.collectedAt) setCollectionCategory(ALL_CATEGORY_ID);
     setSelectedCategoryId(categories.some(category => category.id === live.categoryId) ? live.categoryId! : ALL_CATEGORY_ID);
     setSearchSequence(value => value + 1);
@@ -750,11 +761,15 @@ export const MessageListView: React.FC = () => {
               <CategoryTodoBadge count={allTodoCount} />
               <Check className="category-selection-check" size={13} aria-hidden="true" />
             </button>
-            <button className={`category-chip category-top-level ${showScratchpad ? 'active' : ''}`} aria-pressed={showScratchpad} onClick={()=>{requestNoteFocus(value=>value+1);setScratchpadMounted(true);setShowScratchpad(true);setScratchSearch(undefined);setDrawerOpen(false);setSearchTarget(null);}}>
+            {c&&<button className={`category-chip category-top-level ${agenda?'active':''}`} aria-pressed={agenda} onClick={()=>{setShowCollections(false);setShowScratchpad(false);setDrawerOpen(false);setSearchTarget(null);setAgenda(true);}}>
+              <CalendarDays size={16}/>{l(c.range)}
+              {!!dueRows.length&&<span className={'agenda-pill '+(dueRows.some(x=>late(x.deadline!,schedule.now))?'late':'')}>{dueRows.length}</span>}
+            </button>}
+            <button className={`category-chip category-top-level ${showScratchpad ? 'active' : ''}`} aria-pressed={showScratchpad} onClick={()=>{requestNoteFocus(value=>value+1);setScratchpadMounted(true);setAgenda(false);setShowScratchpad(true);setScratchSearch(undefined);setDrawerOpen(false);setSearchTarget(null);}}>
               <NotebookPen size={16} aria-hidden="true"/>{t('scratch.title')}
               <Check className="category-selection-check" size={13} aria-hidden="true" />
             </button>
-            <button className={`category-chip category-top-level ${!showScratchpad && showCollections ? 'active' : ''}`} aria-pressed={!showScratchpad && showCollections} onClick={() => { setShowScratchpad(false); setShowCollections(true); setDrawerOpen(false); setSearchTarget(null); requestComposerFocus(value=>value+1); }}>
+            <button className={`category-chip category-top-level ${!showScratchpad && showCollections ? 'active' : ''}`} aria-pressed={!showScratchpad && showCollections} onClick={() => { setShowScratchpad(false); setAgenda(false);setShowCollections(true); setDrawerOpen(false); setSearchTarget(null); requestComposerFocus(value=>value+1); }}>
               <LockKeyhole size={16} aria-hidden="true"/>{t('collections.title')}
               <Check className="category-selection-check" size={13} aria-hidden="true" />
             </button>
@@ -767,9 +782,9 @@ export const MessageListView: React.FC = () => {
             {visibleSingleModeCategories.map((category) => (
               <button
                 key={category.id}
-                className={`category-chip has-badge color-${category.color} ${!showScratchpad && !showCollections && selectedCategoryId === category.id ? 'active' : ''}`}
+                className={`category-chip has-badge color-${category.color} ${!agenda && !showScratchpad && !showCollections && selectedCategoryId === category.id ? 'active' : ''}`}
                 data-category-id={category.id}
-                aria-pressed={!showScratchpad && !showCollections && selectedCategoryId === category.id}
+                aria-pressed={!agenda && !showScratchpad && !showCollections && selectedCategoryId === category.id}
                 onContextMenu={event => { event.preventDefault(); setCategoryMenu({ id: category.id, x: event.clientX, y: event.clientY, trigger: event.currentTarget }); }}
                 onClick={() => activateCategory(category.id)}
                 onDoubleClick={() => { setEditingCategory(category); setNewCategoryHex(category.colorHex); setNewCategoryName(category.name); setNewCategoryColor(category.color); setShowCreateCategoryModal(true); }}
@@ -810,14 +825,17 @@ export const MessageListView: React.FC = () => {
       {compact ? <MobileCategoryDrawer open={drawerOpen} onClose={()=>setDrawerOpen(false)}>{sidebar}</MobileCategoryDrawer> : sidebar}
       <main className="calm-main">
         <header className="header">
-          <div className={`stream-heading${showCollections && !showScratchpad ? ' collection-heading' : ''}`}>
+          <div className={`stream-heading${(agenda||showCollections) && !showScratchpad ? ' collection-heading' : ''}`}>
             <h1 title={heading} aria-label={compact ? heading : undefined}>
               {compact ? <button type="button" className="mobile-category-trigger" onClick={()=>setDrawerOpen(true)} aria-haspopup="dialog" aria-expanded={drawerOpen} aria-label={t('message_category.section_title')+' · '+heading}>
-                <PanelLeft size={19} aria-hidden="true"/>{!showScratchpad && selectedCategory && <i style={categoryStyle(selectedCategory.colorHex,selectedCategory.color)} aria-hidden="true" />}<strong>{heading}</strong>
-              </button> : heading}
+                <PanelLeft size={19} aria-hidden="true"/>{!showScratchpad && selectedCategory && <i style={categoryStyle(selectedCategory.colorHex,selectedCategory.color)} aria-hidden="true" />}{!agenda&&<strong>{heading}</strong>}
+              </button> : agenda?null:heading}
+              {agenda&&c&&<select className="agenda-select" aria-label={l('agenda')} value={c.range} onChange={e=>void schedule.change({range:e.target.value as typeof c.range})}>{ranges.map(k=><option key={k} value={k}>{l(k)}</option>)}</select>}
             </h1>
             <span id="scratch-header-time" hidden={!showScratchpad}/>
-            {!showScratchpad && (showCollections ? (
+            {agenda&&c?<>
+              <CategoryAssignmentMenu categories={categories} categoryId={filter} allCategoryId={ALL_CATEGORY_ID} counts={dueCounts} onChange={setFilter}/>
+</>:!showScratchpad && (showCollections ? (
               <CategoryAssignmentMenu categories={categories} categoryId={collectionCategory} allCategoryId={ALL_CATEGORY_ID} counts={collectionCounts}
                 onChange={id => { setCollectionCategory(id); setSearchTarget(null); }} />
             ) : (
@@ -833,7 +851,7 @@ export const MessageListView: React.FC = () => {
             <span id="scratch-header-tools" className="scratch-header-tools" style={{display:showScratchpad?'flex':'none'}}/>
             <button className="header-btn search-trigger" data-pointer-opened={searchPointerOpened} onPointerDown={() => setSearchPointerOpened(true)} onKeyDown={() => setSearchPointerOpened(false)} onClick={() => setShowSearch(true)} aria-label={t('search.title')} {...shortcutAttributes('search', t('search.title'))}><Search size={18} strokeWidth={1.7} /></button>
             <button className="header-btn" onClick={() => void handleRefresh()} aria-label={t('navigation.sync')} {...shortcutAttributes('sync', t('navigation.sync'))}><RotateCw size={18} strokeWidth={1.7} /></button>
-            {!showScratchpad && !showCollections && <button className="header-btn" disabled={!completed.length || clearing} onClick={requestClearCompleted} aria-label={t('message_list.clear_completed')} {...shortcutAttributes('clear-completed', t('message_list.clear_completed'))}><BroomIcon size={18} /></button>}
+            {!agenda && !showScratchpad && !showCollections && <button className="header-btn" disabled={!completed.length || clearing} onClick={requestClearCompleted} aria-label={t('message_list.clear_completed')} {...shortcutAttributes('clear-completed', t('message_list.clear_completed'))}><BroomIcon size={18} /></button>}
           </div>
         </header>
         {scratchpadMounted&&<div className="scratch-panel" style={{display:showScratchpad?'flex':'none',flex:1,minHeight:0}}>{userId?<React.Suspense fallback={<AppLoading contained/>}><Scratchpad key={userId} account={userId} active={showScratchpad} focusRequest={noteFocusRequest} searchText={scratchSearch?.text} searchNonce={scratchSearch?.nonce}/></React.Suspense>:<AppLoading contained/>}</div>}
@@ -842,10 +860,13 @@ export const MessageListView: React.FC = () => {
             {isLoading && messages.length === 0 && <AppLoading overlay />}
             <div className="message-list-content" ref={contentRef}>
             {!isLoading && filteredMessages.length === 0 && inlineLibrary.length === 0 && (
-              showCollections ? <div className="empty-state"><LockKeyhole size={48} aria-hidden="true"/><h2>{t('collections.empty')}</h2><p>{t('collections.empty_detail')}</p></div> : <EmptyMessageState />
+              agenda?<div className="empty-state"><CalendarDays size={38}/><h2>{l("empty")}</h2></div>:showCollections ? <div className="empty-state"><LockKeyhole size={48} aria-hidden="true"/><h2>{t('collections.empty')}</h2><p>{t('collections.empty_detail')}</p></div> : <EmptyMessageState />
             )}
 
-            {showCollections ? filteredMessages.map(renderMessage) : (
+            {agenda?filteredMessages.map((m,i)=>{
+              const day=m.deadline!.slice(0,10);
+              return <React.Fragment key={m.id}>{day!==filteredMessages[i-1]?.deadline?.slice(0,10)&&<h3 className="agenda-date">{day===c?.today?l('today'):day===c?.tomorrow?l('tomorrow'):day}</h3>}{renderMessage(m)}</React.Fragment>;
+            }):showCollections ? filteredMessages.map(renderMessage) : (
               <>
                 {inlineLibrary.length > 0 && (
                   <section aria-label={t('collections.title')}>
@@ -880,7 +901,7 @@ export const MessageListView: React.FC = () => {
           </div>
 
         </>}
-          <div style={{display:showScratchpad?'none':'contents'}}><InputBar isActive={!showScratchpad} key={token} isCollected={showCollections} availableScopeIds={window.syncaDesktop ? undefined : [ALL_CATEGORY_ID, ...categories.map(category => category.id), `collection:${ALL_CATEGORY_ID}`, ...categories.map(category => `collection:${category.id}`)]} fallbackScopeId={defaultCategory?.id} scopeId={composerScope} focusRequest={composerFocusRequest} categoryId={activeSendCategoryId} onSent={onSent} /></div>
+          <div style={{display:showScratchpad||(agenda&&c?.range==='overdue')?'none':'contents'}}><InputBar defaultDue={agenda&&c?(c.range==='all'?c.today:c.bounds[c.range][1]):undefined} isActive={!showScratchpad&&!(agenda&&c?.range==='overdue')} key={token} isCollected={showCollections} availableScopeIds={window.syncaDesktop ? undefined : [`agenda:${ALL_CATEGORY_ID}`,...categories.map(category=>`agenda:${category.id}`),ALL_CATEGORY_ID, ...categories.map(category => category.id), `collection:${ALL_CATEGORY_ID}`, ...categories.map(category => `collection:${category.id}`)]} fallbackScopeId={defaultCategory?.id} scopeId={composerScope} focusRequest={composerFocusRequest} categoryId={activeSendCategoryId} onSent={onSent} /></div>
       </main>
 
       {showSearch && <MessageSearch key={email} query={searchQuery} onQueryChange={setSearchQuery} messages={messages} categories={categories} currentCategoryId={undefined} onCancel={() => setShowSearch(false)} onSelect={selectSearchResult} onSelectScratch={selectScratchSearch} />}

@@ -1,3 +1,4 @@
+import {scheduleFor,scheduleCount} from './schedule.js';
 import { createHash } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { sql } from 'kysely';
@@ -24,7 +25,8 @@ export async function syncState(userId: string) {
         listMessageCategories(userId), buildAccessStatus(userId),
     ]);
     const row = record.rows[0];
-    return { messages: hash(row), categories: hash(categories), access: hash(access), latestMessage: row.latest, count: Number(row.count) };
+    const schedule=await scheduleFor(userId);
+    return { scheduleCount:await scheduleCount(userId,schedule), messages: hash(row), categories: hash([categories,schedule]), access: hash(access), latestMessage: row.latest, count: Number(row.count) };
 }
 function send(response: Response, text: string) {
     // A stalled client cannot accumulate unbounded response buffers.

@@ -1,3 +1,4 @@
+import {Due,ScheduleContext} from './Schedule';
 import { transferProgress } from '../utils/transferProgress';
 import './ComposerTransfer.css';
 import { ComposerImage } from './ComposerImages';
@@ -16,6 +17,7 @@ import { PlanDialog } from './PlanDialog';
 import { useAuth } from '../contexts/AuthContext';
 
 interface Props {
+  defaultDue?:string;
   isCollected?: boolean;
   onSent: (sentScope:string) => void;
   isActive?: boolean;
@@ -34,7 +36,7 @@ const SendIcon = ({ size = 30, color = 'currentColor' }: { size?: number; color?
   </svg>
 );
 
-export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = false, isActive = true, scopeId, availableScopeIds, fallbackScopeId, focusRequest = 0 }) => {
+export const InputBar: React.FC<Props> = ({ defaultDue,onSent, categoryId, isCollected = false, isActive = true, scopeId, availableScopeIds, fallbackScopeId, focusRequest = 0 }) => {
   const { accessStatus, token: ownerToken } = useAuth();
   const uploadController = useRef<AbortController | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
@@ -50,6 +52,10 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
   const [drafts] = useState(() => createComposerDrafts());
   const [imageDrafts] = useState(createImageDrafts);
   const scope = scopeId ?? categoryId ?? 'default';
+  const calendar=React.useContext(ScheduleContext)?.c;
+  const [dates,choose]=useState<Record<string,string|null|undefined>>({});
+  const due=(key:string)=>isCollected?{}:{deadline:dates[key]===undefined?defaultDue:dates[key],recognizeDeadline:dates[key]===undefined&&calendar?.smart||undefined};
+
   const {text} = React.useSyncExternalStore(drafts.subscribe, () => drafts.get(scope));
   const images = React.useSyncExternalStore(imageDrafts.subscribe,()=>imageDrafts.files(scope));
   const characterCount = messageTextLength(text) + imageRowLength(images.length,Boolean(text.trim()));
@@ -142,17 +148,17 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
       if (submission) {
         setProgress(0);
         await api.sendComposedMessage(submission.text,submission.files,submission.id,submission.categoryId,{
-          isCollected:submission.isCollected, ownerToken, signal:controller.signal,
+          ...due(origin),isCollected:submission.isCollected, ownerToken, signal:controller.signal,
           onProgress:value=>{if(mounted.current)setProgress(value);},
         });
       } else {
-        await api.sendTextMessage(caption.trim(),categoryId,isCollected,ownerToken);
+        await api.sendTextMessage(caption.trim(),categoryId,isCollected,ownerToken,due(origin));
       }
       if (!mounted.current) return;
       if (drafts.get(origin).text===caption) drafts.set(origin,'',0,0);
       if (submission && imageDrafts.files(origin)===submission.files) imageDrafts.clear(origin);
       retireRetry(origin);
-      onSent(origin);
+      choose(old=>({...old,[origin]:undefined}));onSent(origin);
     } catch (error) {
       if (!mounted.current) return;
       if (submission) setImageRetries(previous=>[...previous.filter(item=>item.scope!==origin),submission]);
@@ -182,8 +188,8 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
     setProgress(0);
     setIsSending(true);
     try {
-      await api.sendFileMessage(file,target.categoryId,{ownerToken,signal:controller.signal,onProgress:value=>{if(mounted.current)setProgress(value);},isCollected:target.isCollected});
-      if (mounted.current) onSent(target.scope);
+      await api.sendFileMessage(file,target.categoryId,{...due(target.scope),ownerToken,signal:controller.signal,onProgress:value=>{if(mounted.current)setProgress(value);},isCollected:target.isCollected});
+      if (mounted.current){choose(old=>({...old,[target.scope]:undefined}));onSent(target.scope);}
     } catch (error) {
       if (!mounted.current) return;
       setRetryAttachment(target);
@@ -307,9 +313,10 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
     });
   };
 
+  const picker=!isCollected&&<Due disabled={isSending} value={due(scope).deadline} save={d=>choose(old=>({...old,[scope]:d}))}/>;
   return (
     <>
-      {expanded&&<RecordDialog composing value={text} count={characterCount} imageCount={images.length}
+      {expanded&&<RecordDialog composing deadlineControl={picker} value={text} count={characterCount} imageCount={images.length}
         busy={isSending} disabled={isSending} canSubmit={canSend} onClose={collapse}
         onSubmit={()=>{collapse();void handleSendText();}} onImages={stageImages}
         onChange={value=>{retireRetry(scope);drafts.set(scope,value,value.length,value.length);}}>
@@ -341,6 +348,7 @@ export const InputBar: React.FC<Props> = ({ onSent, categoryId, isCollected = fa
             />
           </div>
 
+          {!expanded&&picker}
           <textarea
             ref={textareaRef}
             key={scope}

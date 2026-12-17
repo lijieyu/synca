@@ -104,6 +104,7 @@ struct SyncaMessage: Codable, Identifiable, Equatable, Sendable {
     var isDeleted: Bool
     var sourceDevice: String?
     let createdAt: String
+    var deadline: String?
     var updatedAt: String
 
     enum MessageType: String, Codable, Sendable {
@@ -609,5 +610,57 @@ extension RecordComposition {
             }
         }
         return packed
+    }
+}
+
+struct TaskCalendar: Codable, Equatable, Sendable {
+    let today, tomorrow, zone, range: String
+    let shortcuts: [String]
+    let bounds: [String: [String]]
+    let smart, friday, china: Bool
+    static let ranges = ["today", "tomorrow", "week", "nextWeek", "month", "overdue", "all"]
+    var title: String { AppLocalization.string("agenda." + range) }
+    var defaultDate: String? {
+        switch range {
+        case "all": return today
+        case "overdue": return nil
+        default: return bounds[range]?.last
+        }
+    }
+
+    // Wire values are wall-clock dates. Use UTC only as a neutral DatePicker carrier.
+    static func format(_ timed: Bool, zone: String = "UTC") -> DateFormatter {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.calendar = Calendar(identifier: .gregorian)
+        f.timeZone = TimeZone(identifier: zone)
+        f.dateFormat = timed ? "yyyy-MM-dd'T'HH:mm" : "yyyy-MM-dd"
+        return f
+    }
+    func minute(_ date: Date = Date()) -> String {
+        Self.format(true, zone: zone).string(from: date)
+    }
+    func late(_ due: String, now: String) -> Bool {
+        due < String(now.prefix(due.count))
+    }
+    func label(_ value: String, now: String) -> String {
+        let day = String(value.prefix(10))
+        let name = day == today ? AppLocalization.string("agenda.today") :
+            day == tomorrow ? AppLocalization.string("agenda.tomorrow") :
+            String(day.dropFirst(day.prefix(4) == today.prefix(4) ? 5 : 0))
+        let suffix = value.count > 10 ? " " + String(value.suffix(5)) : ""
+        return (late(value, now: now) ? AppLocalization.string("agenda.overdue") + " · " : "") + name + suffix
+    }
+    func pending(_ rows: [SyncaMessage], now: String) -> [SyncaMessage] {
+        guard let limits = bounds[range], limits.count == 2 else { return [] }
+        func order(_ row: SyncaMessage) -> String {
+            let due = row.deadline ?? ""
+            return due.count == 10 ? due + "T24:00" : due
+        }
+        return rows.filter { row in
+            guard !row.isDeleted, !row.isCleared, row.collectedAt == nil, let due = row.deadline else { return false }
+            if range == "overdue" { return late(due, now: now) }
+            return limits[0] <= due && due <= limits[1] + "T23:59"
+        }.sorted { order($0) < order($1) }
     }
 }

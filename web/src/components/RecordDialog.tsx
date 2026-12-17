@@ -21,11 +21,12 @@ interface Props {
  onClose:()=>void;
  onChange:(value:string)=>void;
  onImages:(files:File[])=>void;
+ deadlineControl?:ReactNode;
  children?:ReactNode;
  error?:string;
 }
 
-export function RecordDialog({composing,value,count,imageCount,disabled,busy,canSubmit,onSubmit,onClose,onChange,onImages,children,error}:Props){
+export function RecordDialog({composing,value,count,imageCount,disabled,busy,canSubmit,onSubmit,onClose,onChange,onImages,deadlineControl,children,error}:Props){
  const {t}=useTranslation();
  const countId=useId();
  const [compact]=useState(()=>!composing&&!window.syncaDesktop&&window.matchMedia('(max-width:639px)').matches);
@@ -56,6 +57,7 @@ export function RecordDialog({composing,value,count,imageCount,disabled,busy,can
   </Suspense>}
   {children}
   <div className="record-edit-tools">
+   {deadlineControl}
    <button type="button" className="record-edit-add" onClick={()=>input.current?.click()} disabled={disabled||imageCount>=MAX_DRAFT_IMAGES}
     aria-label={t('message_edit.add_images')} title={t('message_edit.add_images')}><ImagePlus size={20}/></button>
    <input ref={input} type="file" accept={supportedImageTypes.join(',')} multiple hidden onChange={event=>{onImages(Array.from(event.target.files??[]));event.target.value='';}}/>

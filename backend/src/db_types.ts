@@ -18,6 +18,7 @@ export interface UsersTable {
 }
 
 export interface MessagesTable {
+    deadline:Generated<string|null>;
     composition_image_ids: Generated<string | null>;
     composition_parent_id: Generated<string | null>;
     composition_expires_at: Generated<string | null>;
@@ -72,6 +73,7 @@ export interface SessionsTable {
 }
 
 export interface DevicePushTokensTable {
+    badge_mode:Generated<string>;
     id: string;
     user_id: string;
     platform: string; // 'ios' | 'macos'

@@ -604,3 +604,25 @@
 "collections.section_collapsed" = "Collapsed";
 
 "sync.recovery_notice" = "Sync failed. Tap Refresh to retry";
+
+/* Schedule */
+"agenda.title" = "Schedule";
+"agenda.today" = "Today";
+"agenda.tomorrow" = "Tomorrow";
+"agenda.week" = "This week";
+"agenda.nextWeek" = "Next week";
+"agenda.month" = "This month";
+"agenda.overdue" = "Overdue";
+"agenda.all" = "All scheduled";
+"agenda.time" = "Set time";
+"agenda.due" = "Deadline";
+"agenda.remove" = "Remove deadline";
+"agenda.failed" = "Could not save, refresh and try again";
+"agenda.friday" = "End week on Friday";
+"agenda.china" = "Use mainland China workdays";
+"agenda.smart" = "Detect deadlines · Pro";
+"agenda.privacy" = "With detection on, new task text with date clues may be sent to Qwen";
+"agenda.badge" = "Current schedule";
+"agenda.tasks" = "All pending";
+"agenda.icon" = "App icon badge";
+"agenda.off" = "Off";

@@ -604,3 +604,25 @@
 "collections.section_collapsed" = "已收起";
 
 "sync.recovery_notice" = "同步失败，请点击刷新重试";
+
+/* Schedule */
+"agenda.title" = "日程";
+"agenda.today" = "今天";
+"agenda.tomorrow" = "明天";
+"agenda.week" = "本周";
+"agenda.nextWeek" = "下周";
+"agenda.month" = "本月";
+"agenda.overdue" = "已逾期";
+"agenda.all" = "全部日程";
+"agenda.time" = "指定时间";
+"agenda.due" = "截止时间";
+"agenda.remove" = "移除截止时间";
+"agenda.failed" = "未能保存，请刷新后重试";
+"agenda.friday" = "本周五结束";
+"agenda.china" = "按中国大陆调休安排";
+"agenda.smart" = "自动识别截止时间 · Pro";
+"agenda.privacy" = "开启自动识别后，含时间线索的新待办正文可能发送至通义千问处理";
+"agenda.badge" = "当前日程";
+"agenda.tasks" = "全部待办";
+"agenda.icon" = "应用图标徽标";
+"agenda.off" = "关闭";

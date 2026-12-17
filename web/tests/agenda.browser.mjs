@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import { chromium } from '../../desktop/node_modules/playwright-core/index.mjs';
+const origin = process.env.NOTE_TEST_ORIGIN || 'http://127.0.0.1:5188';
+const browser = await chromium.launch({
+  executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  headless: true,
+});
+try {
+  for (const dark of [false, true]) {
+    const p = await browser.newPage({ viewport: { width: 1200, height: 760 } });
+    p.setDefaultTimeout(5500);
+    const errors = [];
+    p.on('pageerror', (e) => {
+      errors.push(e.message);
+      console.log(e.stack);
+    });
+    await p.clock.setFixedTime(new Date('2026-12-17T01:00Z'));
+    await p.route('**/*', (r) => (new URL(r.request().url()).origin === origin ? r.continue() : r.abort()));
+    await p.goto(
+      origin +
+        '/tests/acceptance-fixture.html?lng=zh-Hans&agenda=1&neutralContent=1' +
+        (dark ? '&dark=1' : ''),
+    );
+    const badge = p.locator('.agenda-pill');
+    await badge.click();
+    assert.equal(await badge.innerText(), '2');
+    const rows = p.locator('.message-metadata .due-chip');
+    await rows.first().waitFor();
+    assert.equal(await rows.count(), 2);
+    assert.match(await rows.first().innerText(), /已逾期/);
+    await p.screenshot({ path: '/tmp/schedule-' + dark + '.png' });
+    await rows.first().click();
+    const modal = p.locator('.due-dialog[open]');
+    await modal.getByText('明天').click();
+    await p.locator('.agenda-pill:text-is("1")').waitFor();
+    const select = p.locator('.agenda-select');
+    await select.selectOption('tomorrow');
+    await p.locator('.message-metadata .due-chip:has-text("18:00")').waitFor();
+    assert.equal(await rows.count(), 2);
+    await p.locator('.header .category-assignment-trigger').click();
+    await p.getByRole('menuitemradio', { name: /Ideas/ }).click();
+    await p.getByText('这个范围内没有待办').waitFor();
+    await p.locator('.input-shell textarea').fill('整理会议纪要');
+    await p.locator('.send-btn').click();
+    await p.locator('.message-list').getByText('整理会议纪要').waitFor();
+    assert.match(await rows.first().innerText(), /明天/);
+    await rows.first().click();
+    await modal.getByText('移除截止时间').click();
+    await p.getByText('这个范围内没有待办').waitFor();
+    await select.selectOption('overdue');
+    await p.locator('.input-shell textarea').waitFor({ state: 'hidden' });
+    await p.locator('[data-category-id=work]').click();
+    await p.locator('.input-shell textarea').waitFor();
+    assert.equal(await p.locator('.input-shell .due-chip').innerText(), '');
+    await p.locator('.expand-record').click();
+    await p.locator('.message-editor-input').waitFor();
+    await p.locator('.formatted-record .due-chip').click();
+    await modal.getByText('明天').click();
+    await p.keyboard.press('Escape');
+    await p.locator('.input-shell .due-chip:has-text("明天")').waitFor();
+    await p.locator('.message-metadata .due-chip').last().click();
+    await modal.getByRole('button', { name: '取消' }).click();
+    await p.evaluate(() => window.dispatchEvent(new CustomEvent('synca-settings', { detail: 'general' })));
+    await p.locator('.desk-settings').getByText('自动识别截止时间 · Pro').waitFor();
+    assert.deepEqual(errors, []);
+    await p.close();
+  }
+  console.log('Agenda passed in light and dark');
+} finally {
+  await browser.close();
+}

@@ -13,6 +13,8 @@ import { createAIRouter, aiRateLimit } from './aiRoutes.js';
 import { authenticate as authenticateAI, requireScope as requireAIScope, AIError, assertActive, type Actor, publicOrigin } from './aiCore.js';
 import { prepareUpload, trackUpload, releaseUpload } from './storage.js';
 import { db } from './db.js';
+import {scheduleFor,saveSettings,settingsSchema,deadlineSchema,setDeadline,scheduleCount} from './schedule.js';
+import {recognize} from './deadlineRecognition.js';
 import { createEmailAuthRouter } from './emailAuthRoutes.js';
 import express from 'express';
 import { v4 as uuidv4, v5 as uuidv5 } from 'uuid';
@@ -96,6 +98,7 @@ if (!fs.existsSync(feedbackUploadsDir)) {
 }
 
 const attachmentMetadata = z.object({
+    deadline:deadlineSchema.optional(), recognizeDeadline:z.literal('true').optional(),
     isCollected: z.enum(['true', 'false']).optional().transform(v => v === 'true'),
     sourceDevice: z.string().max(50).optional(),
     categoryId: z.string().uuid().nullable().optional(),
@@ -143,7 +146,7 @@ const feedbackUpload = multer({
 });
 const receiveAttachment = (kind: 'image' | 'file'): express.RequestHandler => (req, res, next) => {
     multer({ storage: kind === 'image' ? messageStorage : fileStorage,
-        limits: { fileSize: res.locals.upload.bytes + 1, files: 1, fields: 4, fieldSize: 4096 },
+        limits: { fileSize: res.locals.upload.bytes + 1, files: 1, fields: 6, fieldSize: 4096 },
         fileFilter: (_req, file, cb) => cb(null, kind === 'file' || allowedImageMimeTypes.includes(file.mimetype)),
     }).single(kind)(req, res, next);
 };
@@ -344,6 +347,34 @@ app.get('/sync/state', auth, async (req, res, next) => {
 });
 
 // List messages (with optional since filter for sync)
+app.get('/messages/schedule',auth,async(req,res,next)=>{
+ try{
+  const zone=settingsSchema.shape.zone.safeParse(req.query.zone);
+  res.set('Cache-Control','no-store').json(await scheduleFor(getUserId(req),zone.success?zone.data:undefined));
+ }catch(error){next(error);}
+});
+app.patch('/messages/schedule',auth,async(req,res,next)=>{
+ try{
+  const patch=settingsSchema.partial().safeParse(req.body);
+  if(!patch.success)return res.status(400).json({error:'invalid_schedule'});
+  const id=getUserId(req);
+  if(patch.data.smart&&!(await buildAccessStatus(id)).isUnlimited)return res.status(403).json({error:'pro_required'});
+  const result=await saveSettings(id,patch.data);
+  notifyOtherDevices(id).catch(()=>{});
+  res.json(result);
+ }catch(error){next(error);}
+});
+app.patch('/messages/:id/deadline',auth,async(req,res,next)=>{
+ try{
+  const parsed=z.object({deadline:deadlineSchema.nullable(),expectedUpdatedAt:z.string()}).safeParse(req.body);
+  if(!parsed.success)return res.status(400).json({error:'invalid_deadline'});
+  const id=getUserId(req);
+  if(!await setDeadline(id,req.params.id,parsed.data.expectedUpdatedAt,parsed.data.deadline))return res.status(409).json({error:'version_conflict'});
+  notifyOtherDevices(id).catch(()=>{});
+  res.json(await getMessage(req.params.id,getBaseUrl(req)));
+ }catch(error){next(error);}
+});
+
 app.get('/messages', auth, async (req, res) => {
     const since = req.query.since as string | undefined;
     const limit = req.query.limit ? Number(req.query.limit) : undefined;
@@ -543,6 +574,7 @@ app.post('/messages', auth, async (req, res, next) => {
 
     const parsed = z.object({
         textContent: recordTextSchema,
+        deadline:deadlineSchema.nullish(),recognizeDeadline:z.boolean().optional(),
         isCollected: z.boolean().optional(),
         sourceDevice: z.string().max(50).optional(),
         categoryId: z.string().uuid().optional().nullable(),
@@ -569,7 +601,7 @@ app.post('/messages', auth, async (req, res, next) => {
         id,
         userId,
         type: 'text',
-        textContent: parsed.data.textContent,
+        textContent: parsed.data.textContent,deadline:parsed.data.deadline,
         isCollected: parsed.data.isCollected,
         categoryId: parsed.data.categoryId,
         sourceDevice: parsed.data.sourceDevice,
@@ -578,6 +610,7 @@ app.post('/messages', auth, async (req, res, next) => {
 
     const message = await getMessage(id, getBaseUrl(req));
 
+    if(parsed.data.recognizeDeadline)void recognize(message,notifyOtherDevices).catch(()=>console.warn('Deadline inference unavailable'));
     // Send silent push to other devices (fire-and-forget)
     notifyOtherDevices(userId, req.header('Authorization')).catch((err) => {
         console.error('[push] notify failed:', err);
@@ -602,9 +635,10 @@ app.post('/messages/composed', auth, prepareUpload('composition'), receiveCompos
         if (!isRecordTextWithinLimit(content)) return res.status(400).json({error:'message_too_long'});
         const userId = getUserId(req);
         await createMessage({id:upload.messageId,userId,type:'text',textContent:content,compositionImages:images,
-            categoryId:meta.data.categoryId,isCollected:meta.data.isCollected,sourceDevice:meta.data.sourceDevice,
+            deadline:meta.data.deadline,categoryId:meta.data.categoryId,isCollected:meta.data.isCollected,sourceDevice:meta.data.sourceDevice,
             reservationId:upload.reservationId,now:new Date().toISOString()});
         const record = await getMessage(upload.messageId,getBaseUrl(req));
+        if(meta.data.recognizeDeadline)void recognize(record,notifyOtherDevices).catch(()=>console.warn('Deadline inference unavailable'));
         notifyOtherDevices(userId,req.header('Authorization')).catch(console.error);
         res.status(201).json(record);
     } catch (error) { next(error); }
@@ -648,7 +682,7 @@ const imageUpload: express.RequestHandler = async (req, res, next) => {
     const expiresAt = new Date(Date.now() + res.locals.upload.retentionDays * 86400000).toISOString();
     await createMessage({
         attachmentExpiresAt: expiresAt,
-        isCollected: req.path === '/scratchpad/images' || metadata.data.isCollected,
+        deadline:metadata.data.deadline,isCollected: req.path === '/scratchpad/images' || metadata.data.isCollected,
         scratchpadAsset: req.path === '/scratchpad/images',
         exemptFromRecordUsage: stagedByAI,
         reservationId: res.locals.upload.reservationId,
@@ -722,7 +756,7 @@ app.post('/messages/file', auth, prepareUpload('file'), receiveAttachment('file'
     const expiresAt = new Date(Date.now() + res.locals.upload.retentionDays * 86400000).toISOString();
     await createMessage({
         attachmentExpiresAt: expiresAt,
-        isCollected: metadata.data.isCollected,
+        isCollected: metadata.data.isCollected,deadline:metadata.data.deadline,
         reservationId: res.locals.upload.reservationId,
         beforeCommit: res.locals.aiActor ? async trx => {
             const actor = res.locals.aiActor as Actor;
@@ -1103,6 +1137,7 @@ app.post('/me/timezone', auth, async (req, res) => {
 app.post('/me/push-token', auth, async (req, res) => {
     const parsed = z.object({
         token: z.string().regex(/^[0-9a-fA-F]{64,256}$/),
+        badgeMode:z.enum(['all','schedule','off']).optional(),
         platform: z.enum(['ios', 'macos']).default('ios'),
         apnsEnvironment: z.enum(['production', 'sandbox']).optional(),
         topic: z.string().min(1).max(200).optional(),
@@ -1120,7 +1155,7 @@ app.post('/me/push-token', auth, async (req, res) => {
         id: uuidv4(),
         userId,
         platform: parsed.data.platform,
-        token: normalizedToken,
+        token: normalizedToken,badgeMode:parsed.data.badgeMode,
         apnsEnvironment: parsed.data.apnsEnvironment ?? 'production',
         topic: parsed.data.topic,
         now,
@@ -1140,7 +1175,10 @@ async function notifyOtherDevices(userId: string, authHeader?: string): Promise<
     const tokens = await listActiveDevicePushTokens(userId);
     if (tokens.length === 0) return;
 
-    const badge = await getUnclearedCount(userId);
+    for(const mode of ['all','schedule','off']){
+    const targets=tokens.filter(t=>(t.badgeMode??'all')===mode);
+    if(!targets.length)continue;
+    const badge=mode==='off'?0:mode==='schedule'?await scheduleCount(userId,await scheduleFor(userId)):await getUnclearedCount(userId);
 
     await apnsProvider.send(
         {
@@ -1149,12 +1187,13 @@ async function notifyOtherDevices(userId: string, authHeader?: string): Promise<
             kind: 'background',
             data: { syncTrigger: true },
         },
-        tokens.map((t) => ({
+        targets.map((t) => ({
             token: t.token,
             apnsEnvironment: t.apnsEnvironment,
             topic: t.topic,
         })),
     );
+    }
 }
 
 async function buildResponseAccessStatus(userId: string, now?: Date) {

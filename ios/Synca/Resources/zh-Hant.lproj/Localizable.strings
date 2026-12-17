@@ -604,3 +604,25 @@
 "collections.section_collapsed" = "已收合";
 
 "sync.recovery_notice" = "同步失敗，請點擊重新整理重試";
+
+/* Schedule */
+"agenda.title" = "日程";
+"agenda.today" = "今天";
+"agenda.tomorrow" = "明天";
+"agenda.week" = "本週";
+"agenda.nextWeek" = "下週";
+"agenda.month" = "本月";
+"agenda.overdue" = "已逾期";
+"agenda.all" = "全部日程";
+"agenda.time" = "指定時間";
+"agenda.due" = "截止時間";
+"agenda.remove" = "移除截止時間";
+"agenda.failed" = "未能儲存，請重新整理後重試";
+"agenda.friday" = "本週五結束";
+"agenda.china" = "按中國大陸調休安排";
+"agenda.smart" = "自動識別截止時間 · Pro";
+"agenda.privacy" = "開啟自動識別後，含時間線索的新待辦正文可能傳送至通義千問處理";
+"agenda.badge" = "目前日程";
+"agenda.tasks" = "全部待辦";
+"agenda.icon" = "App 圖像標記";
+"agenda.off" = "關閉";

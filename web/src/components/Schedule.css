@@ -1,0 +1,174 @@
+.due-chip,
+.agenda-select,
+.due-dialog button,
+.due-dialog input {
+  border: 0;
+  border-radius: 7px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  padding: 6px;
+}
+.due-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+  min-width: 0;
+  max-width: 100%;
+}
+.due-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.due-chip[data-level='today'],
+.agenda-date {
+  color: var(--accent-color);
+}
+.due-chip[data-level='late'],
+.due-dialog [role='alert'] {
+  color: light-dark(#bd323a, #ff8689);
+}
+.due-chip:hover,
+.due-dialog button:hover,
+.agenda-select:hover {
+  background: var(--selection-bg);
+}
+.agenda-pill {
+  margin-inline-start: auto;
+  padding: 2px 7px;
+  border-radius: 14px;
+  font: 600 12px/16px system-ui;
+  color: white;
+  background: #7351b5;
+}
+.agenda-pill.late {
+  background: #b43840;
+}
+.agenda-select {
+  font-weight: 600;
+  font-size: 15px;
+  -webkit-app-region: no-drag;
+  max-width: 135px;
+}
+.agenda-select option {
+  background: var(--panel-bg-color);
+}
+.agenda-date {
+  font-size: 13px;
+  font-weight: 600;
+  padding-top: 16px;
+}
+.due-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(340px, 94vw);
+  max-height: 94dvh;
+  padding: 20px;
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  background: var(--panel-bg-color);
+  color: var(--text-main);
+  box-shadow: 0 12px 52px #0002;
+  font: 14px/1.5 system-ui;
+  text-align: left;
+  white-space: normal;
+}
+.due-dialog::backdrop {
+  background: #15131c44;
+}
+.due-dialog fieldset {
+  display: grid;
+  gap: 12px;
+  border: 0;
+  padding: 0;
+  margin: 14px 0 0;
+  min-width: 0;
+}
+.due-dialog label,
+.due-end {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.due-quick {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+.due-dialog button,
+.due-dialog input {
+  background: var(--sidebar-bg);
+  min-height: 38px;
+  padding: 6px 12px;
+}
+.due-end button:last-child {
+  background: var(--accent-color);
+  color: white;
+}
+@media (min-width: 640px) {
+  .calm-main .input-shell > .due-chip {
+    grid-area: 2/3;
+    justify-self: start;
+    max-width: calc(100% - 66px);
+  }
+}
+@media (max-width: 639px) {
+  .input-shell > .due-chip span {
+    display: none;
+  }
+  .input-shell > .due-chip {
+    min-width: 30px;
+  }
+  .input-shell > .due-chip:has(span) {
+    color: var(--accent-color);
+  }
+  .due-dialog button {
+    min-height: 44px;
+  }
+}
+.calm-main .collection-heading h1:has(.agenda-select) {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow: visible;
+}
+.calm-main .collection-heading .agenda-select {
+  width: auto;
+  field-sizing: content;
+  padding: 0 2px 0 0;
+  color: var(--text-main);
+  font: inherit;
+  letter-spacing: inherit;
+}
+@media (min-width: 640px) and (hover: hover) {
+  .message-metadata .due-chip:not(:has(span)) {
+    opacity: 0;
+  }
+  [data-message-id]:is(:hover, :focus-within) .message-metadata .due-chip {
+    opacity: 1;
+  }
+}
+@media (max-width: 639px) {
+  .calm-main .collection-heading .agenda-select {
+    font-size: 15px;
+    max-width: 94px;
+    min-height: 44px;
+  }
+  .calm-main .collection-heading:has(.agenda-select) .mobile-category-trigger {
+    padding: 0;
+    width: 26px;
+    min-width: 0;
+  }
+  .calm-main .collection-heading:has(.agenda-select) .category-assignment-trigger {
+    padding-inline: 4px;
+    gap: 3px;
+  }
+}
+.record-edit-tools > .due-chip {
+  margin-inline-end: auto;
+}
