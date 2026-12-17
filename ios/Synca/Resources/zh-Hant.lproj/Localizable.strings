@@ -627,3 +627,11 @@
 "agenda.tasks" = "全部待辦";
 "agenda.icon" = "App 圖像標記";
 "agenda.off" = "關閉";
+"agenda.weekEnd" = "本週結束日";
+"agenda.endFriday" = "週五";
+"agenda.endSunday" = "週日";
+"agenda.scope" = "徽標計數範圍";
+"agenda.deviceBadge" = "在此裝置顯示徽標";
+"agenda.details" = "辨識說明";
+"agenda.includesLate" = "含逾期";
+"agenda.scopeHint" = "分類旁同時顯示日程數和待辦總數，紅色表示含逾期事項";

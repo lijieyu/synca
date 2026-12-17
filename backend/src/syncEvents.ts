@@ -26,7 +26,7 @@ export async function syncState(userId: string) {
     ]);
     const row = record.rows[0];
     const schedule=await scheduleFor(userId);
-    return { scheduleCount:await scheduleCount(userId,schedule), messages: hash(row), categories: hash([categories,schedule]), access: hash(access), latestMessage: row.latest, count: Number(row.count) };
+    return { scheduleBadge: schedule.scheduleBadge ?? false, scheduleCount:await scheduleCount(userId,schedule), messages: hash(row), categories: hash([categories,schedule]), access: hash(access), latestMessage: row.latest, count: Number(row.count) };
 }
 function send(response: Response, text: string) {
     // A stalled client cannot accumulate unbounded response buffers.

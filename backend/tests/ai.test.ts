@@ -626,6 +626,39 @@ describe('Deadline safety',()=>{
    await apiPatch({range:'today'}).expect(200);
    expect((await scheduleFor(userId, 'UTC')).range).toBe('today');
  });
+ it('routes account badges, legacy totals and disabled devices independently', async () => {
+   const { apnsProvider } = await import('../src/apns.js');
+   const send = vi.spyOn(apnsProvider, 'send').mockResolvedValue({successCount:1, failureCount:0});
+   const post = (path:string) => request(app).post(path).set('Authorization','Bearer '+session);
+   try {
+     await post('/messages').send({textContent:'undated'}).expect(201);
+     for (const [id, badgeMode, followAccountBadge] of [['a','all',true],['b','off',true],['c','all',false]] as const) {
+       await post('/me/push-token').send({token:id.repeat(64),badgeMode,followAccountBadge}).expect(200);
+     }
+     for (const scheduleBadge of [true,false]) {
+       send.mockClear();
+       await apiPatch({scheduleBadge}).expect(200);
+       await vi.waitFor(() => {
+         const counts = Object.fromEntries(send.mock.calls.flatMap(([payload, targets]) =>
+           targets.map(t => [t.token[0],payload.badge])));
+         expect(counts).toEqual({a:scheduleBadge?0:1,b:0,c:1});
+       });
+     }
+   } finally { send.mockRestore(); }
+ });
+ it('shares the count scope without replacing an explicit choice on migration', async () => {
+   const read = () => request(app).get('/messages/schedule?zone=UTC').set('Authorization','Bearer '+session);
+   expect((await read()).body.scheduleBadge ?? false).toBe(false);
+   await apiPatch({scheduleBadge: 'true'}).expect(400);
+   await apiPatch({inheritScheduleBadge:true}).expect(200);
+   expect((await read()).body.scheduleBadge).toBe(true);
+   await apiPatch({scheduleBadge:false}).expect(200);
+   await apiPatch({inheritScheduleBadge:true}).expect(200);
+   expect((await read()).body.scheduleBadge).toBe(false);
+   await apiPatch({scheduleBadge:true}).expect(200);
+   await apiPatch({range:'week'}).expect(200);
+   expect((await request(app).get('/sync/state').set('Authorization','Bearer '+session)).body.scheduleBadge).toBe(true);
+ });
  it('keeps old clients unchanged, excludes completed and collected records and guards ownership',async()=>{
    const c=await apiPatch({zone:'Asia/Shanghai',range:'today'}).expect(200);
    const made=await request(app).post('/messages').set('Authorization','Bearer '+session).send({textContent:'明天提交'}).expect(201);

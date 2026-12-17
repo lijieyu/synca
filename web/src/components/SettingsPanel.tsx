@@ -344,27 +344,22 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
                   {token && userId && !action && <ScratchpadSettings key={userId+token} account={userId}/>}
                 </>
               )}
-              {!mobileHome && section === 'agenda' && !action && <ScheduleSettings pro={!!accessStatus?.isUnlimited}/>}
+              {!mobileHome && section === 'agenda' && !action && (
+                <ScheduleSettings pro={!!accessStatus?.isUnlimited}>
+                  {desktop && prefs && (
+                    <label>
+                      {label('deviceBadge')}
+                      <input type="checkbox" role="switch" checked={prefs.badge}
+                        onChange={(e) => void update(desktop.change('badge', e.target.checked), {
+                          ...prefs, badge: e.target.checked,
+                        })}
+                      />
+                    </label>
+                  )}
+                </ScheduleSettings>
+              )}
               {section === 'desktop' && desktop && prefs && (
                 <>
-                  <h3>{t('review.page.notifications')}</h3>
-                  <div className="settings-pref-group">
-                  <label>
-                    {t('settings_page.badge')}
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      checked={prefs.badge}
-                      onChange={(e) =>
-                        void update(desktop.change('badge', e.target.checked), {
-                          ...prefs,
-                          badge: e.target.checked,
-                        })
-                      }
-                    />
-                  </label>
-                  {prefs.badge&&<label>{label('badge')}<input type="checkbox" role="switch" checked={!!prefs.scheduleBadge} onChange={e=>void update(desktop.change('scheduleBadge',e.target.checked),{...prefs,scheduleBadge:e.target.checked})}/></label>}
-                  </div>
                   <h3>{t('review.page.downloads')}</h3>
                   <div className="settings-pref-group">
                   <label>

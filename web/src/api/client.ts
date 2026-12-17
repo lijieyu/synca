@@ -340,7 +340,7 @@ class APIClient {
     });
   }
 
-  schedule(patch?:Partial<Prefs>){
+  schedule(patch?:Partial<Prefs> & {inheritScheduleBadge?:true}){
     return patch?this.fetch<Schedule>('/messages/schedule',{method:'PATCH',body:JSON.stringify(patch)}):
       this.fetch<Schedule>('/messages/schedule?zone='+encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone));
   }

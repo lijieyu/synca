@@ -97,7 +97,7 @@
 .agenda-preferences > label {
   border-top: 1px solid var(--border-color);
 }
-.agenda-preferences > label + .settings-preference-row {
+.agenda-preferences > * + .settings-preference-row {
   border-top: 1px solid var(--border-color);
 }
 .agenda-week {
@@ -362,3 +362,18 @@
 .record-edit-tools > .due-chip {
   margin-inline-end: auto;
 }
+
+.agenda-scope { flex-wrap: wrap; }
+.category-agenda-count {
+  flex: none;
+  min-width: 20px;
+  box-sizing: border-box;
+  text-align: center;
+  padding: 2px 5px;
+  font: 500 12px/16px system-ui;
+  font-variant-numeric: tabular-nums;
+  border-radius: 12px;
+  color: var(--accent-color);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.category-agenda-count.late { color: light-dark(#af323c, #ff959c); }

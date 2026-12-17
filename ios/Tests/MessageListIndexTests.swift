@@ -98,10 +98,19 @@ struct MessageListIndexTests {
             row.deadline = day
             return row
         }
+        for index in sampleRows.indices { sampleRows[index].categoryId = index == 1 ? "B" : "A" }
         sampleRows[4].isCleared = true
         sampleRows[5].collectedAt = now
         sampleRows[6].isDeleted = true
         precondition(agenda.pending(sampleRows, now: now).map(\.id) == ["2026-12-16", "2026-12-17T10:00", "2026-12-17"])
+        var scoped = agenda
+        let scopedRows = scoped.pending(sampleRows, now: now)
+        precondition(scoped.categoryCounts(in: scopedRows, now: now).isEmpty)
+        scoped.scheduleBadge = true
+        precondition(scoped.categoryCounts(in: scopedRows, now: now) == [
+            "A": .init(count: 2, overdue: true), "B": .init(count: 1, overdue: false)
+        ])
+        precondition(scoped.categoryCounts(in: scopedRows, now: "2026-12-17T10:01")["B"]?.overdue == true)
         precondition(agenda.late("2026-12-17T09:59", now: now))
         precondition(!agenda.late("2026-12-17T10:00", now: now))
         precondition(!agenda.late("2026-12-17", now: now))

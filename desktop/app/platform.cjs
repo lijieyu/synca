@@ -106,7 +106,8 @@ function installPlatform(window, ses, restore, settings, cfg) {
     if(epoch!==generation)return true
     if(!Number.isSafeInteger(state.count)||state.count<0)return false
     hasServerCount=true
-    badge(prefs.scheduleBadge && Number.isSafeInteger(state.scheduleCount)?state.scheduleCount:state.count)
+    const scheduled = state.scheduleBadge ?? prefs.scheduleBadge
+    badge(scheduled && Number.isSafeInteger(state.scheduleCount) ? state.scheduleCount : state.count)
     refreshView()
     return true
   }
@@ -121,7 +122,7 @@ function installPlatform(window, ses, restore, settings, cfg) {
       badge(count)
       const response=await ses.fetch(HOME+'/me/push-token',{method:'POST',redirect:'error',bypassCustomProtocolHandlers:true,
         headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-        body:JSON.stringify({token:apnsToken,badgeMode:!prefs.badge?'off':prefs.scheduleBadge?'schedule':'all',platform:'macos',apnsEnvironment:'production',topic}),signal:AbortSignal.timeout(12000)})
+        body:JSON.stringify({token:apnsToken,followAccountBadge:true,badgeMode:!prefs.badge?'off':prefs.scheduleBadge?'schedule':'all',platform:'macos',apnsEnvironment:'production',topic}),signal:AbortSignal.timeout(12000)})
       if(!response.ok)console.warn('Push registration unavailable',response.status)
     }catch{registration=null;console.warn('APNs unavailable for this installation')}
   }

@@ -627,3 +627,11 @@
 "agenda.tasks" = "全部待办";
 "agenda.icon" = "应用图标徽标";
 "agenda.off" = "关闭";
+"agenda.weekEnd" = "本周结束日";
+"agenda.endFriday" = "周五";
+"agenda.endSunday" = "周日";
+"agenda.scope" = "徽标计数范围";
+"agenda.deviceBadge" = "在此设备显示徽标";
+"agenda.details" = "识别说明";
+"agenda.includesLate" = "含逾期";
+"agenda.scopeHint" = "分类旁同时显示日程数和待办总数，红色表示含逾期事项";

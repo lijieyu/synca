@@ -579,6 +579,7 @@ final class APIClient: ObservableObject {
             "token": token,
             "platform": platform,
             "apnsEnvironment": apnsEnvironment,
+            "followAccountBadge": true,
             "badgeMode": UserDefaults.standard.string(forKey: "schedule.badge") ?? "all",
         ]
         if let topic { body["topic"] = topic }

@@ -5,14 +5,14 @@ for (const scheduleBadge of [false,true]) test('hidden Mac applies saved badge m
  const profile=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'synca-notification-test-'));
  fs.writeFileSync(path.join(profile,'desktop-preferences.json'),JSON.stringify({badge:true,scheduleBadge}));
  t.after(()=>fs.rmSync(profile,{recursive:true,force:true}));
- const badges=[],sent=[],requests=[];let stream,count=2;
+ const badges=[],sent=[],requests=[];let stream,count=2,accountMode;
  const ipcMain=new EventEmitter();ipcMain.handle=()=>{};
  const app=Object.assign(new EventEmitter(),{getPath:()=>profile,getLocale:()=> 'en',setBadgeCount:n=>badges.push(n)});
  const window=Object.assign(new EventEmitter(),{isVisible:()=>false,isMinimized:()=>false,isDestroyed:()=>false,webContents:{send:(...args)=>sent.push(args)}});
  const frame={url:'https://synca.haerth.cn/'};window.webContents.mainFrame=frame;
  const session=Object.assign(new EventEmitter(),{fetch:async(url,options)=>{
   requests.push(url); if(url.endsWith('/sync/events'))return new Response(new ReadableStream({start(c){stream=c;c.enqueue(new TextEncoder().encode('event: change\ndata: {}\n\n'));options.signal.addEventListener('abort',()=>{try{c.close()}catch{}})}}),{headers:{'content-type':'text/event-stream'}});
-  return Response.json({messages:'r'+count,categories:'c',access:'a',count,scheduleCount:count-1});
+  return Response.json({scheduleBadge:accountMode,messages:'r'+count,categories:'c',access:'a',count,scheduleCount:count-1});
  }});
  const powerMonitor=new EventEmitter();
  const electron={app,ipcMain,powerMonitor,pushNotifications:{},Menu:{getApplicationMenu:()=>null},nativeImage:{},dialog:{}};
@@ -24,6 +24,9 @@ for (const scheduleBadge of [false,true]) test('hidden Mac applies saved badge m
   ipcMain.emit('desktop:session',event,'test-token');await delay(80);assert.equal(badges.at(-1),scheduleBadge?1:2);
   count=7;stream.enqueue(new TextEncoder().encode('event: change\ndata: {}\n\n'));await delay(80);assert.equal(badges.at(-1),scheduleBadge?6:7);
   ipcMain.emit('desktop:count',event,2);assert.equal(badges.at(-1),scheduleBadge?6:7,'stale renderer cannot replace newer server count');
+  accountMode=!scheduleBadge;
+  stream.enqueue(new TextEncoder().encode('event: change\ndata: {}\n\n'));await delay(100);
+  assert.equal(badges.at(-1),accountMode?6:7,'account preference overrides legacy desktop preference');
   assert.equal(sent.length,0,'hidden renderer does not refresh');assert(!requests.some(x=>x.includes('/messages')),'no list download for background badge');
   ipcMain.emit('desktop:session',event,null);const n=requests.length;await delay(50);assert.equal(badges.at(-1),0);assert.equal(requests.length,n);
  }finally{app.emit('will-quit');}

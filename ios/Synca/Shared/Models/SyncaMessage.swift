@@ -618,6 +618,24 @@ struct TaskCalendar: Codable, Equatable, Sendable {
     let shortcuts: [String]
     let bounds: [String: [String]]
     let smart, friday, china: Bool
+    var scheduleBadge: Bool?
+
+    struct CategoryCount: Equatable, Sendable {
+        var count = 0
+        var overdue = false
+    }
+
+    func categoryCounts(in pendingRows: [SyncaMessage], now: String) -> [String: CategoryCount] {
+        guard scheduleBadge == true else { return [:] }
+        var result = [String: CategoryCount]()
+        for row in pendingRows {
+            guard let id = row.categoryId, let deadline = row.deadline else { continue }
+            result[id, default: CategoryCount()].count += 1
+            if late(deadline, now: now) { result[id]?.overdue = true }
+        }
+        return result
+    }
+
     static let quickRanges = ["today", "tomorrow", "week", "nextWeek", "month"]
     static let ranges = quickRanges + ["overdue", "all"]
     func quickDeadline(_ key: String, time: Date?) -> String? {

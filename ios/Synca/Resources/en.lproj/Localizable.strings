@@ -627,3 +627,11 @@
 "agenda.tasks" = "All pending";
 "agenda.icon" = "App icon badge";
 "agenda.off" = "Off";
+"agenda.weekEnd" = "Week ends on";
+"agenda.endFriday" = "Friday";
+"agenda.endSunday" = "Sunday";
+"agenda.scope" = "Badge count";
+"agenda.deviceBadge" = "Show badge on this device";
+"agenda.details" = "About detection";
+"agenda.includesLate" = "Includes overdue tasks";
+"agenda.scopeHint" = "Categories show scheduled and total pending counts. Red indicates overdue tasks.";

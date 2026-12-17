@@ -34,7 +34,11 @@ const labels = {
     '含時間資訊的新待辦正文可能傳送至雲端 AI，用於識別日程',
     'New tasks with time references may be sent to a cloud AI service to detect dates and times',
   ],
-  badge: ['仅统计当前日程', '僅統計目前日程', 'Count current schedule only'],
+  badge: ['当前日程', '目前日程', 'Current schedule'],
+  allTasks: ['全部待办', '全部待辦', 'All pending'],
+  scope: ['徽标计数范围', '徽標計數範圍', 'Badge count'],
+  includesLate: ['含逾期', '含逾期', 'Includes overdue tasks'],
+  deviceBadge: ['在此设备显示徽标', '在此裝置顯示徽標', 'Show badge on this device'],
   empty: ['这个范围内没有待办', '這個範圍內沒有待辦', 'No tasks in this range'],
   error: ['未能保存，请刷新后重试', '未能儲存，請重新整理後重試', 'Could not save, refresh and try again'],
   time: ['时间（可选）', '時間（選填）', 'Time (optional)'],
@@ -47,7 +51,7 @@ export function useLabels() {
 const quickRanges = ['today', 'tomorrow', 'week', 'nextWeek', 'month'] as const;
 export const ranges = [...quickRanges, 'overdue', 'all'] as const;
 type RangeName = (typeof ranges)[number];
-export type Prefs = { range: RangeName; smart: boolean; china: boolean; friday: boolean; zone: string };
+export type Prefs = { scheduleBadge?: boolean; range: RangeName; smart: boolean; china: boolean; friday: boolean; zone: string };
 export type Schedule = Prefs & {
   today: string;
   tomorrow: string;
@@ -105,12 +109,26 @@ export function useSchedule(token: string | null | undefined, account?: string |
     if (!token || saving.current) return;
     const id = ++seq.current;
     try {
-      const data = await api.schedule();
+      let data = await api.schedule();
+      const desktop = window.syncaDesktop;
+      if (desktop && cache && id === seq.current) {
+        try {
+          const legacy = await desktop.preferences();
+          if (legacy.scheduleBadge && id === seq.current) {
+            if (data.scheduleBadge == null && localStorage.getItem(cache)) {
+              data = await api.schedule({ inheritScheduleBadge: true });
+            }
+            if (id === seq.current) await desktop.change('scheduleBadge', false);
+          }
+        } catch {
+          // Offline migration must not block loading the calendar.
+        }
+      }
       if (id === seq.current) remember(data);
     } catch {
       /* Old servers and offline launches keep the ordinary inbox available. */
     }
-  }, [token, remember]);
+  }, [token, remember, cache]);
   useEffect(() => {
     set(undefined);
     saving.current = false;
@@ -170,7 +188,7 @@ export function useSchedule(token: string | null | undefined, account?: string |
   return { c, now, refresh, change, error };
 }
 export const ScheduleContext = createContext<ReturnType<typeof useSchedule> | null>(null);
-export function ScheduleSettings({ pro }: { pro: boolean }) {
+export function ScheduleSettings({ pro, children }: { pro: boolean; children?: React.ReactNode }) {
   const state = useContext(ScheduleContext),
     l = useLabels();
   const c = state?.c;
@@ -206,6 +224,24 @@ export function ScheduleSettings({ pro }: { pro: boolean }) {
           />
         </label>
       )}
+      <div className="settings-preference-row agenda-scope">
+        <span>{l('scope')}</span>
+        <div role="group" aria-label={l('scope')} className="agenda-week">
+          {(['allTasks', 'badge'] as const).map((key) => (
+            <button
+              type="button"
+              key={key}
+              aria-pressed={!!c.scheduleBadge === (key === 'badge')}
+              onClick={() => {
+                if (c.scheduleBadge !== (key === 'badge')) void state.change({ scheduleBadge: key === 'badge' });
+              }}
+            >
+              {l(key)}
+            </button>
+          ))}
+        </div>
+      </div>
+      {children}
       <div className="settings-preference-row">
         <span className="agenda-smart">
           {l('smart')} <span>Pro</span>

@@ -31,6 +31,15 @@ try {
         (await center(badge)) - (await center(p.locator('.category-all .category-todo-badge').first())),
       ) < 1,
     );
+    const scheduled = p.locator('[data-category-id="work"] .category-agenda-count');
+    assert.equal(await scheduled.count(), 0);
+    await p.evaluate(() => window.dispatchEvent(new CustomEvent('synca-settings', { detail: 'agenda' })));
+    const scope = p.getByRole('group', { name: '徽标计数范围' });
+    await scope.getByText('当前日程').click();
+    await scheduled.waitFor({ state: 'attached' });
+    assert.equal(await scheduled.innerText(), '2');
+    assert.ok(await scheduled.evaluate(el => el.classList.contains('late')));
+    await p.keyboard.press('Escape');
     await badge.click();
     assert.equal(await badge.innerText(), '2');
     const rows = p.locator('.message-metadata .due-chip');
@@ -52,6 +61,8 @@ try {
     assert.equal(await p.locator(':focus').getAttribute('data-date'), '2026-12-17');
     await modal.getByText('明天').click();
     await p.locator('.agenda-pill:text-is("1")').waitFor();
+    assert.equal(await scheduled.innerText(), '1');
+    assert.equal(await scheduled.evaluate(el => el.classList.contains('late')), false);
     const select = p.locator('.agenda-select');
     await select.getByRole('combobox').click();
     await p.screenshot({ path: '/tmp/range-' + dark + '.png' });
@@ -113,6 +124,8 @@ try {
     await settings.getByRole('button', { name: '周五' }).click();
     await settings.getByText('按中国大陆调休安排').waitFor();
     await p.screenshot({ path: '/tmp/prefs-' + dark + '.png' });
+    await scope.getByText('全部待办').click();
+    await scheduled.waitFor({ state: 'detached' });
     await settings.getByRole('button', { name: '周日' }).click();
     assert.equal(await settings.getByText('按中国大陆调休安排').count(), 0);
     await settings.getByRole('button', { name: '识别说明' }).click();
@@ -127,7 +140,34 @@ try {
     assert.deepEqual(errors, []);
     await p.close();
   }
-  console.log('Agenda passed in light and dark');
+  for (const platform of ['macOS', 'Windows']) {
+    const p = await browser.newPage({ viewport: { width: 1140, height: 740 } });
+    p.setDefaultTimeout(5500);
+    await p.clock.setFixedTime(new Date('2026-12-17T01:00Z'));
+    await p.route('**/*', r => new URL(r.request().url()).origin === origin ? r.continue() : r.abort());
+    await p.addInitScript(platform => {
+      localStorage.setItem('synca.calendar.acceptance-editor-r3', '{}');
+      const prefs = { badge: true, scheduleBadge: true, ask: true, directory: '/tmp' };
+      window.syncaDesktop = {
+        platform, version: '1.2.2', session() {}, count() {}, subscribe: () => () => {},
+        clearCompletedAvailable() {}, preferences: async () => ({ ...prefs }),
+        change: async (key, value) => { prefs[key] = value; return { ...prefs }; },
+      };
+    }, platform);
+    await p.goto(origin + '/tests/acceptance-fixture.html?lng=zh-Hans&agenda=1&neutralContent=1');
+    const scheduled = p.locator('[data-category-id="work"] .category-agenda-count');
+    await scheduled.waitFor();
+    assert.equal(await scheduled.innerText(), '2');
+    assert.equal((await p.evaluate(() => window.syncaDesktop.preferences())).scheduleBadge, false);
+    await p.evaluate(() => window.dispatchEvent(new CustomEvent('synca-settings', { detail: 'agenda' })));
+    const device = p.getByRole('switch', { name: '在此设备显示徽标' });
+    await device.click();
+    assert.equal((await p.evaluate(() => window.syncaDesktop.preferences())).badge, false);
+    assert.equal(await scheduled.innerText(), '2');
+    assert.equal(await p.getByRole('button', { name: '当前日程' }).getAttribute('aria-pressed'), 'true');
+    await p.close();
+  }
+  console.log('Agenda passed in light and dark, including legacy desktop badge migration');
 } finally {
   await browser.close();
 }

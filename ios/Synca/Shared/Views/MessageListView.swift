@@ -1313,6 +1313,19 @@ struct MessageListView: View {
         action()
     }
 
+    private func categoryScheduleBadge(_ value: TaskCalendar.CategoryCount) -> some View {
+        let dark = colorScheme == .dark
+        let purple = dark ? Color(red: 0.80, green: 0.69, blue: 1) : Color(red: 0.39, green: 0.24, blue: 0.62)
+        let red = dark ? Color(red: 1, green: 0.60, blue: 0.63) : Color(red: 0.67, green: 0.15, blue: 0.20)
+        let tint = value.overdue ? red : purple
+        return Text(value.count, format: .number)
+            .font(.caption.weight(.medium)).monospacedDigit().fixedSize()
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .foregroundStyle(tint).background(tint.opacity(0.12), in: Capsule())
+            .accessibilityLabel(Text("agenda.title") + Text(" \(value.count)") +
+                (value.overdue ? Text(" · ") + Text("agenda.includesLate") : Text("")))
+    }
+
     private func drawerRow(id: String, title: String, color: Color?, count: Int) -> some View {
         let selected = (syncManager.selectedCategoryId ?? syncManager.allCategoryPseudoId) == id
         return Button {
@@ -1332,6 +1345,7 @@ struct MessageListView: View {
                 }
                 Text(title).lineLimit(2)
                 Spacer()
+                if let value = syncManager.agendaCounts[id] { categoryScheduleBadge(value) }
                 if count > 0 && id == syncManager.agendaID {
                     let late = syncManager.agendaRows.contains { row in
                         syncManager.schedule?.late(row.deadline ?? "", now: syncManager.currentMinute) == true
@@ -1574,7 +1588,8 @@ struct MessageListView: View {
                             title: category.isDefault ? String(syncaLocalized: "message_category.default_badge", bundle: .main) : category.name,
                             color: categoryDisplayColor(category.color, hex: category.colorHex),
                             isSelected: syncManager.selectedCategoryId == category.id,
-                            badgeCount: todoCount(for: category.id)
+                            badgeCount: todoCount(for: category.id),
+                            agendaCount: syncManager.agendaCounts[category.id]
                         ) {
                             syncManager.selectCategory(category.id)
                         }
@@ -1607,10 +1622,11 @@ struct MessageListView: View {
         }
     }
 
-    private func categoryChip(title: String, color: Color, neutral: Bool = false, isSelected: Bool, badgeCount: Int = 0, action: @escaping () -> Void) -> some View {
+    private func categoryChip(title: String, color: Color, neutral: Bool = false, isSelected: Bool, badgeCount: Int = 0, agendaCount: TaskCalendar.CategoryCount? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 6) {
                 Text(title).font(.subheadline.weight(isSelected ? .semibold : .regular))
+                if let agendaCount { categoryScheduleBadge(agendaCount) }
                 if badgeCount > 0 { Text(badgeCount, format: .number).font(.caption2.weight(.semibold)).monospacedDigit()
                     .padding(.horizontal, 5).padding(.vertical, 2)
                     .background((neutral && isSelected ? Color.syncaPageBackground : color).opacity(isSelected ? 0.25 : 0.14), in: Capsule()) }

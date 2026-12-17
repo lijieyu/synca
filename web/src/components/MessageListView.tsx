@@ -204,6 +204,15 @@ export const MessageListView: React.FC = () => {
   const [filter,setFilter]=useState(ALL_CATEGORY_ID);
   const dueRows=useMemo(()=>c?agendaRows(messages,c,schedule.now):[],[c,messages,schedule.now]);
   const dueCounts=useMemo(()=>taskCounts(dueRows),[dueRows]);
+  const overdueCategories = useMemo(() => {
+    const ids = new Set<string>();
+    if (c?.scheduleBadge) {
+      for (const row of dueRows) {
+        if (row.categoryId && row.deadline && late(row.deadline, schedule.now)) ids.add(row.categoryId);
+      }
+    }
+    return ids;
+  }, [c?.scheduleBadge, dueRows, schedule.now]);
   useEffect(()=>{if(!categories.some(x=>x.id===filter))setFilter(ALL_CATEGORY_ID);},[categories,filter]);
   const fetchData = async (state?: SyncState, manual = false) => {
     const revision = ++fetchRevision.current;
@@ -797,6 +806,14 @@ export const MessageListView: React.FC = () => {
                 <span className="category-name" title={category.isDefault ? undefined : category.name}>
                   {category.isDefault ? t('message_category.default_badge', 'Default') : category.name}
                 </span>
+                {c?.scheduleBadge && dueCounts.categories[category.id] > 0 && (
+                  <span className={'category-agenda-count' + (overdueCategories.has(category.id) ? ' late' : '')}
+                    role="img" aria-label={l('agenda') + ' ' + dueCounts.categories[category.id] +
+                      (overdueCategories.has(category.id) ? ' · ' + l('includesLate') : '')}
+                    title={c.range === 'all' ? l('agenda') : l(c.range)}>
+                    {formatTodoBadgeCount(dueCounts.categories[category.id])}
+                  </span>
+                )}
                 <CategoryTodoBadge count={todoCountByCategoryId[category.id] ?? 0} />
               </button>
             ))}

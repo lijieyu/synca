@@ -14,6 +14,7 @@ const defaultRange = 'all' as const;
 export const settingsSchema = z
   .object({
     range: z.enum(ranges),
+    scheduleBadge: z.boolean().optional(),
     friday: z.boolean(),
     china: z.boolean(),
     smart: z.boolean(),
@@ -168,7 +169,7 @@ export async function scheduleFor(userId: string, zone?: string, now = new Date(
     result.numAffectedRows === 1n ? initial : settingsSchema.parse(JSON.parse((await read())!.config));
   return calendar(config, now);
 }
-export async function saveSettings(userId: string, patch: Partial<Settings>) {
+export async function saveSettings(userId: string, patch: Partial<Settings>, inheritScheduleBadge = false) {
   await db.transaction().execute(async (trx) => {
     const row = (
       await sql<{ config: string }>`SELECT config FROM schedule_settings WHERE user_id=${userId}`.execute(trx)
@@ -185,6 +186,8 @@ export async function saveSettings(userId: string, patch: Partial<Settings>) {
           }),
       ...patch,
     });
+    // A legacy device must never overwrite an explicit choice made on another client.
+    if (inheritScheduleBadge && config.scheduleBadge === undefined) config.scheduleBadge = true;
     await sql`INSERT INTO schedule_settings(user_id,config) VALUES(${userId},${JSON.stringify(config)})
    ON CONFLICT(user_id) DO UPDATE SET config=excluded.config`.execute(trx);
   });
