@@ -160,6 +160,7 @@ struct MessageListView: View {
     @State private var showAccountInfo = false
     @State private var showFeedbackComposer = false
     @State private var showSessionExpired = false
+    @State private var composerEditing = false
     @State private var inputHeight: CGFloat = 40
     @State private var editingMessage: SyncaMessage?
     @State private var selectedImageMessage: SyncaMessage? // #NEW: Centralized gallery state
@@ -743,10 +744,12 @@ struct MessageListView: View {
         String(format: String(syncaLocalized: "collections.record_count"), count)
     }
 
-    private func libraryCategoryRow(_ category: SyncaMessageCategory?) -> some View {
+    private func libraryCategoryRow(_ category: SyncaMessageCategory?, agenda: Bool) -> some View {
         let name = category.map(libraryCategoryName) ?? String(syncaLocalized: "collections.all")
-        let count = syncManager.libraryCount(for: category?.id)
-        let selected = syncManager.collectionCategoryId == category?.id
+        let count = agenda
+            ? (category.map { item in syncManager.agendaRows.filter { $0.categoryId == item.id }.count } ?? syncManager.agendaRows.count)
+            : syncManager.libraryCount(for: category?.id)
+        let selected = (agenda ? syncManager.agendaCategory : syncManager.collectionCategoryId) == category?.id
         return Button {
             #if os(iOS)
             if !selected { pendingLibraryCategory = LibraryCategorySelection(id: category?.id) }
@@ -754,7 +757,8 @@ struct MessageListView: View {
             transaction.disablesAnimations = true
             withTransaction(transaction) { libraryCategoryPresented = false }
             #else
-            syncManager.selectLibraryCategory(category?.id)
+            if agenda { syncManager.agendaCategory = category?.id }
+            else { syncManager.selectLibraryCategory(category?.id) }
             libraryCategoryPresented = false
             #endif
         } label: {
@@ -782,7 +786,7 @@ struct MessageListView: View {
         }.buttonStyle(.plain)
             .accessibilityLabel(count > 0 ? "\(name)、\(libraryCountLabel(count))" : name)
             .accessibilityAddTraits(selected ? .isSelected : [])
-            .accessibilityIdentifier("library-category-\(category?.id ?? "all")")
+            .accessibilityIdentifier((agenda ? "agenda-category-" : "library-category-") + (category?.id ?? "all"))
     }
 
     private var libraryCategoryMenuHeight: CGFloat {
@@ -805,21 +809,20 @@ struct MessageListView: View {
                     Image(systemName: "chevron.down").font(.caption2)
                 }.frame(minHeight: 44)
             }.disabled(syncManager.changingSchedule)
-            Menu {
-                Button { syncManager.agendaCategory = nil } label: {
-                    Label(AppLocalization.string("common.all") + " · " + String(syncManager.agendaRows.count), systemImage: syncManager.agendaCategory == nil ? "checkmark" : "square.grid.2x2")
-                }
-                ForEach(syncManager.categories) { item in
-                    let count = syncManager.agendaRows.filter { $0.categoryId == item.id }.count
-                    Button { syncManager.agendaCategory = item.id } label: {
-                        Label(libraryCategoryName(item) + (count == 0 ? "" : " · " + String(count)), systemImage: item.id == syncManager.agendaCategory ? "checkmark" : "tag")
+            let category = syncManager.categories.first { $0.id == syncManager.agendaCategory }
+            Button { libraryCategoryPresented = true } label: {
+                HStack(spacing: 4) {
+                    if let category {
+                        Circle().fill(categoryDisplayColor(category.color, hex: category.colorHex))
+                            .frame(width: 8, height: 8)
                     }
-                }
-            } label: {
-                let category = syncManager.categories.first { $0.id == syncManager.agendaCategory }
-                Text(category.map(libraryCategoryName) ?? AppLocalization.string("common.all"))
-                    .font(.caption).lineLimit(1).frame(maxWidth: 76, minHeight: 44)
+                    Text(category.map(libraryCategoryName) ?? AppLocalization.string("common.all"))
+                        .font(.caption).lineLimit(1).frame(maxWidth: 76)
+                    Image(systemName: "chevron.down").font(.caption2)
+                }.frame(minHeight: 44).contentShape(Rectangle())
             }
+            .accessibilityIdentifier("agenda-category")
+            .popover(isPresented: $libraryCategoryPresented) { categoryOptions(agenda: true) }
         }
     }
 
@@ -855,24 +858,27 @@ struct MessageListView: View {
         .accessibilityLabel("\(name)、\(libraryCountLabel(count))")
         .accessibilityHint(Text("collections.category"))
         .accessibilityIdentifier("collection-category")
-        .popover(isPresented: $libraryCategoryPresented) {
-            ScrollView {
-                VStack(spacing: 0) {
-                    libraryCategoryRow(nil)
-                    ForEach(syncManager.categories) { libraryCategoryRow($0) }
-                }.padding(.vertical, 12)
-            }
-            .frame(width: 280, height: libraryCategoryMenuHeight)
-            .modifier(CompactCategoryPopover(height: libraryCategoryMenuHeight))
-            #if os(iOS)
-            .onDisappear {
-                // Keep the toolbar anchor and feed stable until the popover has closed.
-                guard let selection = pendingLibraryCategory else { return }
-                pendingLibraryCategory = nil
-                syncManager.selectLibraryCategory(selection.id)
-            }
-            #endif
+        .popover(isPresented: $libraryCategoryPresented) { categoryOptions(agenda: false) }
+    }
+
+    private func categoryOptions(agenda: Bool) -> some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                libraryCategoryRow(nil, agenda: agenda)
+                ForEach(syncManager.categories) { libraryCategoryRow($0, agenda: agenda) }
+            }.padding(.vertical, 12)
         }
+        .frame(width: 280, height: libraryCategoryMenuHeight)
+        .modifier(CompactCategoryPopover(height: libraryCategoryMenuHeight))
+        #if os(iOS)
+        .onDisappear {
+            // Keep the toolbar anchor and feed stable until the popover has closed.
+            guard let selection = pendingLibraryCategory else { return }
+            pendingLibraryCategory = nil
+            if agenda { syncManager.agendaCategory = selection.id }
+            else { syncManager.selectLibraryCategory(selection.id) }
+        }
+        #endif
     }
 
     private var messageContent: some View {
@@ -2027,18 +2033,40 @@ struct MessageListView: View {
                     .font(.caption).padding(.horizontal, 10).padding(.vertical, 5)
             }.disabled(syncManager.isSending)
         }
+        #if os(iOS)
+        // Keep UITextView mounted when the tools move below the text.
+        let expanded = composerEditing || !inputText.isEmpty || !composition.items.isEmpty || syncManager.uploadProgress != nil
+        let layout = expanded ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(ZStackLayout())
+        layout {
+            inputField
+                .padding(.leading, expanded ? 4 : composerControlSize * (syncManager.schedule != nil && !syncManager.showingCollections ? 3 : 2))
+                .padding(.trailing, expanded ? 4 : composerControlSize)
+            composerTools
+        }
+        #else
+        composerTools
+        #endif
+        }
+        .padding(.horizontal, composerHorizontalPadding)
+        #if os(macOS)
+        .padding(.vertical, 8)
+        #else
+        .padding(.vertical, 4)
+        #endif
+        #if os(iOS)
+        .background(Color.syncaInputFieldBackground, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.syncaCardBorder, lineWidth: 1).allowsHitTesting(false))
+        .shadow(color: .black.opacity(0.06), radius: 6, y: 2)
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        #else
+        .background(Color.syncaInputFieldBackground, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.syncaCardBorder, lineWidth: 1))
+        .padding(.horizontal, 20).padding(.vertical, 12)
+        #endif
+    }
+
+    private var composerTools: some View {
         HStack(spacing: composerControlSpacing) {
-            if let c = syncManager.schedule, !syncManager.showingCollections {
-                Button { choosingDeadline = true } label: {
-                    Image(systemName: "calendar").font(.system(size: 19))
-                        .frame(width: composerControlSize, height: composerControlSize).contentShape(Rectangle())
-                }.buttonStyle(.plain).disabled(syncManager.isSending).accessibilityLabel(Text("agenda.due"))
-                .sheet(isPresented: $choosingDeadline) {
-                    DeadlineEditor(calendar: c, value: syncManager.draftDeadline) { due in
-                        syncManager.manualDates[syncManager.deadlineScope] = due ?? ""
-                    }
-                }
-            }
             PhotosPicker(selection: $selectedPhotoItems, maxSelectionCount: 12, selectionBehavior: .ordered, matching: .images) {
                 Image(systemName: "photo.badge.plus")
                     .font(.system(size: 20))
@@ -2089,16 +2117,26 @@ struct MessageListView: View {
 
             attachmentButton
 
-            inputField
-
+            if let c = syncManager.schedule, !syncManager.showingCollections {
+                Button { choosingDeadline = true } label: {
+                    Image(systemName: "calendar").font(.system(size: 19))
+                        .frame(width: composerControlSize, height: composerControlSize).contentShape(Rectangle())
+                }.buttonStyle(.plain).disabled(syncManager.isSending).accessibilityLabel(Text("agenda.due"))
+                .sheet(isPresented: $choosingDeadline) {
+                    DeadlineEditor(calendar: c, value: syncManager.draftDeadline) { due in
+                        syncManager.manualDates[syncManager.deadlineScope] = due ?? ""
+                    }
+                }
+            }
             #if os(iOS)
-            CompositionCancelButton(onCancel: syncManager.cancelFileUpload)
-                .opacity(syncManager.uploadProgress == nil ? 0 : 1)
-                .allowsHitTesting(syncManager.uploadProgress != nil)
-                .accessibilityHidden(syncManager.uploadProgress == nil)
+            Spacer(minLength: 0)
+            if syncManager.uploadProgress != nil {
+                CompositionCancelButton(onCancel: syncManager.cancelFileUpload)
+            }
             CompositionSendButton(isSending: syncManager.isSending || loadingPhotos,
                 progress: syncManager.uploadProgress, enabled: canSend, onSend: submitText)
             #else
+            inputField
             Button { submitText() } label: {
                 Image(systemName: "arrow.up.circle.fill").font(.system(size: 30))
                     .frame(width: composerControlSize, height: composerControlSize)
@@ -2107,23 +2145,6 @@ struct MessageListView: View {
             #endif
 
         }
-        }
-        .padding(.horizontal, composerHorizontalPadding)
-        #if os(macOS)
-        .padding(.vertical, 8)
-        #else
-        .padding(.vertical, 4)
-        #endif
-        #if os(iOS)
-        .background(Color.syncaInputFieldBackground, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.syncaCardBorder, lineWidth: 1).allowsHitTesting(false))
-        .shadow(color: .black.opacity(0.06), radius: 6, y: 2)
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        #else
-        .background(Color.syncaInputFieldBackground, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.syncaCardBorder, lineWidth: 1))
-        .padding(.horizontal, 20).padding(.vertical, 12)
-        #endif
     }
 
     private var attachmentButton: some View {
@@ -2147,7 +2168,7 @@ struct MessageListView: View {
             let pasteContext = composerKey, pasteSession = composerSession
             let pasteCategory = activeSendCategoryId, pasteCollected = syncManager.showingCollections
             let pasteAccount = api.currentUserId, pasteToken = api.token
-            PasteAwareTextView(text: $inputText, height: $inputHeight, isSending: syncManager.isSending || composerSubmitting, onImagePaste: { result in
+            PasteAwareTextView(text: $inputText, height: $inputHeight, editing: $composerEditing, isSending: syncManager.isSending || composerSubmitting, onImagePaste: { result in
                 guard pasteSession == composerSession, pasteAccount == api.currentUserId, pasteToken == api.token else { return }
                 switch result {
                 case .success(let data): appendCompositionImages(data, context: pasteContext, session: pasteSession)
