@@ -35,7 +35,7 @@ final class PushTokenManager {
         let topic = Bundle.main.bundleIdentifier
         let env = currentAPNsEnvironment()
         let mode = UserDefaults.standard.string(forKey: "schedule.badge") ?? "all"
-        let context = "\(topic ?? "")|\(env)|\(mode)"
+        let context = "account|\(topic ?? "")|\(env)|\(mode)"
         // Re-register after an environment correction, including existing installations.
         if UserDefaults.standard.string(forKey: uploadedAuthTokenKey) == authToken,
            UserDefaults.standard.string(forKey: uploadedContextKey) == context { return }

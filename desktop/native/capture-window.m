@@ -37,8 +37,41 @@ static napi_value configure(napi_env env, napi_callback_info info) {
     return result;
 }
 
+// Save panels can activate the app even for a nonactivating capture overlay.
+// Remember the running application itself so a recycled PID cannot be targeted.
+static void releaseTarget(napi_env env, void *data, void *hint) {
+    CFRelease(data);
+}
+
+static napi_value returnFocus(napi_env env, napi_callback_info info) {
+    void *data = NULL;
+    if (napi_get_cb_info(env, info, NULL, NULL, NULL, &data) != napi_ok || !data) return NULL;
+    NSRunningApplication *target = (__bridge NSRunningApplication *)data;
+    if (NSApp.isActive && !target.terminated && !target.hidden &&
+        NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier == NSProcessInfo.processInfo.processIdentifier) {
+        if (@available(macOS 14.0, *)) [NSApp yieldActivationToApplication:target];
+        [target activateWithOptions:0];
+    }
+    return NULL;
+}
+
+static napi_value rememberFocus(napi_env env, napi_callback_info info) {
+    NSRunningApplication *target = NSWorkspace.sharedWorkspace.frontmostApplication;
+    if (!target || target.processIdentifier == NSProcessInfo.processInfo.processIdentifier) return NULL;
+    void *data = (__bridge_retained void *)target;
+    napi_value callback;
+    if (napi_create_function(env, "returnFocus", NAPI_AUTO_LENGTH, returnFocus, data, &callback) != napi_ok ||
+        napi_add_finalizer(env, callback, data, releaseTarget, NULL, NULL) != napi_ok) {
+        CFRelease(data);
+        return NULL;
+    }
+    return callback;
+}
+
 static napi_value initialize(napi_env env, napi_value exports) {
     napi_value function;
+    if (napi_create_function(env, "rememberFocus", NAPI_AUTO_LENGTH, rememberFocus, NULL, &function) != napi_ok ||
+        napi_set_named_property(env, exports, "rememberFocus", function) != napi_ok) return NULL;
     if (napi_create_function(env, "configure", NAPI_AUTO_LENGTH, configure, NULL, &function) != napi_ok ||
         napi_set_named_property(env, exports, "configure", function) != napi_ok) return NULL;
     return exports;

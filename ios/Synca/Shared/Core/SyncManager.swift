@@ -67,6 +67,7 @@ final class SyncManager: ObservableObject {
     @Published private(set) var schedule: TaskCalendar?
     @Published private(set) var currentMinute = ""
     @Published private(set) var agendaRows: [SyncaMessage] = []
+    @Published private(set) var agendaCounts = [String: TaskCalendar.CategoryCount]()
     @Published var badgeMode = UserDefaults.standard.string(forKey: "schedule.badge") ?? "all" {
         didSet {
             UserDefaults.standard.set(badgeMode, forKey: "schedule.badge")
@@ -77,7 +78,11 @@ final class SyncManager: ObservableObject {
             }
         }
     }
-    var badgeCount: Int { badgeMode == "off" ? 0 : badgeMode == "schedule" ? agendaRows.count : unclearedCount }
+    var badgeCount: Int {
+        guard badgeMode != "off" else { return 0 }
+        let scheduled = schedule?.scheduleBadge ?? (badgeMode == "schedule")
+        return scheduled ? agendaRows.count : unclearedCount
+    }
     func applyBadge() {
         #if os(macOS)
         NSApp.dockTile.badgeLabel = badgeCount > 0 ? String(badgeCount) : nil
@@ -94,12 +99,23 @@ final class SyncManager: ObservableObject {
         changingSchedule = patch != nil
         defer { if request == scheduleRequest { changingSchedule = false } }
         do {
-            let value = try await api.taskCalendar(patch)
+            var value = try await api.taskCalendar(patch)
             guard api.currentUserId == owner, scheduleRequest == request else { return }
+            let hasCachedCalendar = UserDefaults.standard.data(forKey: "agenda." + owner) != nil
+            if badgeMode == "schedule", value.scheduleBadge == nil, hasCachedCalendar {
+                if let migrated = try? await api.taskCalendar(["inheritScheduleBadge": true]) {
+                    value = migrated
+                }
+                guard api.currentUserId == owner, scheduleRequest == request else { return }
+            }
+            if badgeMode == "schedule", value.scheduleBadge != nil || !hasCachedCalendar {
+                badgeMode = "all"
+            }
             if schedule != value {
+                let previousScope = schedule?.scheduleBadge
                 schedule = value
                 UserDefaults.standard.set(try? JSONEncoder().encode(value), forKey: "agenda." + owner)
-                rebuildAgenda()
+                rebuildAgenda(scopeChanged: previousScope != value.scheduleBadge)
             }
         } catch {
             if patch != nil && request == scheduleRequest { updateStatus(.error(AppLocalization.string("agenda.failed"))) }
@@ -111,11 +127,15 @@ final class SyncManager: ObservableObject {
         if next != currentMinute { rebuildAgenda() }
         if !next.hasPrefix(schedule.today) { await refreshSchedule() }
     }
-    private func rebuildAgenda() {
+    private func rebuildAgenda(scopeChanged: Bool = false) {
         let now = schedule?.minute() ?? ""
         if currentMinute != now { currentMinute = now }
         let rows = schedule?.pending(messages, now: now) ?? []
-        if rows != agendaRows { agendaRows = rows; applyBadge() }
+        let counts = schedule?.categoryCounts(in: rows, now: now) ?? [:]
+        if counts != agendaCounts { agendaCounts = counts }
+        let countChanged = rows.count != agendaRows.count
+        if rows != agendaRows { agendaRows = rows }
+        if scopeChanged || countChanged { applyBadge() }
     }
     func reschedule(_ row: SyncaMessage, to due: String?) async throws {
         let generation = syncState.generation

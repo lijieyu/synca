@@ -132,7 +132,7 @@ struct DailyQuotaView: View {
 #if os(iOS)
 /// One native navigation stack owns all settings destinations on iPhone and iPad.
 struct IOSSettingsView: View {
-    private enum Destination: Hashable { case account, categories, ai, about }
+    private enum Destination: Hashable { case account, agenda, categories, ai, about }
     @ObservedObject private var settings = SettingsManager.shared
     @EnvironmentObject private var api: APIClient
     @EnvironmentObject private var accessManager: AccessManager
@@ -160,7 +160,6 @@ struct IOSSettingsView: View {
                         }.padding(.vertical, 4)
                     }.accessibilityIdentifier("settings-account")
                 }
-                AgendaSettings()
                 Section("settings.display") {
                     Picker("settings.appearance", selection: $settings.appAppearance) {
                         ForEach(AppAppearance.allCases) { item in Text(LocalizedStringKey(item.labelKey)).tag(item) }
@@ -170,6 +169,8 @@ struct IOSSettingsView: View {
                     }
                 }
                 Section {
+                    NavigationLink(value: Destination.agenda) { Label("agenda.title", systemImage: "calendar") }
+                        .accessibilityIdentifier("settings-agenda")
                     NavigationLink(value: Destination.categories) { Label("message_list.manage_categories", systemImage: "tag") }
                         .accessibilityIdentifier("settings-categories")
                     NavigationLink(value: Destination.ai) { Label("message_list.connect_ai", systemImage: "sparkles") }
@@ -210,6 +211,8 @@ struct IOSSettingsView: View {
             AccountSheet(embedded: true, accountEmail: api.currentUserEmail,
                 onDeleteAccount: onDeleteAccount, onLogout: onLogout)
                 .navigationTitle("account.and_plan")
+        case .agenda:
+            AgendaSettings()
         case .categories:
             MessageCategoryManagerSheet(embedded: true).navigationTitle("message_list.manage_categories")
         case .ai:
@@ -227,21 +230,44 @@ private struct AgendaSettings: View {
     private func binding(_ key: String, _ value: Bool) -> Binding<Bool> {
         Binding(get: { value }, set: { newValue in Task { await manager.refreshSchedule([key: newValue]) } })
     }
+    @State private var showDetails = false
+
     var body: some View {
-        if let c = manager.schedule {
-            Section {
-                Toggle("agenda.friday", isOn: binding("friday", c.friday))
-                if c.friday { Toggle("agenda.china", isOn: binding("china", c.china)) }
-                Picker("agenda.icon", selection: $manager.badgeMode) {
-                    Text("agenda.tasks").tag("all")
-                    Text("agenda.badge").tag("schedule")
-                    Text("agenda.off").tag("off")
+        Form {
+            if let c = manager.schedule {
+                Section("agenda.weekEnd") {
+                    Picker("agenda.weekEnd", selection: binding("friday", c.friday)) {
+                        Text("agenda.endFriday").tag(true)
+                        Text("agenda.endSunday").tag(false)
+                    }.pickerStyle(.segmented)
+                    if c.friday { Toggle("agenda.china", isOn: binding("china", c.china)) }
+                }.disabled(manager.changingSchedule)
+                Section {
+                    Picker("agenda.scope", selection: binding("scheduleBadge", c.scheduleBadge == true)) {
+                        Text("agenda.tasks").tag(false)
+                        Text("agenda.badge").tag(true)
+                    }.disabled(manager.changingSchedule)
+                    Toggle("agenda.deviceBadge", isOn: Binding(
+                        get: { manager.badgeMode != "off" },
+                        set: { manager.badgeMode = $0 ? "all" : "off" }
+                    ))
+                } footer: {
+                    if c.scheduleBadge == true { Text("agenda.scopeHint") }
                 }
-                Toggle("agenda.smart", isOn: binding("smart", c.smart))
-                    .disabled(!c.smart && access.status?.isUnlimited != true)
-            } header: { Text("agenda.title") }
-              footer: { Text("agenda.privacy") }
-            .disabled(manager.changingSchedule)
-        }
+                Section {
+                    HStack {
+                        Toggle("agenda.smart", isOn: binding("smart", c.smart))
+                            .disabled(manager.changingSchedule || (!c.smart && access.status?.isUnlimited != true))
+                        Button { showDetails.toggle() } label: {
+                            Image(systemName: "info.circle").frame(minWidth: 44, minHeight: 44)
+                        }.buttonStyle(.borderless).accessibilityLabel("agenda.details")
+                    }
+                } footer: {
+                    if showDetails { Text("agenda.privacy") }
+                }
+            } else {
+                Button("common.retry") { Task { await manager.refreshSchedule() } }
+            }
+        }.navigationTitle("agenda.title")
     }
 }

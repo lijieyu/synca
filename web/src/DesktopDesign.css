@@ -136,6 +136,8 @@
   .settings-embedded.feedback-modal .shell-form { gap:16px; margin:0; padding-block:20px; }
   .feedback-social { padding-top:12px; border-top:1px solid var(--border-color); }
   .feedback-social .developer-social-link { display:flex; align-items:center; gap:10px; min-height:44px; color:var(--text-main); font-size:13px; text-decoration:none; }
+  .feedback-social .developer-social-link > span:not(.developer-social-icon) { flex:0 1 auto; overflow-wrap:anywhere; }
+  .feedback-social .developer-social-link > svg { flex:none; color:var(--text-secondary); }
   .feedback-social a:hover { text-decoration:underline; text-underline-offset:3px; }
   .developer-social-link > span:not(.developer-social-icon) { flex:1; }
   .developer-social-icon { display:inline-grid; place-items:center; flex:none; width:32px; height:24px; border-radius:6px; background:light-dark(#fff0f0,#3c272b); color:light-dark(#ad3c46,#e7a4ad); font-size:8px; font-weight:650; letter-spacing:-.3px; }

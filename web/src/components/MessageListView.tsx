@@ -1,3 +1,4 @@
+import { SettingsSelect } from './SettingsSelect';
 import {CalendarDays} from 'lucide-react';
 import {ScheduleContext,useLabels,agendaRows,ranges,late} from './Schedule';
 import {restoreNavigation} from '../utils/navigationState';
@@ -203,6 +204,15 @@ export const MessageListView: React.FC = () => {
   const [filter,setFilter]=useState(ALL_CATEGORY_ID);
   const dueRows=useMemo(()=>c?agendaRows(messages,c,schedule.now):[],[c,messages,schedule.now]);
   const dueCounts=useMemo(()=>taskCounts(dueRows),[dueRows]);
+  const overdueCategories = useMemo(() => {
+    const ids = new Set<string>();
+    if (c?.scheduleBadge) {
+      for (const row of dueRows) {
+        if (row.categoryId && row.deadline && late(row.deadline, schedule.now)) ids.add(row.categoryId);
+      }
+    }
+    return ids;
+  }, [c?.scheduleBadge, dueRows, schedule.now]);
   useEffect(()=>{if(!categories.some(x=>x.id===filter))setFilter(ALL_CATEGORY_ID);},[categories,filter]);
   const fetchData = async (state?: SyncState, manual = false) => {
     const revision = ++fetchRevision.current;
@@ -343,7 +353,7 @@ export const MessageListView: React.FC = () => {
   const effectiveDefaultSendCategoryId = defaultSendCategoryId ?? defaultCategory?.id ?? null;
   const selectedScopeIsAll = !agenda && !showScratchpad && !showCollections && selectedCategoryId === ALL_CATEGORY_ID;
   const selectedCategory = agenda||showCollections ? undefined : categories.find(category => category.id === selectedCategoryId);
-  const heading = agenda&&c?l(c.range):showScratchpad ? t('scratch.title') : showCollections ? t('collections.title') : selectedScopeIsAll ? t('common.all') : selectedCategory?.isDefault ? t('message_category.default_badge') : selectedCategory?.name;
+  const heading = agenda&&c?l(c.range === 'all' ? 'agenda' : c.range):showScratchpad ? t('scratch.title') : showCollections ? t('collections.title') : selectedScopeIsAll ? t('common.all') : selectedCategory?.isDefault ? t('message_category.default_badge') : selectedCategory?.name;
   const activeSendCategoryId = agenda?(filter===ALL_CATEGORY_ID?effectiveDefaultSendCategoryId:filter):showCollections ? (collectionCategory === ALL_CATEGORY_ID ? defaultCategory?.id : collectionCategory) : selectedScopeIsAll ? effectiveDefaultSendCategoryId : selectedCategoryId;
   const composerScope = agenda?`agenda:${filter}`:showCollections ? `collection:${collectionCategory}` : selectedCategoryId;
   const listScope = showScratchpad ? null : JSON.stringify([token, composerScope]);
@@ -762,8 +772,8 @@ export const MessageListView: React.FC = () => {
               <Check className="category-selection-check" size={13} aria-hidden="true" />
             </button>
             {c&&<button className={`category-chip category-top-level ${agenda?'active':''}`} aria-pressed={agenda} onClick={()=>{setShowCollections(false);setShowScratchpad(false);setDrawerOpen(false);setSearchTarget(null);setAgenda(true);}}>
-              <CalendarDays size={16}/>{l(c.range)}
-              {!!dueRows.length&&<span className={'agenda-pill '+(dueRows.some(x=>late(x.deadline!,schedule.now))?'late':'')}>{dueRows.length}</span>}
+              <CalendarDays size={16}/>{l(c.range === 'all' ? 'agenda' : c.range === 'overdue' ? 'sidebarOverdue' : c.range)}
+              {!!dueRows.length&&<span className="category-todo-badge agenda-count"><span className={'agenda-pill '+(dueRows.some(x=>late(x.deadline!,schedule.now))?'late':'')}>{dueRows.length}</span></span>}
             </button>}
             <button className={`category-chip category-top-level ${showScratchpad ? 'active' : ''}`} aria-pressed={showScratchpad} onClick={()=>{requestNoteFocus(value=>value+1);setScratchpadMounted(true);setAgenda(false);setShowScratchpad(true);setScratchSearch(undefined);setDrawerOpen(false);setSearchTarget(null);}}>
               <NotebookPen size={16} aria-hidden="true"/>{t('scratch.title')}
@@ -796,6 +806,14 @@ export const MessageListView: React.FC = () => {
                 <span className="category-name" title={category.isDefault ? undefined : category.name}>
                   {category.isDefault ? t('message_category.default_badge', 'Default') : category.name}
                 </span>
+                {c?.scheduleBadge && dueCounts.categories[category.id] > 0 && (
+                  <span className={'category-agenda-count' + (overdueCategories.has(category.id) ? ' late' : '')}
+                    role="img" aria-label={l('agenda') + ' ' + dueCounts.categories[category.id] +
+                      (overdueCategories.has(category.id) ? ' · ' + l('includesLate') : '')}
+                    title={c.range === 'all' ? l('agenda') : l(c.range)}>
+                    {formatTodoBadgeCount(dueCounts.categories[category.id])}
+                  </span>
+                )}
                 <CategoryTodoBadge count={todoCountByCategoryId[category.id] ?? 0} />
               </button>
             ))}
@@ -830,7 +848,11 @@ export const MessageListView: React.FC = () => {
               {compact ? <button type="button" className="mobile-category-trigger" onClick={()=>setDrawerOpen(true)} aria-haspopup="dialog" aria-expanded={drawerOpen} aria-label={t('message_category.section_title')+' · '+heading}>
                 <PanelLeft size={19} aria-hidden="true"/>{!showScratchpad && selectedCategory && <i style={categoryStyle(selectedCategory.colorHex,selectedCategory.color)} aria-hidden="true" />}{!agenda&&<strong>{heading}</strong>}
               </button> : agenda?null:heading}
-              {agenda&&c&&<select className="agenda-select" aria-label={l('agenda')} value={c.range} onChange={e=>void schedule.change({range:e.target.value as typeof c.range})}>{ranges.map(k=><option key={k} value={k}>{l(k)}</option>)}</select>}
+              {agenda&&c&&<span className="agenda-select">
+                <SettingsSelect align="start" label={l('agenda')} value={c.range} triggerLabel={heading}
+                  options={ranges.map(value=>({value,label:l(value)}))}
+                  onChange={range=>void schedule.change({range})}/>
+              </span>}
             </h1>
             <span id="scratch-header-time" hidden={!showScratchpad}/>
             {agenda&&c?<>

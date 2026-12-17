@@ -355,11 +355,12 @@ app.get('/messages/schedule',auth,async(req,res,next)=>{
 });
 app.patch('/messages/schedule',auth,async(req,res,next)=>{
  try{
-  const patch=settingsSchema.partial().safeParse(req.body);
+  const patch=settingsSchema.partial().extend({inheritScheduleBadge:z.literal(true).optional()}).safeParse(req.body);
   if(!patch.success)return res.status(400).json({error:'invalid_schedule'});
   const id=getUserId(req);
   if(patch.data.smart&&!(await buildAccessStatus(id)).isUnlimited)return res.status(403).json({error:'pro_required'});
-  const result=await saveSettings(id,patch.data);
+  const {inheritScheduleBadge,...settings}=patch.data;
+  const result=await saveSettings(id,settings,inheritScheduleBadge);
   notifyOtherDevices(id).catch(()=>{});
   res.json(result);
  }catch(error){next(error);}
@@ -1138,6 +1139,7 @@ app.post('/me/push-token', auth, async (req, res) => {
     const parsed = z.object({
         token: z.string().regex(/^[0-9a-fA-F]{64,256}$/),
         badgeMode:z.enum(['all','schedule','off']).optional(),
+        followAccountBadge:z.boolean().optional(),
         platform: z.enum(['ios', 'macos']).default('ios'),
         apnsEnvironment: z.enum(['production', 'sandbox']).optional(),
         topic: z.string().min(1).max(200).optional(),
@@ -1155,7 +1157,8 @@ app.post('/me/push-token', auth, async (req, res) => {
         id: uuidv4(),
         userId,
         platform: parsed.data.platform,
-        token: normalizedToken,badgeMode:parsed.data.badgeMode,
+        token: normalizedToken,
+        badgeMode: parsed.data.followAccountBadge && parsed.data.badgeMode !== 'off' ? 'account' : parsed.data.badgeMode,
         apnsEnvironment: parsed.data.apnsEnvironment ?? 'production',
         topic: parsed.data.topic,
         now,
@@ -1175,10 +1178,13 @@ async function notifyOtherDevices(userId: string, authHeader?: string): Promise<
     const tokens = await listActiveDevicePushTokens(userId);
     if (tokens.length === 0) return;
 
+    const calendar = tokens.some(t => t.badgeMode === 'account' || t.badgeMode === 'schedule')
+        ? await scheduleFor(userId) : undefined;
+    const accountMode = calendar?.scheduleBadge ? 'schedule' : 'all';
     for(const mode of ['all','schedule','off']){
-    const targets=tokens.filter(t=>(t.badgeMode??'all')===mode);
+    const targets=tokens.filter(t=>(t.badgeMode === 'account' ? accountMode : t.badgeMode ?? 'all')===mode);
     if(!targets.length)continue;
-    const badge=mode==='off'?0:mode==='schedule'?await scheduleCount(userId,await scheduleFor(userId)):await getUnclearedCount(userId);
+    const badge=mode==='off'?0:mode==='schedule'?await scheduleCount(userId,calendar!):await getUnclearedCount(userId);
 
     await apnsProvider.send(
         {

@@ -1,6 +1,7 @@
+import { DeadlineCalendar } from './DeadlineCalendar';
 import { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CalendarDays } from 'lucide-react';
+import { CalendarDays, Info, X } from 'lucide-react';
 import { api, type SyncaMessage } from '../api/client';
 import './Schedule.css';
 
@@ -10,6 +11,7 @@ const labels = {
   week: ['本周', '本週', 'This week'],
   nextWeek: ['下周', '下週', 'Next week'],
   month: ['本月', '本月', 'This month'],
+  sidebarOverdue: ['逾期', '逾期', 'Overdue'],
   overdue: ['已逾期', '已逾期', 'Overdue'],
   all: ['全部日程', '全部日程', 'All scheduled'],
   agenda: ['日程', '日程', 'Schedule'],
@@ -17,15 +19,26 @@ const labels = {
   remove: ['移除截止时间', '移除截止時間', 'Remove deadline'],
   apply: ['确定', '確定', 'Apply'],
   cancel: ['取消', '取消', 'Cancel'],
-  friday: ['本周五结束', '本週五結束', 'End week on Friday'],
+  weekEnd: ['每周结束于', '每週結束於', 'End of week'],
+  friday: ['周五', '週五', 'Friday'],
+  sunday: ['周日', '週日', 'Sunday'],
+  previous: ['上个月', '上個月', 'Previous month'],
+  next: ['下个月', '下個月', 'Next month'],
+  quick: ['快捷选择', '快速選擇', 'Quick dates'],
+  details: ['识别说明', '辨識說明', 'About detection'],
+  clearTime: ['清除时间', '清除時間', 'Clear time'],
   china: ['按中国大陆调休安排', '按中國大陸調休安排', 'Use mainland China workdays'],
-  smart: ['自动识别截止时间 · Pro', '自動識別截止時間 · Pro', 'Detect deadlines · Pro'],
+  smart: ['自动识别截止时间', '自動識別截止時間', 'Detect deadlines'],
   privacy: [
-    '含时间线索的新待办正文可能发送至通义千问处理',
-    '含時間線索的新待辦正文可能傳送至通義千問處理',
-    'New task text with date clues may be sent to Qwen',
+    '含时间信息的新待办正文可能发送至云端 AI，用于识别日程',
+    '含時間資訊的新待辦正文可能傳送至雲端 AI，用於識別日程',
+    'New tasks with time references may be sent to a cloud AI service to detect dates and times',
   ],
-  badge: ['仅统计当前日程', '僅統計目前日程', 'Count current schedule only'],
+  badge: ['当前日程', '目前日程', 'Current schedule'],
+  allTasks: ['全部待办', '全部待辦', 'All pending'],
+  scope: ['徽标计数范围', '徽標計數範圍', 'Badge count'],
+  includesLate: ['含逾期', '含逾期', 'Includes overdue tasks'],
+  deviceBadge: ['在此设备显示徽标', '在此裝置顯示徽標', 'Show badge on this device'],
   empty: ['这个范围内没有待办', '這個範圍內沒有待辦', 'No tasks in this range'],
   error: ['未能保存，请刷新后重试', '未能儲存，請重新整理後重試', 'Could not save, refresh and try again'],
   time: ['时间（可选）', '時間（選填）', 'Time (optional)'],
@@ -35,9 +48,10 @@ export function useLabels() {
   const i = i18n.language.startsWith('zh') ? (/Hant|TW|HK/.test(i18n.language) ? 1 : 0) : 2;
   return (name: keyof typeof labels) => labels[name][i];
 }
-export const ranges = ['today', 'tomorrow', 'week', 'nextWeek', 'month', 'overdue', 'all'] as const;
+const quickRanges = ['today', 'tomorrow', 'week', 'nextWeek', 'month'] as const;
+export const ranges = [...quickRanges, 'overdue', 'all'] as const;
 type RangeName = (typeof ranges)[number];
-export type Prefs = { range: RangeName; smart: boolean; china: boolean; friday: boolean; zone: string };
+export type Prefs = { scheduleBadge?: boolean; range: RangeName; smart: boolean; china: boolean; friday: boolean; zone: string };
 export type Schedule = Prefs & {
   today: string;
   tomorrow: string;
@@ -95,12 +109,26 @@ export function useSchedule(token: string | null | undefined, account?: string |
     if (!token || saving.current) return;
     const id = ++seq.current;
     try {
-      const data = await api.schedule();
+      let data = await api.schedule();
+      const desktop = window.syncaDesktop;
+      if (desktop && cache && id === seq.current) {
+        try {
+          const legacy = await desktop.preferences();
+          if (legacy.scheduleBadge && id === seq.current) {
+            if (data.scheduleBadge == null && localStorage.getItem(cache)) {
+              data = await api.schedule({ inheritScheduleBadge: true });
+            }
+            if (id === seq.current) await desktop.change('scheduleBadge', false);
+          }
+        } catch {
+          // Offline migration must not block loading the calendar.
+        }
+      }
       if (id === seq.current) remember(data);
     } catch {
       /* Old servers and offline launches keep the ordinary inbox available. */
     }
-  }, [token, remember]);
+  }, [token, remember, cache]);
   useEffect(() => {
     set(undefined);
     saving.current = false;
@@ -112,7 +140,7 @@ export function useSchedule(token: string | null | undefined, account?: string |
         data &&
         ranges.includes(data.range) &&
         data.bounds?.[data.range]?.length === 2 &&
-        Array.isArray(data.shortcuts) &&
+        quickRanges.every((key) => data.bounds[key]?.[1]) &&
         minute(data.zone).startsWith(data.today)
       )
         remember(data);
@@ -160,36 +188,85 @@ export function useSchedule(token: string | null | undefined, account?: string |
   return { c, now, refresh, change, error };
 }
 export const ScheduleContext = createContext<ReturnType<typeof useSchedule> | null>(null);
-export function ScheduleSettings({ pro }: { pro: boolean }) {
+export function ScheduleSettings({ pro, children }: { pro: boolean; children?: React.ReactNode }) {
   const state = useContext(ScheduleContext),
     l = useLabels();
   const c = state?.c;
-  if (!c || !state) return null;
-  const toggle = (key: 'friday' | 'smart' | 'china') => (
-    <label>
-      {l(key)}
-      <input
-        type="checkbox"
-        role="switch"
-        checked={c[key]}
-        disabled={key === 'smart' && !pro && !c.smart}
-        onChange={(e) => void state.change({ [key]: e.target.checked })}
-      />
-    </label>
-  );
+  const [details, setDetails] = useState(false);
+  if (!c || !state) return <p role="status">{l('error')}</p>;
   return (
-    <>
-      <h3>
-        {l('agenda')} · {c.zone}
-      </h3>
-      <div className="settings-pref-group">
-        {toggle('friday')}
-        {c.friday && toggle('china')}
-        {toggle('smart')}
-        <small>{l('privacy')}</small>
-        {state.error && <span role="alert">{l('error')}</span>}
+    <div className="settings-pref-group agenda-preferences">
+      <div className="settings-preference-row">
+        <span>{l('weekEnd')}</span>
+        <div role="group" aria-label={l('weekEnd')} className="agenda-week">
+          {(['friday', 'sunday'] as const).map((key) => (
+            <button
+              type="button"
+              key={key}
+              aria-pressed={c.friday === (key === 'friday')}
+              onClick={() => {
+                if (c.friday !== (key === 'friday')) void state.change({ friday: key === 'friday' });
+              }}
+            >
+              {l(key)}
+            </button>
+          ))}
+        </div>
       </div>
-    </>
+      {c.friday && (
+        <label>
+          {l('china')}
+          <input
+            type="checkbox"
+            role="switch"
+            checked={c.china}
+            onChange={(e) => void state.change({ china: e.target.checked })}
+          />
+        </label>
+      )}
+      <div className="settings-preference-row agenda-scope">
+        <span>{l('scope')}</span>
+        <div role="group" aria-label={l('scope')} className="agenda-week">
+          {(['allTasks', 'badge'] as const).map((key) => (
+            <button
+              type="button"
+              key={key}
+              aria-pressed={!!c.scheduleBadge === (key === 'badge')}
+              onClick={() => {
+                if (c.scheduleBadge !== (key === 'badge')) void state.change({ scheduleBadge: key === 'badge' });
+              }}
+            >
+              {l(key)}
+            </button>
+          ))}
+        </div>
+      </div>
+      {children}
+      <div className="settings-preference-row">
+        <span className="agenda-smart">
+          {l('smart')} <span>Pro</span>
+          <button
+            type="button"
+            aria-label={l('details')}
+            aria-expanded={details}
+            title={l('privacy')}
+            onClick={() => setDetails(!details)}
+          >
+            <Info size={15} />
+          </button>
+        </span>
+        <input
+          type="checkbox"
+          role="switch"
+          aria-label={l('smart')}
+          checked={c.smart}
+          disabled={!pro && !c.smart}
+          onChange={(e) => void state.change({ smart: e.target.checked })}
+        />
+      </div>
+      {details && <p className="agenda-info">{l('privacy')}</p>}
+      {state.error && <p role="alert">{l('error')}</p>}
+    </div>
   );
 }
 export function Due({
@@ -273,31 +350,53 @@ export function Due({
         >
           <strong>{l('due')}</strong>
           <fieldset disabled={busy}>
-            <div className="due-quick">
-              {c.shortcuts.map((d) => (
-                <button type="button" key={d} onClick={() => void submit(d + (time ? 'T' + time : ''))}>
-                  {describe(d)}
-                </button>
-              ))}
-            </div>
-            <input
-              aria-label={l('due')}
-              type="date"
+            <DeadlineCalendar
               value={day}
-              min="0001-01-01"
-              max="9999-12-31"
-              onChange={(e) => date(e.target.value)}
+              today={c.today}
+              select={date}
+              locale={i18n.language}
+              previous={l('previous')}
+              next={l('next')}
             />
-            <label>
-              {l('time')} <input type="time" value={time} onChange={(e) => clock(e.target.value)} />
-            </label>
-            {value && (
-              <button type="button" onClick={() => void submit(null)}>
-                {l('remove')}
-              </button>
-            )}
+            <div className="due-fields">
+              <label>
+                {l('time')} <input type="time" value={time} onChange={(e) => clock(e.target.value)} />
+              </label>
+              {time && (
+                <button
+                  type="button"
+                  className="due-clear-time"
+                  title={l('clearTime')}
+                  aria-label={l('clearTime')}
+                  onClick={() => clock('')}
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+            <span className="due-caption">{l('quick')}</span>
+            <div className="due-quick" lang={i18n.language}>
+              {quickRanges.map((key) => {
+                const end = c.bounds[key][1];
+                return (
+                  <button
+                    type="button"
+                    key={key}
+                    title={describe(end)}
+                    onClick={() => void submit(end + (time ? 'T' + time : ''))}
+                  >
+                    {l(key)}
+                  </button>
+                );
+              })}
+            </div>
             {failed && <div role="alert">{l('error')}</div>}
             <div className="due-end">
+              {value && (
+                <button className="due-remove" type="button" onClick={() => void submit(null)}>
+                  {l('remove')}
+                </button>
+              )}
               <button type="button" onClick={() => ref.current?.close()}>
                 {l('cancel')}
               </button>

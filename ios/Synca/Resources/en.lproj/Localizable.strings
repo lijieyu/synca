@@ -612,6 +612,7 @@
 "agenda.week" = "This week";
 "agenda.nextWeek" = "Next week";
 "agenda.month" = "This month";
+"agenda.sidebar_overdue" = "Overdue";
 "agenda.overdue" = "Overdue";
 "agenda.all" = "All scheduled";
 "agenda.time" = "Set time";
@@ -621,8 +622,16 @@
 "agenda.friday" = "End week on Friday";
 "agenda.china" = "Use mainland China workdays";
 "agenda.smart" = "Detect deadlines · Pro";
-"agenda.privacy" = "With detection on, new task text with date clues may be sent to Qwen";
+"agenda.privacy" = "With detection on, new tasks with time references may be sent to a cloud AI service to detect dates and times";
 "agenda.badge" = "Current schedule";
 "agenda.tasks" = "All pending";
 "agenda.icon" = "App icon badge";
 "agenda.off" = "Off";
+"agenda.weekEnd" = "Week ends on";
+"agenda.endFriday" = "Friday";
+"agenda.endSunday" = "Sunday";
+"agenda.scope" = "Badge count";
+"agenda.deviceBadge" = "Show badge on this device";
+"agenda.details" = "About detection";
+"agenda.includesLate" = "Includes overdue tasks";
+"agenda.scopeHint" = "Categories show scheduled and total pending counts. Red indicates overdue tasks.";

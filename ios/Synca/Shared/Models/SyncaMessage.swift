@@ -618,8 +618,38 @@ struct TaskCalendar: Codable, Equatable, Sendable {
     let shortcuts: [String]
     let bounds: [String: [String]]
     let smart, friday, china: Bool
-    static let ranges = ["today", "tomorrow", "week", "nextWeek", "month", "overdue", "all"]
-    var title: String { AppLocalization.string("agenda." + range) }
+    var scheduleBadge: Bool?
+
+    struct CategoryCount: Equatable, Sendable {
+        var count = 0
+        var overdue = false
+    }
+
+    func categoryCounts(in pendingRows: [SyncaMessage], now: String) -> [String: CategoryCount] {
+        guard scheduleBadge == true else { return [:] }
+        var result = [String: CategoryCount]()
+        for row in pendingRows {
+            guard let id = row.categoryId, let deadline = row.deadline else { continue }
+            result[id, default: CategoryCount()].count += 1
+            if late(deadline, now: now) { result[id]?.overdue = true }
+        }
+        return result
+    }
+
+    static let quickRanges = ["today", "tomorrow", "week", "nextWeek", "month"]
+    static let ranges = quickRanges + ["overdue", "all"]
+    func quickDeadline(_ key: String, time: Date?) -> String? {
+        guard let end = bounds[key]?.last, !end.isEmpty else { return nil }
+        guard let time else { return end }
+        return end + String(Self.format(true).string(from: time).suffix(6))
+    }
+    var title: String { AppLocalization.string(range == "all" ? "agenda.title" : "agenda." + range) }
+    var sidebarTitle: String {
+        switch range {
+        case "overdue": return AppLocalization.string("agenda.sidebar_overdue")
+        default: return title
+        }
+    }
     var defaultDate: String? {
         switch range {
         case "all": return today

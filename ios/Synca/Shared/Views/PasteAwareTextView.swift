@@ -9,13 +9,14 @@ struct PasteAwareTextView: UIViewRepresentable {
     static let maximumHeight: CGFloat = 150
     @Binding var text: String
     @Binding var height: CGFloat
+    @Binding var editing: Bool
     let isSending: Bool
     let onImagePaste: @MainActor @Sendable (Result<[Data], Error>) -> Void
     let onFilePaste: @MainActor @Sendable (PendingFileUpload) async -> Void
     let onSubmit: () -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(text: $text, height: $height, onImagePaste: onImagePaste, onFilePaste: onFilePaste, onSubmit: onSubmit)
+        Coordinator(text: $text, height: $height, editing: $editing, onImagePaste: onImagePaste, onFilePaste: onFilePaste, onSubmit: onSubmit)
     }
 
     func makeUIView(context: Context) -> UITextView {
@@ -80,9 +81,15 @@ struct PasteAwareTextView: UIViewRepresentable {
         let onFilePaste: @MainActor @Sendable (PendingFileUpload) async -> Void
         let onSubmit: () -> Void
 
-        init(text: Binding<String>, height: Binding<CGFloat>, onImagePaste: @escaping @MainActor @Sendable (Result<[Data], Error>) -> Void, onFilePaste: @escaping @MainActor @Sendable (PendingFileUpload) async -> Void, onSubmit: @escaping () -> Void) {
+        @Binding var editing: Bool
+
+        func textViewDidBeginEditing(_ textView: UITextView) { editing = true }
+        func textViewDidEndEditing(_ textView: UITextView) { editing = false }
+
+        init(text: Binding<String>, height: Binding<CGFloat>, editing: Binding<Bool>, onImagePaste: @escaping @MainActor @Sendable (Result<[Data], Error>) -> Void, onFilePaste: @escaping @MainActor @Sendable (PendingFileUpload) async -> Void, onSubmit: @escaping () -> Void) {
             _text = text
             _height = height
+            _editing = editing
             self.onImagePaste = onImagePaste
             self.onFilePaste = onFilePaste
             self.onSubmit = onSubmit

@@ -7,6 +7,8 @@ import AppKit
 
 struct ImagePreviewView: View {
     let messages: [SyncaMessage]
+    private let draftImages: [Data]
+    private var pageCount: Int { draftImages.isEmpty ? messages.count : draftImages.count }
     @ObservedObject private var syncManager = SyncManager.shared
     @State private var currentIndex: Int
     var onDelete: ((String) -> Void)? = nil
@@ -37,9 +39,16 @@ struct ImagePreviewView: View {
     }
 
     init(messages: [SyncaMessage], initialIndex: Int, onDelete: ((String) -> Void)? = nil) {
+        self.draftImages = []
         self.messages = messages
         self._currentIndex = State(initialValue: initialIndex)
         self.onDelete = onDelete
+    }
+
+    init(draftImages: [Data], initialIndex: Int) {
+        self.messages = []
+        self.draftImages = draftImages
+        self._currentIndex = State(initialValue: initialIndex)
     }
 
     var body: some View {
@@ -52,9 +61,15 @@ struct ImagePreviewView: View {
                 let size = geometry.size
                 
                 HStack(spacing: 0) {
-                    ForEach(0..<messages.count, id: \.self) { index in
+                    ForEach(0..<pageCount, id: \.self) { index in
                         Group {
-                            if abs(index - currentIndex) <= 1, !messages[index].isAttachmentExpired,
+                            if abs(index - currentIndex) > 1 {
+                                Color.clear
+                            } else if !draftImages.isEmpty {
+                                DraftPage(data: draftImages[index]) { image in
+                                    zoomableImage(image)
+                                }
+                            } else if !messages[index].isAttachmentExpired,
                                let urlString = messages[index].imageUrl, let url = URL(string: urlString) {
                                 imagePage(url: url, size: size)
                             } else {
@@ -110,37 +125,7 @@ struct ImagePreviewView: View {
         CachedAsyncImage(url: url, maximumPixelSize: 4096, onSuccess: nil) { phase in
             switch phase {
             case .success(let image):
-                image
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .scaleEffect(scale)
-                    .offset(x: offset.width + dragOffset.width, y: offset.height + dragOffset.height)
-                    #if os(iOS)
-                    .gesture(
-                        MagnificationGesture()
-                            .onChanged { value in
-                                scale = lastScale * value
-                            }
-                            .onEnded { _ in
-                                lastScale = scale
-                                if scale < 1.0 { resetZoom() }
-                            }
-                    )
-                    #endif
-                    #if os(iOS)
-                    .onTapGesture {
-                        withAnimation { dismiss() } // Click to close as requested
-                    }
-                    #endif
-                    .onTapGesture(count: 2) {
-                        if scale > 1.0 { resetZoom() }
-                        else { 
-                            withAnimation(.spring()) {
-                                scale = 2.5
-                                lastScale = 2.5
-                            }
-                        }
-                    }
+                zoomableImage(image)
                     .contextMenu {
                         contextMenuItems(url: url)
                     }
@@ -152,6 +137,69 @@ struct ImagePreviewView: View {
             @unknown default: EmptyView()
             }
         }
+    }
+
+    private struct DraftPage<Content: View>: View {
+        let data: Data
+        let content: (Image) -> Content
+        @State private var decoded: CGImage?
+        @State private var failed = false
+
+        var body: some View {
+            Group {
+                if let decoded {
+                    content(Image(decorative: decoded, scale: 1))
+                } else if failed {
+                    Text("image_preview.load_failed").foregroundStyle(.white)
+                } else {
+                    ProgressView().tint(.white)
+                }
+            }
+            .task {
+                guard decoded == nil else { return }
+                let data = data
+                let image = await Task.detached(priority: .userInitiated) {
+                    try? ImageCache.thumbnail(from: data, maximumPixelSize: 4096)
+                }.value
+                guard !Task.isCancelled else { return }
+                decoded = image
+                failed = image == nil
+            }
+        }
+    }
+
+    private func zoomableImage(_ image: Image) -> some View {
+        image
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .scaleEffect(scale)
+            .offset(x: offset.width + dragOffset.width, y: offset.height + dragOffset.height)
+            #if os(iOS)
+            .gesture(
+                MagnificationGesture()
+                    .onChanged { value in
+                        scale = lastScale * value
+                    }
+                    .onEnded { _ in
+                        lastScale = scale
+                        if scale < 1.0 { resetZoom() }
+                    }
+            )
+            #endif
+            #if os(iOS)
+            .onTapGesture {
+                withAnimation { dismiss() } // Click to close as requested
+            }
+            #endif
+            .onTapGesture(count: 2) {
+                if scale > 1.0 { resetZoom() }
+                else {
+                    withAnimation(.spring()) {
+                        scale = 2.5
+                        lastScale = 2.5
+                    }
+                }
+            }
     }
 
     @ViewBuilder
@@ -180,8 +228,8 @@ struct ImagePreviewView: View {
             // Top Bar
             VStack {
                 HStack {
-                    if messages.count > 1 {
-                        Text("\(currentIndex + 1) / \(messages.count)")
+                    if pageCount > 1 {
+                        Text("\(currentIndex + 1) / \(pageCount)")
                             .font(.subheadline.bold())
                             .foregroundStyle(.white)
                             .padding(.horizontal, 12)
@@ -199,6 +247,8 @@ struct ImagePreviewView: View {
                             .overlay(Circle().stroke(.white.opacity(0.2), lineWidth: 0.5))
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(Text("common.close"))
+                    .accessibilityIdentifier("image-preview-close")
                     .padding(20)
                     #if os(macOS)
                     .keyboardShortcut("w", modifiers: .command)
@@ -215,7 +265,7 @@ struct ImagePreviewView: View {
                         .padding(.leading, 20)
                 }
                 Spacer()
-                if currentIndex < messages.count - 1 {
+                if currentIndex < pageCount - 1 {
                     navButton(icon: "chevron.right") { nextImage() }
                         .padding(.trailing, 20)
                 }
@@ -225,7 +275,7 @@ struct ImagePreviewView: View {
             // Bottom Toolbar
             VStack {
                 Spacer()
-                if let urlString = messages[currentIndex].imageUrl, let url = URL(string: urlString) {
+                if messages.indices.contains(currentIndex), let urlString = messages[currentIndex].imageUrl, let url = URL(string: urlString) {
                     HStack(spacing: 12) {
                         Button { copyImage(from: url) } label: {
                             Label("common.copy", systemImage: "doc.on.doc")
@@ -332,7 +382,7 @@ struct ImagePreviewView: View {
                     }
                 } else {
                     let threshold = size.width / 5
-                    if (value.translation.width < -threshold) && currentIndex < messages.count - 1 {
+                    if (value.translation.width < -threshold) && currentIndex < pageCount - 1 {
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                             currentIndex += 1
                         }
@@ -372,7 +422,7 @@ struct ImagePreviewView: View {
     }
 
     private func nextImage() {
-        if currentIndex < messages.count - 1 {
+        if currentIndex < pageCount - 1 {
             withAnimation { currentIndex += 1; resetZoom() }
         }
     }

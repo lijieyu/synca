@@ -1427,22 +1427,43 @@ struct DeadlineEditor: View {
             catch { failed = true; busy = false }
         }
     }
+    private func shortcut(_ key: String) -> some View {
+        Button {
+            if let deadline = calendar.quickDeadline(key, time: timed ? date : nil) {
+                submit(deadline)
+            }
+        } label: {
+            Text(AppLocalization.string("agenda." + key))
+                .fixedSize(horizontal: true, vertical: false)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .disabled(calendar.quickDeadline(key, time: nil) == nil)
+    }
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    ForEach(calendar.shortcuts, id: \.self) { day in
-                        Button(calendar.label(day, now: "")) {
-                            let suffix = timed ? String(TaskCalendar.format(true).string(from: date).suffix(6)) : ""
-                            submit(day + suffix)
-                        }
-                    }
-                }
                 Section {
                     DatePicker("agenda.due", selection: $date, displayedComponents: .date)
                     Toggle("agenda.time", isOn: $timed)
                     if timed { DatePicker("agenda.time", selection: $date, displayedComponents: .hourAndMinute) }
                 } footer: { Text(calendar.zone) }
+                Section {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) {
+                            ForEach(TaskCalendar.quickRanges, id: \.self) { key in
+                                shortcut(key).frame(minWidth: 44)
+                            }
+                        }
+                        VStack(spacing: 4) {
+                            ForEach(TaskCalendar.quickRanges, id: \.self) { key in
+                                shortcut(key)
+                            }
+                        }
+                    }
+                    .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
+                }
                 if value != nil {
                     Button("agenda.remove", role: .destructive) { submit(nil) }
                 }

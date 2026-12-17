@@ -10,9 +10,11 @@ export const deadlineSchema = z
   .union([z.iso.date(), z.iso.datetime({ local: true, precision: -1 }).refine((s) => s.length === 16)])
   .describe('YYYY-MM-DD or YYYY-MM-DDTHH:mm in account local time. A date alone lasts through that day.');
 export const ranges = ['today', 'tomorrow', 'week', 'nextWeek', 'month', 'overdue', 'all'] as const;
+const defaultRange = 'all' as const;
 export const settingsSchema = z
   .object({
     range: z.enum(ranges),
+    scheduleBadge: z.boolean().optional(),
     friday: z.boolean(),
     china: z.boolean(),
     smart: z.boolean(),
@@ -143,7 +145,7 @@ export async function scheduleFor(userId: string, zone?: string, now = new Date(
       digits(Math.floor(Math.abs(offset) / 60) % 60);
     return calendar(
       {
-        range: 'today',
+        range: defaultRange,
         friday: false,
         china: false,
         smart: false,
@@ -153,7 +155,7 @@ export async function scheduleFor(userId: string, zone?: string, now = new Date(
     );
   }
   const initial: Settings = {
-    range: 'today',
+    range: defaultRange,
     friday: false,
     china: zone === 'Asia/Shanghai',
     smart: false,
@@ -167,7 +169,7 @@ export async function scheduleFor(userId: string, zone?: string, now = new Date(
     result.numAffectedRows === 1n ? initial : settingsSchema.parse(JSON.parse((await read())!.config));
   return calendar(config, now);
 }
-export async function saveSettings(userId: string, patch: Partial<Settings>) {
+export async function saveSettings(userId: string, patch: Partial<Settings>, inheritScheduleBadge = false) {
   await db.transaction().execute(async (trx) => {
     const row = (
       await sql<{ config: string }>`SELECT config FROM schedule_settings WHERE user_id=${userId}`.execute(trx)
@@ -176,7 +178,7 @@ export async function saveSettings(userId: string, patch: Partial<Settings>) {
       ...(row
         ? JSON.parse(row.config)
         : {
-            range: 'today',
+            range: defaultRange,
             friday: false,
             china: patch.zone === 'Asia/Shanghai',
             smart: false,
@@ -184,6 +186,8 @@ export async function saveSettings(userId: string, patch: Partial<Settings>) {
           }),
       ...patch,
     });
+    // A legacy device must never overwrite an explicit choice made on another client.
+    if (inheritScheduleBadge && config.scheduleBadge === undefined) config.scheduleBadge = true;
     await sql`INSERT INTO schedule_settings(user_id,config) VALUES(${userId},${JSON.stringify(config)})
    ON CONFLICT(user_id) DO UPDATE SET config=excluded.config`.execute(trx);
   });

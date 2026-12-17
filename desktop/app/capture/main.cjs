@@ -6,16 +6,25 @@ const {isCaptureDocument}=require('./trusted-document.cjs');
 const {captureShortcut}=require('./shortcut.cjs');
 const {acquireCaptureFrames}=require('./frames.cjs');
 const {createCapturePreferences}=require('./preferences.cjs');
+const {saveOptions,returnAfterSave}=require('./save.cjs');
 const DEFAULT=captureShortcut(process.platform);
 function language(){const value=app.getLocale().toLowerCase();return /zh-(tw|hk|hant)/.test(value)?'zh-Hant':value.startsWith('zh')?'zh':'en';}
-async function windowBounds(){
+async function windowBounds(session){
  let result;
  if(process.platform==='darwin'){
   const helper=path.join(process.resourcesPath,'native','synca-window-bounds');
   const {stdout}=await execute(helper,[],{timeout:5000,maxBuffer:1024*1024});result=JSON.parse(stdout);
  }else{
   const helper=path.join(process.resourcesPath,'native','synca-window-bounds.exe');
-  const {stdout}=await execute(helper,[],{timeout:5000,maxBuffer:1024*1024,windowsHide:true});result=JSON.parse(stdout);
+  const {stdout}=await execute(helper,session?['--capture']:[],{timeout:5000,maxBuffer:1024*1024,windowsHide:true});
+  result=JSON.parse(stdout);
+  if(session&&!Array.isArray(result)){
+   const {handle,pid,windows}=result;
+   if(pid&&pid!==process.pid&&/^[0-9]+$/.test(handle)){
+    session.restore=()=>execute(helper,['--return-focus',String(process.pid),handle,String(pid)],{timeout:1000,windowsHide:true});
+   }
+   result=windows;
+  }
  }
  if(!Array.isArray(result))throw Error('Window enumeration unavailable');
  return result.filter(r=>['x','y','width','height'].every(key=>Number.isFinite(r[key]))&&r.width>0&&r.height>0).map(r=>process.platform==='win32'?screen.screenToDipRect(null,{x:r.x,y:r.y,width:r.width,height:r.height}):r);
@@ -100,10 +109,13 @@ function installCapture(mainWindow,cfg,services={}){
    for(const [id,entry] of pool)if(!displays.some(d=>d.id===id)){entry.window.destroy();pool.delete(id);}
    const reused=displays.every(d=>pool.has(d.id));
    const entries=displays.map(getOverlay);state={entries,finishing:false};active=state;
+   if(process.platform==='darwin'&&!services.configureWindow){
+    state.restore=require(path.join(process.resourcesPath,'native','synca-capture-window.node')).rememberFocus();
+   }
    let frameMs=0,windowMs=0;
    const [preference,frames,,scrollAllowed]=await withTimeout(Promise.all([
     mainWindow.webContents.executeJavaScript('localStorage.getItem("synca.language")').catch(()=>null),
-    acquireCaptureFrames(displays,{nativeCapture:process.platform==='darwin'&&!services.sources?require(path.join(process.resourcesPath,'native','synca-screen-capture.node')):undefined,getWindows:services.windows??windowBounds,getSources:services.sources??(options=>desktopCapturer.getSources(options))}).then(value=>{frameMs=Date.now()-begun;return value;}),
+    acquireCaptureFrames(displays,{nativeCapture:process.platform==='darwin'&&!services.sources?require(path.join(process.resourcesPath,'native','synca-screen-capture.node')):undefined,getWindows:services.windows??(()=>windowBounds(state)),getSources:services.sources??(options=>desktopCapturer.getSources(options))}).then(value=>{frameMs=Date.now()-begun;return value;}),
     Promise.all(entries.map(entry=>entry.loaded)).then(()=>{windowMs=Date.now()-begun;}),
     canScrollCapture(),
    ]),12000,'Capture preparation timeout');
@@ -196,7 +208,7 @@ function installCapture(mainWindow,cfg,services={}){
   if(active.owner&&active.owner!==entry)return{error:true};validateSelection(value,entry.display);
   if(value.marks.length||value.rect.width<32||value.rect.height<64)return{error:true};
   const display=screen.getAllDisplays().find(item=>JSON.stringify(item.bounds)===JSON.stringify(entry.display));if(!display)return{error:true};
-  const args={rect:value.rect,display:entry.display,displayId:display.id,language:activeLanguage};
+  const args={rect:value.rect,display:entry.display,displayId:display.id,language:activeLanguage,restore:state.restore};
   cancel();
   try{scrolling??=require('./scroll-capture.cjs').installScrollingCapture({preferences,services:services.scrolling});await scrolling.start(args);return{ok:true};}catch(error){await report(error);return{error:true};}
  });
@@ -213,11 +225,14 @@ function installCapture(mainWindow,cfg,services={}){
    if(value.action==='copy'){await (services.clipboard??clipboard).write([new ClipboardItem({'image/png':new Blob([image.toPNG()],{type:'image/png'})})]);cancel();return{ok:true};}
    releaseEscape(); // The native save dialog must receive Escape itself.
    for(const item of state.entries)item.window.setAlwaysOnTop(false);
-   const result=await (services.dialog??dialog).showSaveDialog(entry.window,{defaultPath:path.join(preferences.directory(),`Synca-${new Date().toISOString().replace(/[:.]/g,'-')}.png`),filters:[{name:'PNG',extensions:['png']}]});
+   const options=await saveOptions(preferences.directory(),activeLanguage,false);
+   if(active!==state)return{cancelled:true};
+   const result=await (services.dialog??dialog).showSaveDialog(entry.window,options);
    if(active!==state||result.canceled||!result.filePath)return{cancelled:true};
    await fs.writeFile(result.filePath,image.toPNG());
    // Only successful writes update this preference; a cancelled dialog never changes it.
    try{preferences.update({saveDirectory:path.dirname(result.filePath)});}catch(error){console.warn('[capture] save directory preference failed',error?.code??'unknown');}
+   if(active===state)await returnAfterSave(state.restore);
    if(active===state)cancel();return{ok:true};
   }catch(error){console.warn('[capture] finish failed',error?.message??'unknown');return{error:true};}finally{state.finishing=false;if(active===state){for(const item of state.entries)if(!item.window.isDestroyed())item.window.setAlwaysOnTop(true,'screen-saver');focusEntry(entry);captureEscape();}}
  });
@@ -227,6 +242,6 @@ function installCapture(mainWindow,cfg,services={}){
   if(mainWindow.webContents.getURL?.()&&!mainWindow.webContents.isLoadingMainFrame())void prepareOverlays();
   else mainWindow.webContents.once?.('did-finish-load',prepareOverlays);
  }
- return{start,prepareShortcutReset,get registeredShortcut(){return shortcutError ? undefined : shortcut;}};
+ return{start,prepareShortcutReset,get active(){return Boolean(active||scrolling?.active);},get registeredShortcut(){return shortcutError ? undefined : shortcut;}};
 }
 module.exports={installCapture,windowBounds};

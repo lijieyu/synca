@@ -77,26 +77,46 @@ struct CompositionDraft {
 struct CompositionDraftImages: View {
     let items: [CompositionDraft.Item]
     let onRemove: (Int) -> Void
+    private struct Preview: Identifiable {
+        let id: UUID
+        let images: [Data]
+        let index: Int
+    }
+    @State private var preview: Preview?
     var body: some View {
         if !items.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                        CompositionDraftThumbnail(item: item)
-                            .overlay(alignment: .topTrailing) {
-                                Button { onRemove(index) } label: {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .symbolRenderingMode(.palette).foregroundStyle(.white, .black.opacity(0.75))
-                                        .frame(width: 44, height: 44, alignment: .topTrailing)
-                                        .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("staged-image-remove-" + item.id.uuidString)
-                                .accessibilityLabel(Text("message_edit.remove_image"))
-                                .accessibilityValue(Text("\(index + 1) / \(items.count)"))
+                        Button {
+                            preview = Preview(id: item.id, images: items.map(\.data), index: index)
+                        } label: {
+                            CompositionDraftThumbnail(item: item)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text("scratch.preview"))
+                        .accessibilityValue(Text("\(index + 1) / \(items.count)"))
+                        .accessibilityIdentifier("staged-image-preview-" + item.id.uuidString)
+                        .padding(.top, 16)
+                        .padding(.trailing, 16)
+                        .overlay(alignment: .topTrailing) {
+                            Button { onRemove(index) } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .symbolRenderingMode(.palette).foregroundStyle(.white, .black.opacity(0.75))
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("staged-image-remove-" + item.id.uuidString)
+                            .accessibilityLabel(Text("message_edit.remove_image"))
+                            .accessibilityValue(Text("\(index + 1) / \(items.count)"))
+                        }
                     }
                 }
+            }
+            .fullScreenCover(item: $preview) { page in
+                ImagePreviewView(draftImages: page.images, initialIndex: page.index)
             }
         }
     }

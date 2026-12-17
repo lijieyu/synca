@@ -25,9 +25,13 @@ api.getMyProfile=async()=>{const free=new URLSearchParams(location.search).get('
 if(new URLSearchParams(location.search).has('agenda')){
   let range: Awaited<ReturnType<typeof api.schedule>>['range']='today';
   const today='2026-12-17',tomorrow='2026-12-18';
+  let scheduleBadge:boolean|undefined;
+  let friday=false,china=true,smart=false;
   api.schedule=async patch=>{
+    scheduleBadge=patch?.scheduleBadge??scheduleBadge??patch?.inheritScheduleBadge;
+    friday=patch?.friday??friday;china=patch?.china??china;smart=patch?.smart??smart;
     range=patch?.range??range;
-    return {today,tomorrow,range,smart:false,friday:false,china:true,zone:'Asia/Shanghai',
+    return {today,tomorrow,range,scheduleBadge,smart,friday,china,zone:'Asia/Shanghai',
       shortcuts:[today,tomorrow,'2026-12-21'],bounds:{today:['',today],tomorrow:[tomorrow,tomorrow],week:['','2026-12-20'],month:['','2026-12-31'],nextWeek:['2026-12-21','2026-12-27'],overdue:['',today],all:['','9999-12-31']}};
   };
   records[0].deadline='2026-12-16T18:00';records[1].deadline=today;records[2].deadline=tomorrow;

@@ -3,7 +3,9 @@ import { Check, ChevronDown } from 'lucide-react';
 import './SettingsSelect.css';
 
 type Option<T> = { value: T; label: string };
-export function SettingsSelect<T extends string>({ label, value, options, onChange }: {
+export function SettingsSelect<T extends string>({ label, value, options, onChange, triggerLabel, align = 'end' }: {
+  triggerLabel?: string;
+  align?: 'start' | 'end';
   label: string; value: T; options: Option<T>[]; onChange: (value: T) => void;
 }) {
   const id = useId();
@@ -24,7 +26,7 @@ export function SettingsSelect<T extends string>({ label, value, options, onChan
       const above = rect.top - 14;
       const up = below < height && above > below;
       panel.style.maxHeight = `${Math.max(40, up ? above : below)}px`;
-      panel.style.left = `${Math.max(8, Math.min(rect.right - panel.offsetWidth, innerWidth - panel.offsetWidth - 8))}px`;
+      panel.style.left = `${Math.max(8, Math.min(align === 'start' ? rect.left : rect.right - panel.offsetWidth, innerWidth - panel.offsetWidth - 8))}px`;
       panel.style.top = `${up ? rect.top - panel.offsetHeight - 6 : rect.bottom + 6}px`;
     };
     position();
@@ -41,7 +43,7 @@ export function SettingsSelect<T extends string>({ label, value, options, onChan
       document.removeEventListener('pointerdown', outside);
       document.removeEventListener('scroll', position, true);
     };
-  }, [open]);
+  }, [open, align]);
   return <div className="settings-select" ref={root} data-select-open={open || undefined}
     onKeyDown={event => {
       if (event.key === 'Escape' && open) { event.preventDefault(); event.stopPropagation(); close(true); }
@@ -65,7 +67,7 @@ export function SettingsSelect<T extends string>({ label, value, options, onChan
     }}>
     <button ref={trigger} type="button" className="settings-select-trigger" role="combobox" aria-label={label}
       aria-expanded={open} aria-haspopup="listbox" aria-controls={id} onClick={() => setOpen(!open)}>
-      <span>{options.find(option => option.value === value)?.label}</span><ChevronDown size={15} aria-hidden="true"/>
+      <span>{triggerLabel ?? options.find(option => option.value === value)?.label}</span><ChevronDown size={15} aria-hidden="true"/>
     </button>
     {open && <div ref={menu} id={id} role="listbox" aria-label={label} popover="manual" className="settings-select-options">
       {options.map(option => <button type="button" key={option.value} role="option" tabIndex={-1} aria-selected={value === option.value}

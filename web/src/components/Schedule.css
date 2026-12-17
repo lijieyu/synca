@@ -1,5 +1,4 @@
 .due-chip,
-.agenda-select,
 .due-dialog button,
 .due-dialog input {
   border: 0;
@@ -34,12 +33,21 @@
 }
 .due-chip:hover,
 .due-dialog button:hover,
-.agenda-select:hover {
+.agenda-select .settings-select-trigger:hover {
   background: var(--selection-bg);
 }
+.category-chip .category-todo-badge.agenda-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+}
 .agenda-pill {
-  margin-inline-start: auto;
-  padding: 2px 7px;
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  box-sizing: border-box;
+  padding: 2px 5px;
   border-radius: 14px;
   font: 600 12px/16px system-ui;
   color: white;
@@ -52,10 +60,99 @@
   font-weight: 600;
   font-size: 15px;
   -webkit-app-region: no-drag;
-  max-width: 135px;
+  min-width: 0;
 }
-.agenda-select option {
+.agenda-select .settings-select .settings-select-trigger {
+  min-width: 0;
+  max-width: 100%;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  letter-spacing: inherit;
+}
+.agenda-select .settings-select-trigger span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agenda-select .settings-select-trigger svg {
+  color: var(--text-secondary);
+  flex: none;
+}
+.agenda-select .settings-select-options {
+  width: 180px;
+  font: 400 14px/1.4 system-ui;
+  letter-spacing: normal;
+  -webkit-app-region: no-drag;
+}
+.agenda-select .settings-select-options button {
+  min-height: 38px;
+  padding-inline: 14px;
+}
+.agenda-select .settings-select-options svg {
+  color: var(--accent-color);
+}
+.agenda-preferences > label {
+  border-top: 1px solid var(--border-color);
+}
+.agenda-preferences > * + .settings-preference-row {
+  border-top: 1px solid var(--border-color);
+}
+.agenda-week {
+  display: flex;
+  gap: 2px;
+  border-radius: 9px;
+  background: var(--ds-tint);
+  padding: 3px;
+  flex: none;
+}
+.agenda-week button {
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-secondary);
+  min-width: 68px;
+  font: inherit;
+  font-size: 13px;
+  min-height: 29px;
+  padding-inline: 10px;
+  cursor: pointer;
+}
+.agenda-week [aria-pressed='true'] {
   background: var(--panel-bg-color);
+  color: var(--text-main);
+  box-shadow: 0 1px 4px #0002;
+  font-weight: 550;
+}
+.agenda-smart {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.agenda-smart span {
+  color: var(--accent-color);
+  font-weight: 600;
+  font-size: 11px;
+  padding: 1px 6px;
+  background: var(--selection-bg);
+  border-radius: 5px;
+}
+.agenda-smart button {
+  background: none;
+  border: 0;
+  color: var(--text-secondary);
+  padding: 5px;
+  display: grid;
+  cursor: pointer;
+}
+.agenda-info {
+  font-size: 13px;
+  color: var(--text-secondary);
+  margin: 0 0 14px;
+  line-height: 1.5;
 }
 .agenda-date {
   font-size: 13px;
@@ -66,7 +163,8 @@
   position: fixed;
   inset: 0;
   margin: auto;
-  width: min(340px, 94vw);
+  width: min(356px, 94vw);
+  box-sizing: border-box;
   max-height: 94dvh;
   padding: 20px;
   border: 1px solid var(--border-color);
@@ -86,29 +184,118 @@
   gap: 12px;
   border: 0;
   padding: 0;
-  margin: 14px 0 0;
+  margin: 8px 0 0;
   min-width: 0;
 }
-.due-dialog label,
+.due-dialog > strong {
+  font-size: 16px;
+}
+.month-nav,
+.due-fields,
+.due-fields label,
 .due-end {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  gap: 6px;
+}
+.month-nav strong,
+.due-remove {
+  margin-right: auto;
+}
+.month-nav button,
+.due-clear-time {
+  display: grid;
+  place-items: center;
+}
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  justify-items: center;
+  align-items: center;
+  row-gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.month-grid span {
+  font-size: 12px;
+  line-height: 28px;
+  color: var(--text-secondary);
+}
+.due-dialog .month-grid button {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 14px;
+}
+.month-grid button[data-other] {
+  color: color-mix(in srgb, var(--text-main) 50%, transparent);
+}
+.month-grid button[aria-current='date'] {
+  color: var(--accent-color);
+  box-shadow: inset 0 0 0 1px var(--accent-color);
+}
+.due-dialog .month-grid button[aria-pressed='true'],
+.due-end button:last-child {
+  background: var(--accent-button, var(--accent-color));
+  color: white;
+}
+.due-fields {
+  border-block: 1px solid var(--border-color);
+  padding: 8px 0;
+}
+.due-fields label {
+  flex: 1;
+  justify-content: space-between;
+}
+.due-fields input,
+.due-quick button {
+  background: var(--sidebar-bg);
+  min-height: 32px;
+  font-variant-numeric: tabular-nums;
+}
+.due-caption {
+  color: var(--text-secondary);
+  font-size: 12px;
 }
 .due-quick {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 6px;
+  margin-top: -6px;
 }
-.due-dialog button,
-.due-dialog input {
-  background: var(--sidebar-bg);
-  min-height: 38px;
-  padding: 6px 12px;
+.due-dialog .due-quick button {
+  font-size: 13px;
+  padding-inline: 3px;
 }
-.due-end button:last-child {
-  background: var(--accent-color);
-  color: white;
+.due-quick:not(:lang(zh)) {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.due-quick:not(:lang(zh)) button {
+  grid-column: span 2;
+}
+.due-quick:not(:lang(zh)) button:nth-child(n + 4) {
+  grid-column: span 3;
+}
+.due-dialog .due-quick button:hover {
+  color: var(--accent-color);
+  background: var(--selection-bg);
+}
+.due-end {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+.due-end button {
+  padding: 7px 14px;
+  font-size: 13px;
+}
+.due-end .due-remove {
+  color: var(--text-secondary);
+  padding-inline: 4px;
+}
+.due-end button:last-child:hover {
+  background: var(--accent-button, var(--accent-color));
+  filter: brightness(1.08);
 }
 @media (min-width: 640px) {
   .calm-main .input-shell > .due-chip {
@@ -127,8 +314,11 @@
   .input-shell > .due-chip:has(span) {
     color: var(--accent-color);
   }
-  .due-dialog button {
-    min-height: 44px;
+  .due-dialog {
+    padding: 14px;
+  }
+  .due-dialog button:not(.month-grid button) {
+    min-height: 40px;
   }
 }
 .calm-main .collection-heading h1:has(.agenda-select) {
@@ -172,3 +362,18 @@
 .record-edit-tools > .due-chip {
   margin-inline-end: auto;
 }
+
+.agenda-scope { flex-wrap: wrap; }
+.category-agenda-count {
+  flex: none;
+  min-width: 20px;
+  box-sizing: border-box;
+  text-align: center;
+  padding: 2px 5px;
+  font: 500 12px/16px system-ui;
+  font-variant-numeric: tabular-nums;
+  border-radius: 12px;
+  color: var(--accent-color);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.category-agenda-count.late { color: light-dark(#af323c, #ff959c); }

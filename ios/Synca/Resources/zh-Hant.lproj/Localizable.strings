@@ -612,6 +612,7 @@
 "agenda.week" = "本週";
 "agenda.nextWeek" = "下週";
 "agenda.month" = "本月";
+"agenda.sidebar_overdue" = "逾期";
 "agenda.overdue" = "已逾期";
 "agenda.all" = "全部日程";
 "agenda.time" = "指定時間";
@@ -621,8 +622,16 @@
 "agenda.friday" = "本週五結束";
 "agenda.china" = "按中國大陸調休安排";
 "agenda.smart" = "自動識別截止時間 · Pro";
-"agenda.privacy" = "開啟自動識別後，含時間線索的新待辦正文可能傳送至通義千問處理";
+"agenda.privacy" = "開啟自動識別後，含時間資訊的新待辦正文可能傳送至雲端 AI，用於識別日程";
 "agenda.badge" = "目前日程";
 "agenda.tasks" = "全部待辦";
 "agenda.icon" = "App 圖像標記";
 "agenda.off" = "關閉";
+"agenda.weekEnd" = "本週結束日";
+"agenda.endFriday" = "週五";
+"agenda.endSunday" = "週日";
+"agenda.scope" = "徽標計數範圍";
+"agenda.deviceBadge" = "在此裝置顯示徽標";
+"agenda.details" = "辨識說明";
+"agenda.includesLate" = "含逾期";
+"agenda.scopeHint" = "分類旁同時顯示日程數和待辦總數，紅色表示含逾期事項";
