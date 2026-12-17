@@ -621,7 +621,7 @@
 "agenda.friday" = "本週五結束";
 "agenda.china" = "按中國大陸調休安排";
 "agenda.smart" = "自動識別截止時間 · Pro";
-"agenda.privacy" = "開啟自動識別後，含時間線索的新待辦正文可能傳送至通義千問處理";
+"agenda.privacy" = "開啟自動識別後，含時間資訊的新待辦正文可能傳送至雲端 AI，用於識別日程";
 "agenda.badge" = "目前日程";
 "agenda.tasks" = "全部待辦";
 "agenda.icon" = "App 圖像標記";

@@ -1,3 +1,4 @@
+import { SettingsSelect } from './SettingsSelect';
 import {CalendarDays} from 'lucide-react';
 import {ScheduleContext,useLabels,agendaRows,ranges,late} from './Schedule';
 import {restoreNavigation} from '../utils/navigationState';
@@ -763,7 +764,7 @@ export const MessageListView: React.FC = () => {
             </button>
             {c&&<button className={`category-chip category-top-level ${agenda?'active':''}`} aria-pressed={agenda} onClick={()=>{setShowCollections(false);setShowScratchpad(false);setDrawerOpen(false);setSearchTarget(null);setAgenda(true);}}>
               <CalendarDays size={16}/>{l(c.range)}
-              {!!dueRows.length&&<span className={'agenda-pill '+(dueRows.some(x=>late(x.deadline!,schedule.now))?'late':'')}>{dueRows.length}</span>}
+              {!!dueRows.length&&<span className="category-todo-badge agenda-count"><span className={'agenda-pill '+(dueRows.some(x=>late(x.deadline!,schedule.now))?'late':'')}>{dueRows.length}</span></span>}
             </button>}
             <button className={`category-chip category-top-level ${showScratchpad ? 'active' : ''}`} aria-pressed={showScratchpad} onClick={()=>{requestNoteFocus(value=>value+1);setScratchpadMounted(true);setAgenda(false);setShowScratchpad(true);setScratchSearch(undefined);setDrawerOpen(false);setSearchTarget(null);}}>
               <NotebookPen size={16} aria-hidden="true"/>{t('scratch.title')}
@@ -830,7 +831,11 @@ export const MessageListView: React.FC = () => {
               {compact ? <button type="button" className="mobile-category-trigger" onClick={()=>setDrawerOpen(true)} aria-haspopup="dialog" aria-expanded={drawerOpen} aria-label={t('message_category.section_title')+' · '+heading}>
                 <PanelLeft size={19} aria-hidden="true"/>{!showScratchpad && selectedCategory && <i style={categoryStyle(selectedCategory.colorHex,selectedCategory.color)} aria-hidden="true" />}{!agenda&&<strong>{heading}</strong>}
               </button> : agenda?null:heading}
-              {agenda&&c&&<select className="agenda-select" aria-label={l('agenda')} value={c.range} onChange={e=>void schedule.change({range:e.target.value as typeof c.range})}>{ranges.map(k=><option key={k} value={k}>{l(k)}</option>)}</select>}
+              {agenda&&c&&<span className="agenda-select">
+                <SettingsSelect align="start" label={l('agenda')} value={c.range}
+                  options={ranges.map(value=>({value,label:l(value)}))}
+                  onChange={range=>void schedule.change({range})}/>
+              </span>}
             </h1>
             <span id="scratch-header-time" hidden={!showScratchpad}/>
             {agenda&&c?<>

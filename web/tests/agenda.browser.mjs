@@ -22,6 +22,15 @@ try {
         (dark ? '&dark=1' : ''),
     );
     const badge = p.locator('.agenda-pill');
+    const center = async (locator) => {
+      const box = await locator.boundingBox();
+      return box.x + box.width / 2;
+    };
+    assert.ok(
+      Math.abs(
+        (await center(badge)) - (await center(p.locator('.category-all .category-todo-badge').first())),
+      ) < 1,
+    );
     await badge.click();
     assert.equal(await badge.innerText(), '2');
     const rows = p.locator('.message-metadata .due-chip');
@@ -31,10 +40,19 @@ try {
     await p.screenshot({ path: '/tmp/schedule-' + dark + '.png' });
     await rows.first().click();
     const modal = p.locator('.due-dialog[open]');
+    await p.screenshot({ path: '/tmp/due-' + dark + '.png' });
+    await modal.getByRole('button', { name: '下个月' }).click();
+    await modal.locator('[data-date="2027-01-15"]').waitFor();
+    await modal.getByRole('button', { name: '上个月' }).click();
+    await modal.locator('[data-date="2026-12-16"]').focus();
+    await p.keyboard.press('ArrowRight');
+    assert.equal(await p.locator(':focus').getAttribute('data-date'), '2026-12-17');
     await modal.getByText('明天').click();
     await p.locator('.agenda-pill:text-is("1")').waitFor();
     const select = p.locator('.agenda-select');
-    await select.selectOption('tomorrow');
+    await select.getByRole('combobox').click();
+    await p.screenshot({ path: '/tmp/range-' + dark + '.png' });
+    await select.getByRole('option', { name: '明天' }).click();
     await p.locator('.message-metadata .due-chip:has-text("18:00")').waitFor();
     assert.equal(await rows.count(), 2);
     await p.locator('.header .category-assignment-trigger').click();
@@ -47,11 +65,23 @@ try {
     await rows.first().click();
     await modal.getByText('移除截止时间').click();
     await p.getByText('这个范围内没有待办').waitFor();
-    await select.selectOption('overdue');
+    await select.getByRole('combobox').click();
+    await select.getByRole('option', { name: '已逾期' }).click();
     await p.locator('.input-shell textarea').waitFor({ state: 'hidden' });
     await p.locator('[data-category-id=work]').click();
     await p.locator('.input-shell textarea').waitFor();
     assert.equal(await p.locator('.input-shell .due-chip').innerText(), '');
+    const composerDue = p.locator('.input-shell .due-chip');
+    await composerDue.click();
+    await modal.locator('[data-date="2026-12-23"]').focus();
+    await p.keyboard.press('ArrowRight');
+    await p.keyboard.press('Enter');
+    await modal.locator('input[type=time]').fill('15:30');
+    await modal.locator('.due-end button').last().click();
+    await composerDue.click();
+    assert.equal(await modal.locator('[data-date="2026-12-24"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(await modal.locator('input[type=time]').inputValue(), '15:30');
+    await modal.getByText('移除截止时间').click();
     await p.locator('.expand-record').click();
     await p.locator('.message-editor-input').waitFor();
     await p.locator('.formatted-record .due-chip').click();
@@ -61,7 +91,23 @@ try {
     await p.locator('.message-metadata .due-chip').last().click();
     await modal.getByRole('button', { name: '取消' }).click();
     await p.evaluate(() => window.dispatchEvent(new CustomEvent('synca-settings', { detail: 'general' })));
-    await p.locator('.desk-settings').getByText('自动识别截止时间 · Pro').waitFor();
+    const settings = p.locator('.desk-settings');
+    await settings.locator('nav').getByText('日程', { exact: true }).click();
+    await settings.getByText('自动识别截止时间').waitFor();
+    await settings.getByRole('button', { name: '周五' }).click();
+    await settings.getByText('按中国大陆调休安排').waitFor();
+    await p.screenshot({ path: '/tmp/prefs-' + dark + '.png' });
+    await settings.getByRole('button', { name: '周日' }).click();
+    assert.equal(await settings.getByText('按中国大陆调休安排').count(), 0);
+    await settings.getByRole('button', { name: '识别说明' }).click();
+    await settings.getByText(/云端 AI/).waitFor();
+    await settings.locator('nav').getByText('提交反馈', { exact: true }).click();
+    const link = settings.locator('.feedback-social a');
+    await link.waitFor();
+    const words = await link.locator('span').boundingBox(),
+      arrow = await link.locator('svg').boundingBox();
+    assert.ok(Math.abs(arrow.x - words.x - words.width) < 14);
+    await p.screenshot({ path: '/tmp/feedback-' + dark + '.png' });
     assert.deepEqual(errors, []);
     await p.close();
   }

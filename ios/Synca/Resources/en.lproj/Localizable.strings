@@ -621,7 +621,7 @@
 "agenda.friday" = "End week on Friday";
 "agenda.china" = "Use mainland China workdays";
 "agenda.smart" = "Detect deadlines · Pro";
-"agenda.privacy" = "With detection on, new task text with date clues may be sent to Qwen";
+"agenda.privacy" = "With detection on, new tasks with time references may be sent to a cloud AI service to detect dates and times";
 "agenda.badge" = "Current schedule";
 "agenda.tasks" = "All pending";
 "agenda.icon" = "App icon badge";

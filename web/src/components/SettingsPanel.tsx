@@ -7,7 +7,7 @@ import { SettingsSurface, type SettingsAction } from './SettingsSurface';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { ReactNode } from 'react';
-import { ArrowLeft, ChevronRight, Tags, Sparkles, MessageSquare, X, CircleUserRound, Info, Monitor, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeft, CalendarDays, ChevronRight, Tags, Sparkles, MessageSquare, X, CircleUserRound, Info, Monitor, SlidersHorizontal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../contexts/AuthContext';
 import { ShellPanel, type AccountPage } from './ShellPanel';
@@ -23,10 +23,10 @@ import type { AppearancePreference, LanguagePreference } from '../preferences';
 import {ScratchpadSettings} from './ScratchpadSettings';
 import './SettingsPanel.css';
 
-const allSections = ['account', 'general', 'desktop', 'about'] as const;
+const allSections = ['account', 'general', 'agenda', 'desktop', 'about'] as const;
 type Section = (typeof allSections)[number];
 const webSections = allSections.filter((key) => key !== 'desktop');
-const icons = { general: SlidersHorizontal, desktop: Monitor, account: CircleUserRound, about: Info };
+const icons = { agenda: CalendarDays, general: SlidersHorizontal, desktop: Monitor, account: CircleUserRound, about: Info };
 type Preferences = { scheduleBadge?:boolean; badge: boolean; ask: boolean; directory: string };
 export interface RecordMenuItem {
   id: string;
@@ -179,7 +179,7 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
       const target = (event as CustomEvent).detail;
       directAction.current = ['feedback','categories','ai'].includes(target);
       if (target === 'feedback' || target === 'categories' || target === 'ai') openAction(target);
-      setMobileDetail(target === 'about' || target === 'upgrade');
+      setMobileDetail(target === 'about' || target === 'agenda' || target === 'upgrade');
       setSection(sections.includes(target) ? target : 'account');
       if (target === 'upgrade') setAccountPage('plan');
     };
@@ -301,7 +301,7 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
               event.preventDefault();
               buttons[next].focus();
             }}>
-              {sections.filter(key=>key!=='about').map((key) => {
+              {sections.filter(key=>key!=='about'&&(key!=='agenda'||(token&&userId&&schedule.c))).map((key) => {
                 const Icon = icons[key];
                 return (
                   <button
@@ -310,7 +310,7 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
                     onClick={() => runAfterLeaving(() => setSection(key))}
                   >
                     <Icon size={17} />
-                    <span className="settings-nav-label">{t(key === 'account' ? 'preferences.account_plan' : 'settings_page.' + key)}</span>
+                    <span className="settings-nav-label">{key === 'agenda' ? label('agenda') : t(key === 'account' ? 'preferences.account_plan' : 'settings_page.' + key)}</span>
                   </button>
                 );
               })}
@@ -321,7 +321,7 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
           <section className="desk-detail" key={section}>
             <header className={"settings-title"+(compact && (mobileDetail || action) ? " is-child" : "")}>
               {!compact && !action && section === 'account' && accountPage !== 'overview' && <button className="settings-back" onClick={() => showAccountPage('overview')} aria-label={t('settings_page.back')} title={t('settings_page.back')}><ArrowLeft size={19}/></button>}
-              <h2 tabIndex={-1}>{t(action ? actionKeys[action] : mobileHome ? 'preferences.title' : !compact && section === 'account' ? ({overview:'preferences.account_plan',plan:'access.current_plan_title',methods:'email_auth.methods',manage:'review.page.manage_account'} as const)[accountPage] : 'settings_page.' + section)}</h2>
+              <h2 tabIndex={-1}>{!action && !mobileHome && section==='agenda' ? label('agenda') : t(action ? actionKeys[action] : mobileHome ? 'preferences.title' : !compact && section === 'account' ? ({overview:'preferences.account_plan',plan:'access.current_plan_title',methods:'email_auth.methods',manage:'review.page.manage_account'} as const)[accountPage] : 'settings_page.' + section)}</h2>
               <button ref={back} className="settings-close" onClick={close} aria-label={t(mobileHome && !action ? 'polish.done' : compact && (mobileDetail || action) ? 'settings_page.back' : 'navigation.close')}>{compact ? ((mobileDetail || action) ? <ArrowLeft/> : t('polish.done')) : <X size={20}/>}</button>
             </header>
             <div className="desk-detail-body" data-settings-action={action ?? undefined} ref={setHost} hidden={!action} />
@@ -340,10 +340,11 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
                       onChange={value => { localStorage.setItem('synca.language',value); setLanguage(value); void i18n.changeLanguage(resolveLanguage(value,navigator.languages)); }}/>
                   </div></div>
                   {(section === 'general' || mobileHome) && !action && <KeyboardShortcuts />}
-                  {token&&userId&&!action&&<ScheduleSettings pro={!!accessStatus?.isUnlimited}/> }
+
                   {token && userId && !action && <ScratchpadSettings key={userId+token} account={userId}/>}
                 </>
               )}
+              {!mobileHome && section === 'agenda' && !action && <ScheduleSettings pro={!!accessStatus?.isUnlimited}/>}
               {section === 'desktop' && desktop && prefs && (
                 <>
                   <h3>{t('review.page.notifications')}</h3>
@@ -393,7 +394,7 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
                   <p className="desktop-window-note">{t('review.page.window_note')}</p>
                 </>
               )}
-              {mobileHome && <>{token && <><h3>{t('settings_group.records')}</h3><div className="settings-links">{actions(['categories','ai'])}</div></>}<h3>{t('navigation.support')}</h3><div className="settings-links">{token && actions(['feedback'])}<button onClick={()=>detail('about')}><Info size={17} aria-hidden="true"/>{t('message_list.about')}<ChevronRight className="settings-disclosure" size={17} aria-hidden="true"/></button></div></>}
+              {mobileHome && <>{token && <><h3>{t('settings_group.records')}</h3><div className="settings-links">{schedule.c && <button onClick={()=>detail('agenda')}><CalendarDays size={17} aria-hidden="true"/>{label('agenda')}<ChevronRight className="settings-disclosure" size={17} aria-hidden="true"/></button>}{actions(['categories','ai'])}</div></>}<h3>{t('navigation.support')}</h3><div className="settings-links">{token && actions(['feedback'])}<button onClick={()=>detail('about')}><Info size={17} aria-hidden="true"/>{t('message_list.about')}<ChevronRight className="settings-disclosure" size={17} aria-hidden="true"/></button></div></>}
               {!mobileHome && (section === 'about' || section === 'account') &&
                 (section === 'about' || token ? (
                   <ShellPanel

@@ -1,6 +1,7 @@
+import { DeadlineCalendar } from './DeadlineCalendar';
 import { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CalendarDays } from 'lucide-react';
+import { CalendarDays, Info, X } from 'lucide-react';
 import { api, type SyncaMessage } from '../api/client';
 import './Schedule.css';
 
@@ -17,13 +18,20 @@ const labels = {
   remove: ['移除截止时间', '移除截止時間', 'Remove deadline'],
   apply: ['确定', '確定', 'Apply'],
   cancel: ['取消', '取消', 'Cancel'],
-  friday: ['本周五结束', '本週五結束', 'End week on Friday'],
+  weekEnd: ['每周结束于', '每週結束於', 'End of week'],
+  friday: ['周五', '週五', 'Friday'],
+  sunday: ['周日', '週日', 'Sunday'],
+  previous: ['上个月', '上個月', 'Previous month'],
+  next: ['下个月', '下個月', 'Next month'],
+  quick: ['快捷选择', '快速選擇', 'Quick dates'],
+  details: ['识别说明', '辨識說明', 'About detection'],
+  clearTime: ['清除时间', '清除時間', 'Clear time'],
   china: ['按中国大陆调休安排', '按中國大陸調休安排', 'Use mainland China workdays'],
-  smart: ['自动识别截止时间 · Pro', '自動識別截止時間 · Pro', 'Detect deadlines · Pro'],
+  smart: ['自动识别截止时间', '自動識別截止時間', 'Detect deadlines'],
   privacy: [
-    '含时间线索的新待办正文可能发送至通义千问处理',
-    '含時間線索的新待辦正文可能傳送至通義千問處理',
-    'New task text with date clues may be sent to Qwen',
+    '含时间信息的新待办正文可能发送至云端 AI，用于识别日程',
+    '含時間資訊的新待辦正文可能傳送至雲端 AI，用於識別日程',
+    'New tasks with time references may be sent to a cloud AI service to detect dates and times',
   ],
   badge: ['仅统计当前日程', '僅統計目前日程', 'Count current schedule only'],
   empty: ['这个范围内没有待办', '這個範圍內沒有待辦', 'No tasks in this range'],
@@ -164,32 +172,63 @@ export function ScheduleSettings({ pro }: { pro: boolean }) {
   const state = useContext(ScheduleContext),
     l = useLabels();
   const c = state?.c;
-  if (!c || !state) return null;
-  const toggle = (key: 'friday' | 'smart' | 'china') => (
-    <label>
-      {l(key)}
-      <input
-        type="checkbox"
-        role="switch"
-        checked={c[key]}
-        disabled={key === 'smart' && !pro && !c.smart}
-        onChange={(e) => void state.change({ [key]: e.target.checked })}
-      />
-    </label>
-  );
+  const [details, setDetails] = useState(false);
+  if (!c || !state) return <p role="status">{l('error')}</p>;
   return (
-    <>
-      <h3>
-        {l('agenda')} · {c.zone}
-      </h3>
-      <div className="settings-pref-group">
-        {toggle('friday')}
-        {c.friday && toggle('china')}
-        {toggle('smart')}
-        <small>{l('privacy')}</small>
-        {state.error && <span role="alert">{l('error')}</span>}
+    <div className="settings-pref-group agenda-preferences">
+      <div className="settings-preference-row">
+        <span>{l('weekEnd')}</span>
+        <div role="group" aria-label={l('weekEnd')} className="agenda-week">
+          {(['friday', 'sunday'] as const).map((key) => (
+            <button
+              type="button"
+              key={key}
+              aria-pressed={c.friday === (key === 'friday')}
+              onClick={() => {
+                if (c.friday !== (key === 'friday')) void state.change({ friday: key === 'friday' });
+              }}
+            >
+              {l(key)}
+            </button>
+          ))}
+        </div>
       </div>
-    </>
+      {c.friday && (
+        <label>
+          {l('china')}
+          <input
+            type="checkbox"
+            role="switch"
+            checked={c.china}
+            onChange={(e) => void state.change({ china: e.target.checked })}
+          />
+        </label>
+      )}
+      <div className="settings-preference-row">
+        <span className="agenda-smart">
+          {l('smart')} <span>Pro</span>
+          <button
+            type="button"
+            aria-label={l('details')}
+            aria-expanded={details}
+            title={l('privacy')}
+            onClick={() => setDetails(!details)}
+          >
+            <Info size={15} />
+          </button>
+        </span>
+        <input
+          type="checkbox"
+          role="switch"
+          aria-label={l('smart')}
+          checked={c.smart}
+          disabled={!pro && !c.smart}
+          onChange={(e) => void state.change({ smart: e.target.checked })}
+        />
+      </div>
+      {details && <p className="agenda-info">{l('privacy')}</p>}
+      {state.error && <p role="alert">{l('error')}</p>}
+    </div>
   );
 }
 export function Due({
@@ -273,6 +312,31 @@ export function Due({
         >
           <strong>{l('due')}</strong>
           <fieldset disabled={busy}>
+            <DeadlineCalendar
+              value={day}
+              today={c.today}
+              select={date}
+              locale={i18n.language}
+              previous={l('previous')}
+              next={l('next')}
+            />
+            <div className="due-fields">
+              <label>
+                {l('time')} <input type="time" value={time} onChange={(e) => clock(e.target.value)} />
+              </label>
+              {time && (
+                <button
+                  type="button"
+                  className="due-clear-time"
+                  title={l('clearTime')}
+                  aria-label={l('clearTime')}
+                  onClick={() => clock('')}
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+            <span className="due-caption">{l('quick')}</span>
             <div className="due-quick">
               {c.shortcuts.map((d) => (
                 <button type="button" key={d} onClick={() => void submit(d + (time ? 'T' + time : ''))}>
@@ -280,24 +344,13 @@ export function Due({
                 </button>
               ))}
             </div>
-            <input
-              aria-label={l('due')}
-              type="date"
-              value={day}
-              min="0001-01-01"
-              max="9999-12-31"
-              onChange={(e) => date(e.target.value)}
-            />
-            <label>
-              {l('time')} <input type="time" value={time} onChange={(e) => clock(e.target.value)} />
-            </label>
-            {value && (
-              <button type="button" onClick={() => void submit(null)}>
-                {l('remove')}
-              </button>
-            )}
             {failed && <div role="alert">{l('error')}</div>}
             <div className="due-end">
+              {value && (
+                <button className="due-remove" type="button" onClick={() => void submit(null)}>
+                  {l('remove')}
+                </button>
+              )}
               <button type="button" onClick={() => ref.current?.close()}>
                 {l('cancel')}
               </button>
