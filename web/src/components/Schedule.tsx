@@ -1,7 +1,7 @@
 import { DeadlineCalendar } from './DeadlineCalendar';
 import { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CalendarDays, Info, X } from 'lucide-react';
+import { CalendarDays, Clock, Info, X } from 'lucide-react';
 import { api, type SyncaMessage } from '../api/client';
 import './Schedule.css';
 
@@ -41,7 +41,10 @@ const labels = {
   deviceBadge: ['在此设备显示徽标', '在此裝置顯示徽標', 'Show badge on this device'],
   empty: ['这个范围内没有待办', '這個範圍內沒有待辦', 'No tasks in this range'],
   error: ['未能保存，请刷新后重试', '未能儲存，請重新整理後重試', 'Could not save, refresh and try again'],
-  time: ['时间（可选）', '時間（選填）', 'Time (optional)'],
+  time: ['时间', '時間', 'Time'],
+  unsetTime: ['当天结束', '當天結束', 'End of day'],
+  hour: ['小时', '小時', 'Hour'],
+  minute: ['分钟', '分鐘', 'Minute'],
 };
 export function useLabels() {
   const { i18n } = useTranslation();
@@ -269,6 +272,69 @@ export function ScheduleSettings({ pro, children }: { pro: boolean; children?: R
     </div>
   );
 }
+function DeadlineTime({ time, change }: { time: string; change: (value: string) => void }) {
+  const l = useLabels();
+  const minute = useRef<HTMLInputElement>(null);
+  const parts = time.split(':');
+  const update = (index: number, value: string) => {
+    const next = [...parts];
+    next[index] = value;
+    change(next.join(':'));
+  };
+  return (
+    <div className="due-fields" role="group" aria-label={l('time')}>
+      <span><Clock size={16} aria-hidden />{l('time')}</span>
+      {!time ? (
+        <button type="button" className="due-unset" onClick={() => change('18:00')}>{l('unsetTime')}</button>
+      ) : (
+        <>
+          <div className="due-clock">
+            {parts.map((part, index) => {
+              const limit = index === 0 ? 24 : 60;
+              return (
+                <input
+                  key={index}
+                  ref={index === 1 ? minute : undefined}
+                  autoFocus={index === 0}
+                  aria-label={l(index === 0 ? 'hour' : 'minute')}
+                  inputMode="numeric"
+                  maxLength={2}
+                  value={part}
+                  onFocus={e => e.currentTarget.select()}
+                  onBlur={e => {
+                    const value = e.currentTarget.value;
+                    if (value.length === 1) update(index, value.padStart(2, '0'));
+                  }}
+                  onChange={e => {
+                    const value = e.target.value;
+                    if (!/^\d{0,2}$/.test(value) || Number(value) >= limit) return;
+                    update(index, value);
+                    if (!index && value.length === 2) minute.current?.focus();
+                  }}
+                  onKeyDown={e => {
+                    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      const step = e.key === 'ArrowUp' ? 1 : -1;
+                      update(index, String((Number(part) + step + limit) % limit).padStart(2, '0'));
+                    } else if (!index && (e.key === ':' || e.key === 'Enter')) {
+                      e.preventDefault();
+                      minute.current?.focus();
+                    }
+                  }}
+                />
+              );
+            })}
+          </div>
+          <button type="button" className="due-clear-time" title={l('clearTime')}
+            aria-label={l('clearTime')} onClick={() => change('')}>
+            <X size={14} />
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function Due({
   value,
   save,
@@ -304,6 +370,7 @@ export function Due({
             day: 'numeric',
             year: d.slice(0, 4) !== c.today.slice(0, 4) ? 'numeric' : undefined,
           });
+  const normalizedTime = time && time.split(':').map(part => part.padStart(2, '0')).join(':');
   const expired = value && late(value, state.now);
   const title = value
     ? (expired ? l('overdue') + ' · ' : '') + describe(value.slice(0, 10)) + ' ' + value.slice(11)
@@ -358,22 +425,7 @@ export function Due({
               previous={l('previous')}
               next={l('next')}
             />
-            <div className="due-fields">
-              <label>
-                {l('time')} <input type="time" value={time} onChange={(e) => clock(e.target.value)} />
-              </label>
-              {time && (
-                <button
-                  type="button"
-                  className="due-clear-time"
-                  title={l('clearTime')}
-                  aria-label={l('clearTime')}
-                  onClick={() => clock('')}
-                >
-                  <X size={14} />
-                </button>
-              )}
-            </div>
+            <DeadlineTime time={time} change={clock} />
             <span className="due-caption">{l('quick')}</span>
             <div className="due-quick" lang={i18n.language}>
               {quickRanges.map((key) => {
@@ -383,7 +435,8 @@ export function Due({
                     type="button"
                     key={key}
                     title={describe(end)}
-                    onClick={() => void submit(end + (time ? 'T' + time : ''))}
+                    aria-pressed={day === end}
+                    onClick={() => date(end)}
                   >
                     {l(key)}
                   </button>
@@ -402,8 +455,8 @@ export function Due({
               </button>
               <button
                 type="button"
-                disabled={!day}
-                onClick={() => void submit(day + (time ? 'T' + time : ''))}
+                disabled={!day || (!!time && time.split(':').includes(''))}
+                onClick={() => void submit(day + (normalizedTime ? 'T' + normalizedTime : ''))}
               >
                 {l('apply')}
               </button>

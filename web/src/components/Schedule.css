@@ -192,7 +192,7 @@
 }
 .month-nav,
 .due-fields,
-.due-fields label,
+.due-fields > span,
 .due-end {
   display: flex;
   align-items: center;
@@ -243,11 +243,44 @@
   border-block: 1px solid var(--border-color);
   padding: 8px 0;
 }
-.due-fields label {
-  flex: 1;
-  justify-content: space-between;
+.due-fields > span {
+  margin-right: auto;
+  gap: 8px;
 }
-.due-fields input,
+.due-fields svg,
+.due-dialog .due-unset {
+  color: var(--text-secondary);
+}
+.due-clock {
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 8px;
+  color: var(--accent-color);
+}
+.due-clock::before {
+  content: ':';
+  order: 1;
+}
+.due-dialog .due-clock input {
+  width: 32px;
+  height: 26px;
+  text-align: center;
+  border: none;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  font: inherit;
+  border-radius: 5px;
+}
+.due-clock input:last-child {
+  order: 2;
+}
+.due-dialog .due-clock input:focus {
+  background: var(--selection-bg);
+  outline: 1px solid var(--accent-color);
+}
+.due-clock,
 .due-quick button {
   background: var(--sidebar-bg);
   min-height: 32px;
@@ -276,6 +309,7 @@
 .due-quick:not(:lang(zh)) button:nth-child(n + 4) {
   grid-column: span 3;
 }
+.due-dialog .due-quick button[aria-pressed='true'],
 .due-dialog .due-quick button:hover {
   color: var(--accent-color);
   background: var(--selection-bg);

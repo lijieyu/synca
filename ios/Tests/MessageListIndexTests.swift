@@ -127,6 +127,8 @@ struct MessageListIndexTests {
         precondition(agenda.late("2026-12-17T09:59", now: now))
         precondition(!agenda.late("2026-12-17T10:00", now: now))
         precondition(!agenda.late("2026-12-17", now: now))
+        precondition(!agenda.late("2026-12-17", now: "2026-12-17T23:59"))
+        precondition(agenda.late("2026-12-17", now: "2026-12-18T00:00"))
         precondition(agenda.defaultDate == "2026-12-17")
         try testCompositionDraft()
         testCompactImageRows()

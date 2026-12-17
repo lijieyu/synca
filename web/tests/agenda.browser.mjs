@@ -38,6 +38,7 @@ try {
     }
     await due.click();
     await p.locator('.due-dialog[open]').getByText('明天').click();
+    await p.locator('.due-dialog[open] .due-end button').last().click();
     await due.getByText('明天').waitFor();
     assert.deepEqual(await toolCenters(), initial);
     await composer.screenshot({path:'/tmp/inline-date-'+dark+'.png'});
@@ -83,6 +84,7 @@ try {
     await p.keyboard.press('ArrowRight');
     assert.equal(await p.locator(':focus').getAttribute('data-date'), '2026-12-17');
     await modal.getByText('明天').click();
+    await p.locator('.due-dialog[open] .due-end button').last().click();
     await p.locator('.agenda-pill:text-is("1")').waitFor();
     assert.equal(await scheduled.innerText(), '1');
     assert.equal(await scheduled.evaluate(el => el.classList.contains('late')), false);
@@ -120,22 +122,36 @@ try {
     await modal.locator('[data-date="2026-12-23"]').focus();
     await p.keyboard.press('ArrowRight');
     await p.keyboard.press('Enter');
-    await modal.locator('input[type=time]').fill('15:30');
+    assert.equal(await modal.locator('.due-unset').innerText(), '当天结束');
+    await modal.locator('.due-unset').click();
+    await p.keyboard.type('1530');
+    const timeParts = () => modal.locator('.due-clock input').evaluateAll(inputs => inputs.map(i => i.value).join(':'));
+    assert.equal(await timeParts(), '15:30');
+    await p.keyboard.press('ArrowUp');
+    assert.equal(await timeParts(), '15:31');
+    await p.keyboard.press('ArrowDown');
+    await modal.screenshot({ path: '/tmp/due17/time-' + dark + '.png' });
     await modal.locator('.due-end button').last().click();
     await composerDue.click();
     assert.equal(await modal.locator('[data-date="2026-12-24"]').getAttribute('aria-pressed'), 'true');
-    assert.equal(await modal.locator('input[type=time]').inputValue(), '15:30');
+    assert.equal(await timeParts(), '15:30');
     for (const [index, date] of ['17', '18', '20', '27', '31'].entries()) {
       await quick.nth(index).click();
-      await composerDue.click();
-      assert.equal(await modal.locator('[aria-pressed=true]').getAttribute('data-date'), '2026-12-' + date);
-      assert.equal(await modal.locator('input[type=time]').inputValue(), '15:30');
+      assert.equal(await modal.isVisible(), true);
+      assert.equal(await modal.locator('[data-date][aria-pressed=true]').getAttribute('data-date'), '2026-12-' + date);
+      assert.equal(await timeParts(), '15:30');
     }
+    await modal.locator('.due-clear-time').click();
+    assert.equal(await modal.locator('.due-unset').innerText(), '当天结束');
+    await modal.getByRole('button', { name: '取消' }).click();
+    await composerDue.click();
+    assert.equal(await timeParts(), '15:30');
     await modal.getByText('移除截止时间').click();
     await p.locator('.expand-record').click();
     await p.locator('.message-editor-input').waitFor();
     await p.locator('.formatted-record .due-chip').click();
     await modal.getByText('明天').click();
+    await p.locator('.due-dialog[open] .due-end button').last().click();
     await p.keyboard.press('Escape');
     await p.locator('.input-shell .due-chip:has-text("明天")').waitFor();
     await p.locator('.message-metadata .due-chip').last().click();

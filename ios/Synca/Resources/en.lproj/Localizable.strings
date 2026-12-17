@@ -617,7 +617,7 @@
 "agenda.all" = "All scheduled";
 "agenda.dateLabel" = "Date";
 "agenda.timeLabel" = "Time";
-"agenda.unset" = "Not set";
+"agenda.unset" = "End of day";
 "agenda.clearTime" = "Clear time";
 "agenda.time" = "Set time";
 "agenda.due" = "Deadline";
