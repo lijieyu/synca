@@ -1,7 +1,7 @@
 const {privacySettingsURL}=require('./privacy-settings.cjs');
 const {app,BrowserWindow,desktopCapturer,screen,globalShortcut,ipcMain,clipboard,ClipboardItem,nativeImage,dialog,shell}=require('electron');
 const fs=require('node:fs/promises'),{randomUUID}=require('node:crypto'),path=require('node:path'),{promisify}=require('node:util'),{execFile}=require('node:child_process'),{pathToFileURL}=require('node:url');
-const execute=promisify(execFile),{validateSelection}=require('./selection.cjs'),{pixels}=require('./geometry.cjs');
+const execute=promisify(execFile),{validateSelection}=require('./selection.cjs'),{pixels,contains,workBounds}=require('./geometry.cjs');
 const {isCaptureDocument}=require('./trusted-document.cjs');
 const {captureShortcut}=require('./shortcut.cjs');
 const {acquireCaptureFrames}=require('./frames.cjs');
@@ -43,6 +43,8 @@ function installCapture(mainWindow,cfg,services={}){
  // Keep the non-activating panel behavior: focus its page, not the application.
  function focusEntry(entry){
   if(!active||active.finishing||!active.entries.includes(entry)||(active.owner&&active.owner!==entry))return;
+  const previous=active.focused;
+  if(!active.owner&&previous&&previous!==entry)previous.window.webContents.send('capture:leave',previous.sessionId);
   active.focused=entry;entry.window.focus();entry.window.webContents.focus?.();
  }
  function releaseEscape(){if(escapeRegistered){globalShortcut.unregister('Escape');escapeRegistered=false;}}
@@ -67,7 +69,7 @@ function installCapture(mainWindow,cfg,services={}){
   // A non-activating macOS panel already joins all Spaces, including fullscreen.
   // Do not transform the whole application with setVisibleOnAllWorkspaces: that
   // hides its Dock icon/windows and changes the desktop while we freeze a frame.
-  const window=new BrowserWindow({...display.bounds,...(process.platform==='darwin'?{type:'panel'}:{}),frame:false,transparent:false,backgroundColor:'#18191c',show:false,resizable:process.platform==='win32',movable:false,skipTaskbar:true,alwaysOnTop:true,fullscreenable:process.platform==='win32',fullscreen:process.platform==='win32',hasShadow:false,enableLargerThanScreen:true,
+  const window=new BrowserWindow({...display.bounds,...(process.platform==='darwin'?{type:'panel',acceptFirstMouse:true}:{}),frame:false,transparent:false,backgroundColor:'#18191c',show:false,resizable:process.platform==='win32',movable:false,skipTaskbar:true,alwaysOnTop:true,fullscreenable:process.platform==='win32',fullscreen:process.platform==='win32',hasShadow:false,enableLargerThanScreen:true,
    webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,preload:path.join(__dirname,'preload.cjs'),partition:`capture-${randomUUID()}`,backgroundThrottling:false}});
   if(process.platform==='darwin'){
    try{
@@ -104,7 +106,7 @@ function installCapture(mainWindow,cfg,services={}){
  async function start(){
   if(starting||active||scrolling?.active||disposed)return;starting=true;const begun=Date.now();let state;
   try{
-   const displays=(services.displays??(()=>screen.getAllDisplays()))();const cursor=(services.cursor??(()=>screen.getCursorScreenPoint()))();
+   const displays=(services.displays??(()=>screen.getAllDisplays()))();const readCursor=services.cursor??(()=>screen.getCursorScreenPoint());
    if(!displays.length)throw Error('Missing display');
    for(const [id,entry] of pool)if(!displays.some(d=>d.id===id)){entry.window.destroy();pool.delete(id);}
    const reused=displays.every(d=>pool.has(d.id));
@@ -122,19 +124,29 @@ function installCapture(mainWindow,cfg,services={}){
    if(active!==state||disposed)return;
    activeLanguage=preference==='zh-Hans'?'zh':['zh-Hant','en'].includes(preference)?preference:language();
    const {windows,screens}=frames;
-   const decodeStarted=Date.now();
+   const decodeStarted=Date.now(),initialCursor=readCursor();
    await Promise.all(entries.map(async(entry,index)=>{
     const source=screens.find(item=>String(item.displayId)===String(displays[index].id));if(!source||!source.png?.length||!Number.isInteger(source.width)||!Number.isInteger(source.height)||source.width<=0||source.height<=0)throw Error('Missing screen');
     const frozen=source.png;entry.size={width:source.width,height:source.height};
-    const id=randomUUID();entry.sessionId=id;entry.payload={id,scrollAllowed,png:'data:image/png;base64,'+frozen.toString('base64'),display:entry.display,windows,cursor,language:activeLanguage,platform:process.platform==='darwin'?'macOS':'Windows'};
+    const id=randomUUID();entry.sessionId=id;entry.payload={id,scrollAllowed,png:'data:image/png;base64,'+frozen.toString('base64'),display:entry.display,work:workBounds(entry.display,displays[index].workArea),windows,cursor:initialCursor,language:activeLanguage,platform:process.platform==='darwin'?'macOS':'Windows'};
     const ready=new Promise((resolve,reject)=>{entry.resolveReady=resolve;entry.rejectReady=reject;});
     entry.window.webContents.send('capture:prepare',entry.payload);
     try{await withTimeout(ready,12000,'Capture frame timeout');}finally{entry.resolveReady=entry.rejectReady=null;}
    }));
    if(active!==state||disposed)return;
    // All displays have decoded fresh frames before any overlay becomes visible.
-   for(const entry of entries)entry.window.showInactive();
-   const target=entries.find(entry=>cursor.x>=entry.display.x&&cursor.x<entry.display.x+entry.display.width&&cursor.y>=entry.display.y&&cursor.y<entry.display.y+entry.display.height)||entries[0];focusEntry(target);captureEscape();
+   const cursor=readCursor();
+   const target=entries.find(entry=>contains(entry.display,cursor))||entries[0];
+   for(const entry of entries){
+    // A pooled panel may have been moved by macOS when Spaces or monitors changed.
+    if(process.platform==='darwin')entry.window.setBounds?.(entry.display,false);
+    if(entry!==target){
+     if(contains(entry.display,initialCursor))entry.window.webContents.send('capture:leave',entry.sessionId);
+     entry.window.showInactive();
+    }
+   }
+   target.window.showInactive();
+   focusEntry(target);captureEscape();
    const metrics={reused,readyMs:Date.now()-begun,windowMs,frameMs,decodeMs:Date.now()-decodeStarted,displays:entries.length,...(frames.timings?{native:frames.timings}:{})};
    services.metrics?.(metrics);
    if(!services.metrics)console.info('[capture] timing',JSON.stringify(metrics));
@@ -192,7 +204,14 @@ function installCapture(mainWindow,cfg,services={}){
  const onInteraction=(e,value)=>{
   try{
    const entry=overlay(e);if(value?.id!==entry.sessionId||active.finishing)return;
-   if(value.phase==='focus'){focusEntry(entry);return;}
+   if(value.phase==='focus'){
+    // AppKit can deliver enter events from a panel being ordered behind the current one.
+    if(!services.cursor&&!contains(entry.display,screen.getCursorScreenPoint())){
+     entry.window.webContents.send('capture:leave',entry.sessionId);return;
+    }
+    if(active.focused!==entry||!entry.window.isFocused?.())focusEntry(entry);
+    return;
+   }
    if(value.phase==='claim'){
     if(!active.owner)active.owner=entry;
     publishOwner();focusEntry(active.owner);

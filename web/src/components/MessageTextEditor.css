@@ -46,7 +46,8 @@
 }
 .message-text-editor .message-editor-input>:first-child {margin-top:0}
 .message-text-editor .composer-images {padding-inline:0}
-.formatted-record .record-edit-tools .record-edit-add {order:-1;margin-right:auto}
+.formatted-record .record-edit-tools .record-edit-add {order:-1}
+.formatted-record .record-edit-tools .message-editor-count {margin-inline-start:auto;white-space:nowrap}
 @media(min-width:640px) and (max-height:640px){
  .modal-content.formatted-record {--record-body-height:clamp(110px,calc(100dvh - 372px),232px)}
 }

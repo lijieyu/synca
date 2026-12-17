@@ -70,14 +70,19 @@ try {
   await page.keyboard.press('Escape');
   assert.match(await input.inputValue(),/^- \[x\] /);
   const checkHeadingMenu=async select=>{
-   await select.waitFor();
-   assert.deepEqual(await select.locator('option:not([hidden])').evaluateAll(options=>options.map(o=>o.value)),['0','1','2','3','4']);
+   await select.click();
+   assert.deepEqual(await page.getByRole('menuitemradio').evaluateAll(options=>options.map(o=>o.dataset.level)),['0','1','2','3','4']);
+   await page.keyboard.press('Escape');
+  };
+  const chooseHeading=async(select,level)=>{
+   await select.click();
+   await page.locator('.format-style [role=menuitemradio][data-level="'+level+'"]').click();
   };
   for(let level=1;level<=4;level++){
    await input.fill('标题层级');
    await expand.click();await field.waitFor();
-   await checkHeadingMenu(page.locator('.format-style select'));
-   await page.locator('.format-style select').selectOption(String(level));
+   await checkHeadingMenu(page.locator('.format-style > button'));
+   await chooseHeading(page.locator('.format-style > button'),String(level));
    await field.locator('h'+level).waitFor();
    await page.keyboard.press('Escape');
    assert.equal((await input.inputValue()).trimEnd(),'#'.repeat(level)+' 标题层级');
@@ -89,16 +94,17 @@ try {
    await input.fill(markdown);
    await expand.click();
    await field.locator('h'+level).click();
-   const select=page.locator('.message-text-editor .format-style select');
+   const select=page.locator('.message-text-editor .format-style > button');
    await checkHeadingMenu(select);
-   assert.equal(await select.inputValue(),String(level));
+   assert.equal(await select.getAttribute('data-level'),String(level));
+   await field.locator('h'+level).click();
    await page.keyboard.press('End');
    await page.keyboard.insertText('更新');
    await page.keyboard.press('Escape');
    assert.equal((await input.inputValue()).trimEnd(),markdown+'更新');
    await expand.click();
    await field.locator('h'+level).click();
-   await select.selectOption('0');
+   await chooseHeading(select,'0');
    await field.locator('p').filter({hasText:'深层标题更新'}).waitFor();
    await page.keyboard.press('Escape');
   }
@@ -144,7 +150,7 @@ try {
   }
   await input.fill('准备发布');
   await expand.click();await field.waitFor();
-  await page.locator('.format-style select').selectOption('2');
+  await chooseHeading(page.locator('.format-style > button'),'2');
   await field.locator('h2').waitFor();
   await field.press('End');await field.press('Enter');
   await page.keyboard.insertText('验收完毕');
@@ -214,10 +220,10 @@ try {
   await page.locator('.scratch-content h2').click();
   await page.waitForTimeout(1600);
   await page.screenshot({path:'/tmp/scratch-format-'+dark+'.png'});
-  await bar.locator('select').waitFor();
-  await checkHeadingMenu(bar.locator('select'));
+  await bar.locator('.format-style > button').waitFor();
+  await checkHeadingMenu(bar.locator('.format-style > button'));
   for(let level=1;level<=4;level++){
-   await page.locator('#scratch-header-formats .format-style select').selectOption(String(level));
+   await chooseHeading(page.locator('#scratch-header-formats .format-style > button'),String(level));
    await page.locator('.scratch-content h'+level).filter({hasText:'项目配置'}).waitFor();
   }
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('fixture.r3.cloud:acceptance-editor-r3')||'{}').content?.startsWith('#### 项目配置'));

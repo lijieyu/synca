@@ -4,16 +4,19 @@
  overflow:visible; -webkit-app-region:no-drag;
 }
 .format-bar > span { flex:none; width:1px; height:16px; margin:0 5px; background:var(--border-color) }
-.format-bar button,.format-style select {
+.format-bar button {
  display:grid; place-items:center; flex:none; height:30px; width:30px; border:0; border-radius:6px;
  padding:0; color:inherit; background:transparent; cursor:pointer; font:inherit; font-size:13px;
 }
-.format-bar button:disabled,.format-style select:disabled {opacity:.4;cursor:default}
-.format-bar button:enabled:hover,.format-style select:enabled:hover {background:var(--desktop-hover,var(--selection-bg));color:var(--text-main)}
+.format-bar button:disabled {opacity:.4;cursor:default}
+.format-bar button:enabled:hover {background:var(--desktop-hover,var(--selection-bg));color:var(--text-main)}
 .format-bar button[aria-pressed=true] {color:var(--accent-color); background:var(--selection-bg)}
 .format-style {position:relative;flex:none}
-.format-style select {appearance:none;display:block;width:auto;padding:0 23px 0 7px;color:var(--text-main)}
-.format-style svg {position:absolute;right:5px;top:9px;pointer-events:none}
+.format-style > button {display:flex;width:auto;gap:5px;padding:0 6px;color:var(--text-main);white-space:nowrap}
+.format-style > button svg {color:var(--text-secondary)}
+.format-style > .format-overflow {left:0;right:auto;min-width:126px}
+.format-style [aria-checked] {justify-content:space-between;white-space:nowrap}
+.format-style [aria-checked=true] {color:var(--accent-color)}
 .format-link input {flex:1;min-width:0;border:0;background:transparent;color:var(--text-main);font:inherit;padding:4px 8px}
 .format-bar :is(button,select,input):focus-visible {outline:2px solid var(--accent-color);outline-offset:-2px}
 #scratch-header-formats:empty {display:none}
@@ -42,7 +45,7 @@
 }
 .format-overflow button {display:flex;gap:10px;width:100%;height:32px;padding:0 10px;text-align:left}
 .format-overflow .format-name {display:inline;white-space:nowrap}
-.format-overflow .format-style select {width:100%}
+.format-overflow .format-style > .format-overflow {position:static;box-shadow:none;border:0;padding:0 0 0 6px}
 .message-text-editor .format-overflow {max-height:clamp(174px,calc(38dvh - 6px),334px)}
 @media(max-width:460px){
  .message-text-editor .format-more {margin-left:auto}

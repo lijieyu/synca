@@ -53,3 +53,9 @@ test('verified access reaches overlay and account changes close the active selec
  assert.equal(w.messages.find(([name])=>name==='capture:prepare')[1].scrollAllowed,true);
  f.main.emit('capture:session-changed');assert.equal(w.visible,false);
 });
+test('external display starts focused and clears its hover when focus moves away',async t=>{
+ const f=await fixture(t,{cursor:()=>({x:-500,y:90})}),[primary,external]=f.windows;
+ assert.equal(primary.pageFocusCount,0);assert.equal(external.pageFocusCount,1);
+ f.interaction(primary,'focus');
+ assert.deepEqual(external.messages.at(-1),['capture:leave',external.id]);
+});
