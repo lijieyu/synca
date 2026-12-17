@@ -44,7 +44,8 @@ export function useLabels() {
   const i = i18n.language.startsWith('zh') ? (/Hant|TW|HK/.test(i18n.language) ? 1 : 0) : 2;
   return (name: keyof typeof labels) => labels[name][i];
 }
-export const ranges = ['today', 'tomorrow', 'week', 'nextWeek', 'month', 'overdue', 'all'] as const;
+const quickRanges = ['today', 'tomorrow', 'week', 'nextWeek', 'month'] as const;
+export const ranges = [...quickRanges, 'overdue', 'all'] as const;
 type RangeName = (typeof ranges)[number];
 export type Prefs = { range: RangeName; smart: boolean; china: boolean; friday: boolean; zone: string };
 export type Schedule = Prefs & {
@@ -121,7 +122,7 @@ export function useSchedule(token: string | null | undefined, account?: string |
         data &&
         ranges.includes(data.range) &&
         data.bounds?.[data.range]?.length === 2 &&
-        Array.isArray(data.shortcuts) &&
+        quickRanges.every((key) => data.bounds[key]?.[1]) &&
         minute(data.zone).startsWith(data.today)
       )
         remember(data);
@@ -338,12 +339,20 @@ export function Due({
               )}
             </div>
             <span className="due-caption">{l('quick')}</span>
-            <div className="due-quick">
-              {c.shortcuts.map((d) => (
-                <button type="button" key={d} onClick={() => void submit(d + (time ? 'T' + time : ''))}>
-                  {describe(d)}
-                </button>
-              ))}
+            <div className="due-quick" lang={i18n.language}>
+              {quickRanges.map((key) => {
+                const end = c.bounds[key][1];
+                return (
+                  <button
+                    type="button"
+                    key={key}
+                    title={describe(end)}
+                    onClick={() => void submit(end + (time ? 'T' + time : ''))}
+                  >
+                    {l(key)}
+                  </button>
+                );
+              })}
             </div>
             {failed && <div role="alert">{l('error')}</div>}
             <div className="due-end">

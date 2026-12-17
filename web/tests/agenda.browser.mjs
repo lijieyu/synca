@@ -40,6 +40,9 @@ try {
     await p.screenshot({ path: '/tmp/schedule-' + dark + '.png' });
     await rows.first().click();
     const modal = p.locator('.due-dialog[open]');
+    const quick = modal.locator('.due-quick button');
+    assert.deepEqual(await quick.allTextContents(), ['今天', '明天', '本周', '下周', '本月']);
+    assert.equal(await quick.evaluateAll((buttons) => new Set(buttons.map((b) => b.offsetTop)).size), 1);
     await p.screenshot({ path: '/tmp/due-' + dark + '.png' });
     await modal.getByRole('button', { name: '下个月' }).click();
     await modal.locator('[data-date="2027-01-15"]').waitFor();
@@ -86,6 +89,12 @@ try {
     await composerDue.click();
     assert.equal(await modal.locator('[data-date="2026-12-24"]').getAttribute('aria-pressed'), 'true');
     assert.equal(await modal.locator('input[type=time]').inputValue(), '15:30');
+    for (const [index, date] of ['17', '18', '20', '27', '31'].entries()) {
+      await quick.nth(index).click();
+      await composerDue.click();
+      assert.equal(await modal.locator('[aria-pressed=true]').getAttribute('data-date'), '2026-12-' + date);
+      assert.equal(await modal.locator('input[type=time]').inputValue(), '15:30');
+    }
     await modal.getByText('移除截止时间').click();
     await p.locator('.expand-record').click();
     await p.locator('.message-editor-input').waitFor();

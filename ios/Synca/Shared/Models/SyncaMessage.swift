@@ -618,7 +618,13 @@ struct TaskCalendar: Codable, Equatable, Sendable {
     let shortcuts: [String]
     let bounds: [String: [String]]
     let smart, friday, china: Bool
-    static let ranges = ["today", "tomorrow", "week", "nextWeek", "month", "overdue", "all"]
+    static let quickRanges = ["today", "tomorrow", "week", "nextWeek", "month"]
+    static let ranges = quickRanges + ["overdue", "all"]
+    func quickDeadline(_ key: String, time: Date?) -> String? {
+        guard let end = bounds[key]?.last, !end.isEmpty else { return nil }
+        guard let time else { return end }
+        return end + String(Self.format(true).string(from: time).suffix(6))
+    }
     var title: String { AppLocalization.string("agenda." + range) }
     var sidebarTitle: String {
         switch range {

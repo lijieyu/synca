@@ -82,6 +82,16 @@ struct MessageListIndexTests {
     static func main() async throws {
         let agenda = TaskCalendar(today: "2026-12-17", tomorrow: "2026-12-18", zone: "Asia/Shanghai", range: "today",
                                   shortcuts: [], bounds: ["today": ["", "2026-12-17"]], smart: false, friday: false, china: false)
+        let friday = TaskCalendar(today: "2026-12-18", tomorrow: "2026-12-19", zone: "Asia/Shanghai", range: "all",
+                                  shortcuts: ["2026-12-21"], bounds: [
+                                    "today": ["", "2026-12-18"], "tomorrow": ["2026-12-19", "2026-12-19"],
+                                    "week": ["", "2026-12-18"], "nextWeek": ["2026-12-21", "2026-12-25"],
+                                    "month": ["", "2026-12-31"]
+                                  ], smart: false, friday: true, china: true)
+        precondition(TaskCalendar.quickRanges.map { friday.quickDeadline($0, time: nil) } ==
+                     ["2026-12-18", "2026-12-19", "2026-12-18", "2026-12-25", "2026-12-31"])
+        let time = TaskCalendar.format(true).date(from: "2026-12-18T15:30")
+        precondition(friday.quickDeadline("nextWeek", time: time) == "2026-12-25T15:30")
         let now = "2026-12-17T10:00"
         var sampleRows = ["2026-12-17", "2026-12-17T10:00", "2026-12-16", "2026-12-18", "2026-12-15", "2026-12-14", "2026-12-13"].map { day in
             var row = message(day, category: nil)
