@@ -173,7 +173,8 @@ else {
       },
     })
     void openWorkspace()
-    app.on('activate', () => { void openWorkspace() })
+    // A native capture save panel can activate Synca without a request to show the workspace.
+    app.on('activate', () => { if (!capture?.active) void openWorkspace() })
   })
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
 }
