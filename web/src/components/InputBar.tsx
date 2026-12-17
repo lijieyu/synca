@@ -349,7 +349,7 @@ export const InputBar: React.FC<Props> = ({ defaultDue,onSent, categoryId, isCol
             />
           </div>
 
-          {!expanded&&picker}
+          {picker}
           <textarea
             ref={textareaRef}
             key={scope}

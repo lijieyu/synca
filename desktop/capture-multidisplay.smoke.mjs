@@ -19,7 +19,7 @@ app.whenReady().then(async()=>{
  globalThis.capture=require(${JSON.stringify(path.join(root,'app/capture/main.cjs'))}).installCapture(main,{home:'null'},{
  configureWindow:w=>{if(${bridge?`!require(${JSON.stringify(bridge)}).configure(w.getNativeWindowHandle())`:'false'})throw Error('configure failed');},
  displays:()=>[{id:1,bounds:{x:0,y:0,width:900,height:600},size:{width:900,height:600},scaleFactor:2},{id:2,bounds:{x:-900,y:-100,width:900,height:600},size:{width:900,height:600},scaleFactor:1}],
- cursor:()=>({x:100,y:100}),windows:async()=>[{x:50,y:50,width:750,height:450},{x:-850,y:-50,width:750,height:450}],
+ cursor:()=>({x:-800,y:100}),windows:async()=>[{x:50,y:50,width:750,height:450},{x:-850,y:-50,width:750,height:450}],
  sources:async()=>[{display_id:'1',thumbnail:nativeImage.createFromDataURL(sources[1])},{display_id:'2',thumbnail:nativeImage.createFromDataURL(sources[0])}],metrics(){},
  dialog:{showSaveDialog:async()=>{if(globalShortcut.isRegistered('Escape'))throw Error('Escape stolen from save dialog');const filePath=${JSON.stringify(out)}+'/export-'+globalThis.saved.length+'.png';globalThis.saved.push(filePath);return{filePath};}}
  });
@@ -35,6 +35,16 @@ try{
  }
  for(const displayName of ['external','primary']){
   const screens=await start(),p=screens[displayName],other=screens[displayName==='external'?'primary':'external'];
+  if(displayName==='external'){
+   await p.mouse.move(140,140);
+   await p.waitForFunction(()=>!!hover);
+   await other.mouse.move(150,150);
+   await other.waitForFunction(()=>!!hover);
+   await p.waitForFunction(()=>!hover);
+   await p.mouse.move(160,160);
+   await p.waitForFunction(()=>!!hover);
+   await other.waitForFunction(()=>!hover);
+  }
   await p.mouse.move(60,70);await p.mouse.down();await p.mouse.move(700,420);await p.mouse.up();
   await other.waitForFunction(()=>interactive===false);
   await other.mouse.move(200,200);await other.mouse.click(200,200);

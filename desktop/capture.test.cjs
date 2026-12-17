@@ -159,3 +159,15 @@ test('every visible annotation swatch passes IPC validation on a negative-origin
  const colors=[...html.matchAll(/data-color="([^"]+)"/g)].map(m=>m[1]);
  for(const color of colors) assert.doesNotThrow(()=>validateSelection({rect:{x:10,y:20,width:200,height:150},marks:[{x:20,y:30,width:100,height:60,color,stroke:3}]},{x:-1920,y:-200,width:1920,height:1080}),color);
 });
+test('a spanning window highlights only the display containing the cursor',()=>{
+ const windows=[{x:-300,y:100,width:500,height:300}];
+ const left={x:-1200,y:-100,width:1200,height:800},right={x:0,y:0,width:1000,height:700};
+ assert.equal(windowAt({x:-1,y:180},windows,right),null);
+ assert.equal(windowAt({x:0,y:180},windows,left),null);
+ assert.deepEqual(windowAt({x:-1,y:180},windows,left),{x:900,y:200,width:300,height:300});
+});
+test('Dock insets are converted to local display coordinates',()=>{
+ const {workBounds}=require('./app/capture/geometry.cjs');
+ const display={x:-1200,y:-100,width:1200,height:800};
+ assert.deepEqual(workBounds(display,{x:-1140,y:-75,width:1140,height:710}),{left:60,top:25,right:1200,bottom:735});
+});

@@ -155,6 +155,11 @@ try {
     await modal.getByText('移除截止时间').click();
     await p.locator('.expand-record').click();
     await p.locator('.message-editor-input').waitFor();
+    await p.locator('.formatted-record .due-chip').waitFor();
+    assert.equal(await p.locator('.input-shell .due-chip').count(),1);
+    const addBox=await p.locator('.formatted-record .record-edit-add').boundingBox();
+    const dueBox=await p.locator('.formatted-record .due-chip').boundingBox();
+    assert.ok(Math.abs(dueBox.x-addBox.x-addBox.width-12)<1);
     await p.locator('.formatted-record .due-chip').click();
     await modal.getByText('明天').click();
     await p.locator('.due-dialog[open] .due-end button').last().click();

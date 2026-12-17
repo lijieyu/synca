@@ -393,8 +393,11 @@
   }
 }
 .record-edit-tools > .due-chip {
-  margin-inline-end: auto;
+  margin-inline-end: 0;
+  min-height: 36px;
+  padding-inline: 8px;
 }
+.record-edit-tools > .due-chip svg {flex: none}
 
 .agenda-scope { flex-wrap: wrap; }
 .category-agenda-count {

@@ -11,11 +11,17 @@ try {
   const page=await browser.newPage({viewport:{width:1100,height:720},deviceScaleFactor:dpr});page.setDefaultTimeout(4000);
   await page.addInitScript(platform=>{
    const canvas=document.createElement('canvas');canvas.width=2200;canvas.height=1440;const c=canvas.getContext('2d');c.scale(2,2);c.fillStyle='#e9edf5';c.fillRect(0,0,1100,720);c.fillStyle='#fff';c.beginPath();c.roundRect(80,130,800,430,18);c.fill();c.fillStyle='#252334';c.font='bold 30px sans-serif';c.fillText('Synca · 捕捉想法，留住重点',120,205);c.font='18px sans-serif';c.fillStyle='#747080';c.fillText('选择窗口，或拖动框选区域',120,247);c.fillStyle='#ede7fa';c.fillRect(120,300,710,150);c.fillStyle='#6d43bd';c.fillRect(120,300,6,150);c.font='22px sans-serif';c.fillText('本地测试画面 · 不含真实用户内容',150,380);
-   window.payload={png:canvas.toDataURL(),display:{x:0,y:0,width:1100,height:720},windows:[{x:80,y:130,width:800,height:430}],cursor:{x:300,y:300},language:'zh',platform};
+   window.payload={scrollAllowed:true,png:canvas.toDataURL(),display:{x:0,y:0,width:1100,height:720},windows:[{x:80,y:130,width:800,height:430}],cursor:{x:300,y:300},language:'zh',platform};
    window.capture={load:async()=>window.payload,onPrepare:fn=>window.prepareCapture=fn,onReset:fn=>window.resetCapture=fn,ready:()=>{},cancel:()=>window.cancelled=true,finish:async value=>{window.finishCount=(window.finishCount||0)+1;window.finished=value;return {cancelled:true};}};
   },platform);
   await page.goto(pathToFileURL(path.resolve('desktop/app/capture/index.html')).href);await page.locator('body[data-ready=true]').waitFor();
   assert.equal(await page.locator('#hint').isVisible(),false,'capture starts without a top instruction banner');
+  await page.mouse.move(300,250);
+  await page.locator('#screen').dispatchEvent('pointerleave');
+  await page.locator('#size').waitFor({state:'hidden'});
+  assert.equal(await page.evaluate(()=>hover),null);
+  await page.mouse.move(301,250);
+  await page.locator('#size').waitFor();
   // A click with hand tremor must not flash a tiny region before window selection.
   await page.mouse.move(300,250);await page.mouse.down();await page.mouse.move(302,251);
   await page.evaluate(()=>new Promise(requestAnimationFrame));
@@ -84,6 +90,11 @@ try {
   await page.locator('#annotate').click();await page.locator('#annotation-options').waitFor();const annotatedBar=await page.locator('#toolbar').boundingBox();const options=await page.locator('#annotation-options').boundingBox();
   assert.deepEqual(annotatedBar,bar,'opening tools does not move primary toolbar');assert.ok(options.y+options.height<bar.y,'annotation tools appear above');
   await page.screenshot({path:path.join(out,platform+'-fullscreen.png')});
+  await page.evaluate(()=>{data.work={left:0,top:25,right:1020,bottom:630};draw();});
+  for(const id of ['#toolbar','#annotation-options']){
+   const box=await page.locator(id).boundingBox();
+   assert.ok(box.x+box.width<=1012&&box.y+box.height<=622,'controls clear the Dock and menu bar');
+  }
   await page.evaluate(()=>window.prepareCapture(window.payload));await page.locator('body[data-ready=true]').waitFor();
   await page.mouse.move(400,550);await page.mouse.down();await page.mouse.move(450,700);await page.mouse.up();await page.locator('#toolbar').waitFor();
   const narrowBar=await page.locator('#toolbar').boundingBox();assert.ok(narrowBar.y+narrowBar.height<550,'narrow selection uses the outside above area');

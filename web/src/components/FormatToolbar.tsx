@@ -2,7 +2,7 @@ import {Fragment,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {TextSelection} from '@tiptap/pm/state';
 import {getMarkRange} from '@tiptap/core';
 import {useEditorState,type Editor} from '@tiptap/react';
-import {Ellipsis,Bold,Italic,Underline,Strikethrough,List,ListOrdered,ListChecks,TextQuote,Code,FileCode2,Link2,Eraser,ChevronDown,Minus} from 'lucide-react';
+import {Ellipsis,Bold,Italic,Underline,Strikethrough,List,ListOrdered,ListChecks,TextQuote,Code,FileCode2,Link2,Eraser,ChevronDown,Check,Minus} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
 import './FormatToolbar.css';
 
@@ -40,7 +40,9 @@ export function FormatToolbar({editor,disabled,host}:{editor:Editor;host?:HTMLEl
  const form=useRef<HTMLFormElement>(null);
  const [fonts,setFonts]=useState(false);
  const fontTrigger=useRef<HTMLButtonElement>(null);
- const dismiss=()=>{setMore(false);setFonts(false);setDraft(null);};
+ const [styles,setStyles]=useState(false);
+ const styleTrigger=useRef<HTMLButtonElement>(null);
+ const dismiss=()=>{setStyles(false);setMore(false);setFonts(false);setDraft(null);};
  const [width,setWidth]=useState(0);
  const [more,setMore]=useState(false);
  const bar=useRef<HTMLDivElement>(null);
@@ -109,7 +111,7 @@ export function FormatToolbar({editor,disabled,host}:{editor:Editor;host?:HTMLEl
  },[editor,anchor]);
  useEffect(()=>{
   const target=host??bar.current;
-  if(!target||(!fonts&&!more&&!draft))return;
+  if(!target||(!fonts&&!more&&!draft&&!styles))return;
   const outside=(event:Event)=>{
    if(target.isConnected&&!target.contains(event.target as Node))dismiss();
   };
@@ -119,7 +121,7 @@ export function FormatToolbar({editor,disabled,host}:{editor:Editor;host?:HTMLEl
    document.removeEventListener('pointerdown',outside);
    document.removeEventListener('focusin',outside);
   };
- },[host,more,fonts,!!draft]);
+ },[host,more,fonts,styles,!!draft]);
  const state=useEditorState({editor,selector:({editor:e})=>({
   level:Number(e.getAttributes('heading').level??0),
   bold:e.isActive('bold'),italic:e.isActive('italic'),underline:e.isActive('underline'),strike:e.isActive('strike'),
@@ -165,19 +167,34 @@ export function FormatToolbar({editor,disabled,host}:{editor:Editor;host?:HTMLEl
    <button type="submit" disabled={disabled||!draft.href.trim()}>{t('format.apply')}</button>
   </div>
  </form>;
- const style=<label key="style" className="format-style">
-   <select aria-label={t('format.style')} value={state.level} disabled={disabled||state.cell} onChange={e=>{
-    dismiss();
-    const level=menuHeadingLevels.find(item=>item===Number(e.target.value));
-    if(level)chain().setHeading({level}).run();
-    else chain().setParagraph().run();
-   }}>
-    <option value={0}>{t('format.text')}</option>
-    {menuHeadingLevels.map(level=><option key={level} value={level}>{t('format.heading',{level})}</option>)}
-    {/* Reflect Markdown-only headings without offering them in the menu. */}
-    {(state.level===5||state.level===6)&&<option hidden disabled value={state.level}>{t('format.heading',{level:state.level})}</option>}
-   </select><ChevronDown size={13}/>
-  </label>;
+ const styleName=(level:number)=>level?t('format.heading',{level}):t('format.text');
+ useLayoutEffect(()=>{
+  if(!styles)return;
+  const menu=styleTrigger.current?.nextElementSibling;
+  (menu?.querySelector<HTMLButtonElement>('[aria-checked=true]')??menu?.querySelector('button'))?.focus();
+ },[styles]);
+ const style=<div key="style" className="format-style">
+  <button ref={styleTrigger} type="button" data-level={state.level} aria-label={t('format.style')+' · '+styleName(state.level)}
+   aria-haspopup="menu" aria-expanded={styles} disabled={disabled||state.cell}
+   onClick={()=>{setFonts(false);setDraft(null);setStyles(!styles);}}
+   onKeyDown={event=>{if(event.key==='ArrowDown'){event.preventDefault();setStyles(true);}}}>
+   {styleName(state.level)}<ChevronDown size={13}/>
+  </button>
+  {styles&&<div role="menu" aria-label={t('format.style')} className="format-overflow" onKeyDown={event=>{
+   const items=Array.from(event.currentTarget.querySelectorAll('button'));
+   const index=items.findIndex(item=>item===document.activeElement);
+   const next=({ArrowDown:index+1,ArrowUp:index-1,Home:0,End:items.length-1} as Record<string,number>)[event.key];
+   if(typeof next==='number'){event.preventDefault();items[(next+items.length)%items.length].focus();}
+   if(event.key==='Tab')setStyles(false);
+  }}>
+   {([0,...menuHeadingLevels] as const).map(level=><button key={level} type="button" role="menuitemradio"
+    data-level={level} aria-checked={state.level===level} tabIndex={-1} onClick={()=>{
+     dismiss();
+     if(level)chain().setHeading({level}).run();
+     else chain().setParagraph().run();
+    }}>{styleName(level)}{state.level===level&&<Check size={14}/>}</button>)}
+  </div>}
+ </div>;
  const bold=button('bold',Bold,()=>chain().toggleBold().run(),state.bold,state.block||state.code);
  const italic=button('italic',Italic,()=>chain().toggleItalic().run(),state.italic,state.block||state.code);
  const underline=button('underline',Underline,()=>chain().toggleUnderline().run(),state.underline,state.block||state.code);
@@ -204,7 +221,8 @@ export function FormatToolbar({editor,disabled,host}:{editor:Editor;host?:HTMLEl
  const overflow=groups.slice(visible).flatMap(group=>group[0]===split?[bold,...variants]:group);
  return <div ref={bar} className="format-bar" role="group" aria-label={t('format.tools')} onKeyDown={event=>{
   if(event.key!=='Escape'||event.nativeEvent.isComposing)return;
-  if(draft||fonts){
+  if(styles){event.stopPropagation();event.preventDefault();setStyles(false);styleTrigger.current?.focus();}
+  else if(draft||fonts){
    event.stopPropagation();event.preventDefault();
    if(draft)close();
    else {setFonts(false);fontTrigger.current?.focus();}
