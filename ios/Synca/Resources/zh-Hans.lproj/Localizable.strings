@@ -617,7 +617,7 @@
 "agenda.all" = "全部日程";
 "agenda.dateLabel" = "日期";
 "agenda.timeLabel" = "时间";
-"agenda.unset" = "未设置";
+"agenda.unset" = "当天结束";
 "agenda.clearTime" = "清除时间";
 "agenda.time" = "指定时间";
 "agenda.due" = "截止时间";

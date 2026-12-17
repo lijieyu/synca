@@ -1528,6 +1528,8 @@ struct DeadlineEditor: View {
                 }
                 Section {
                     shortcuts
+                        // Keep the buttons clear of the grouped form's corner mask.
+                        .padding(.vertical, 12)
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
                 }
