@@ -230,17 +230,34 @@ private struct AgendaSettings: View {
     private func binding(_ key: String, _ value: Bool) -> Binding<Bool> {
         Binding(get: { value }, set: { newValue in Task { await manager.refreshSchedule([key: newValue]) } })
     }
+    private enum WeekEnd { case sunday, friday, lastWorkday }
+
+    private func weekEndBinding(_ calendar: TaskCalendar) -> Binding<WeekEnd> {
+        Binding(get: {
+            guard calendar.friday else { return .sunday }
+            return calendar.china ? .lastWorkday : .friday
+        }, set: { end in
+            Task {
+                await manager.refreshSchedule(["friday": end != .sunday, "china": end == .lastWorkday])
+            }
+        })
+    }
+
     @State private var showDetails = false
 
     var body: some View {
         Form {
             if let c = manager.schedule {
-                Section("agenda.weekEnd") {
-                    Picker("agenda.weekEnd", selection: binding("friday", c.friday)) {
-                        Text("agenda.endFriday").tag(true)
-                        Text("agenda.endSunday").tag(false)
-                    }.pickerStyle(.segmented)
-                    if c.friday { Toggle("agenda.china", isOn: binding("china", c.china)) }
+                Section {
+                    Picker("agenda.weekEnd", selection: weekEndBinding(c)) {
+                        Text("agenda.endSunday").tag(WeekEnd.sunday)
+                        Text("agenda.endFriday").tag(WeekEnd.friday)
+                        Text("agenda.china").tag(WeekEnd.lastWorkday)
+                    }.pickerStyle(.inline).labelsHidden()
+                } header: {
+                    Text("agenda.weekEnd")
+                } footer: {
+                    if c.friday && c.china { Text("agenda.chinaHint") }
                 }.disabled(manager.changingSchedule)
                 Section {
                     Picker("agenda.scope", selection: binding("scheduleBadge", c.scheduleBadge == true)) {
@@ -268,6 +285,6 @@ private struct AgendaSettings: View {
             } else {
                 Button("common.retry") { Task { await manager.refreshSchedule() } }
             }
-        }.navigationTitle("agenda.title").tint(.accentColor)
+        }.navigationTitle("agenda.title").tint(Color("AccentColor"))
     }
 }

@@ -620,7 +620,8 @@
 "agenda.remove" = "Remove deadline";
 "agenda.failed" = "Could not save, refresh and try again";
 "agenda.friday" = "End week on Friday";
-"agenda.china" = "Use mainland China workdays";
+"agenda.china" = "Last working day (mainland China)";
+"agenda.chinaHint" = "Follows public holidays and adjusted workdays. If Saturday is a make-up workday, the week includes Saturday.";
 "agenda.smart" = "Detect deadlines · Pro";
 "agenda.privacy" = "With detection on, new tasks with time references may be sent to a cloud AI service to detect dates and times";
 "agenda.badge" = "Current schedule";

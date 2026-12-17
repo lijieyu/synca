@@ -1471,6 +1471,9 @@ struct DeadlineEditor: View {
             }
             .environment(\.timeZone, TimeZone(secondsFromGMT: 0)!)
             .navigationTitle("agenda.due")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("common.cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -1479,6 +1482,10 @@ struct DeadlineEditor: View {
             }
             .disabled(busy)
         }
+        #if os(iOS)
+        .presentationDetents([.medium, .large])
+        .tint(Color("AccentColor"))
+        #endif
         .interactiveDismissDisabled(busy)
     }
 }

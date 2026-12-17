@@ -620,7 +620,8 @@
 "agenda.remove" = "移除截止时间";
 "agenda.failed" = "未能保存，请刷新后重试";
 "agenda.friday" = "本周五结束";
-"agenda.china" = "按中国大陆调休安排";
+"agenda.china" = "最后一个工作日（中国大陆）";
+"agenda.chinaHint" = "按法定调休安排，周六补班时本周算到周六。";
 "agenda.smart" = "自动识别截止时间 · Pro";
 "agenda.privacy" = "开启自动识别后，含时间信息的新待办正文可能发送至云端 AI，用于识别日程";
 "agenda.badge" = "当前日程";
