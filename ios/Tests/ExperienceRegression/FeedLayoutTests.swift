@@ -7,8 +7,9 @@ import XCTest
   XCTAssertTrue(app.buttons["phone-categories"].waitForExistence(timeout: 10))
   Thread.sleep(forTimeInterval: 2)
   XCTAssertTrue(app.textViews.firstMatch.isHittable, "Composer remains visible")
-  let header = app.staticTexts["待整理"]
+  let header = app.buttons["inline-inbox-toggle"]
   XCTAssertTrue(header.exists)
+  XCTAssertEqual(header.label, "待处理")
   let gap = header.frame.minY - app.buttons["phone-categories"].frame.maxY
   print("SHORT_FEED_TOP_GAP=\(gap)")
   let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); attachment.name="short-feed-initial";attachment.lifetime = .keepAlways;add(attachment)
