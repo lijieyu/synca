@@ -16,8 +16,26 @@ async function fixture(t,services={}){
  vm.runInNewContext(fs.readFileSync(path.join(root,'main.cjs'),'utf8'),box);
  const capture=box.module.exports.installCapture(main,{home:'https://synca.example'},{displays:()=>displays,cursor:()=>({x:20,y:20}),configureWindow(){},metrics(){},...services});
  t.after(()=>main.emit('closed'));await capture.start();
- return{main,capture,windows,keys,handlers,interaction:(w,phase,id=w.id)=>ipcMain.emit('capture:interaction',w.event(),{id,phase}),cancel:()=>ipcMain.emit('capture:cancel',windows[0].event())};
+ return{main,capture,windows,keys,handlers,style:(w,style,id=w.id)=>ipcMain.emit('capture:style',w.event(),{id,...style}),interaction:(w,phase,id=w.id)=>ipcMain.emit('capture:interaction',w.event(),{id,phase}),cancel:()=>ipcMain.emit('capture:cancel',windows[0].event())};
 }
+test('annotation choices survive cancel on both screens and ignore stale or inactive overlays',async t=>{
+ const f=await fixture(t),[primary,external]=f.windows;
+ const oldId=external.id,style={color:'#a56eff',stroke:5,fontSize:32};
+ f.interaction(external,'claim');
+ f.style(external,style);
+ f.style(primary,{...style,stroke:2});
+ f.cancel();
+ await f.capture.start();
+ f.interaction(external,'claim');
+ f.style(external,{...style,fontSize:18},oldId);
+ f.cancel();
+ await f.capture.start();
+ for(const window of f.windows){
+  const frames=window.messages.filter(([name])=>name==='capture:prepare');
+  assert.equal(frames.length,3);
+  for(const [,frame] of frames.slice(1))assert.deepEqual(frame.annotationStyle,style);
+ }
+});
 test('capture focuses the page and hands keyboard focus across displays before selection',async t=>{
  const f=await fixture(t),[primary,external]=f.windows;
  assert.equal(primary.pageFocusCount,1,'the renderer must receive keyboard focus');

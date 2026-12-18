@@ -181,9 +181,22 @@ canvas.addEventListener('pointercancel',()=>{
 canvas.addEventListener('dblclick',e=>{if(mode!=='text'&&!textDraft&&inside(point(e),selection)&&!busy&&!drag){e.preventDefault();void finish('copy');}});
 function setMode(next){if(!commitText())return;mode=next;$('strokes').hidden=next==='text';$('font-sizes').hidden=next!=='text';for(const id of ['annotate','arrow','text','redact'])$(id).setAttribute('aria-pressed',String(next===id));scheduleDraw();}
 for(const id of ['annotate','arrow','text','redact'])$(id).onclick=()=>setMode(mode===id?'select':id);$('undo').onclick=()=>{if(!commitText())return;marks.pop();scheduleDraw();};$('cancel').onclick=()=>{if(!busy)window.capture.cancel();};
-for(const b of document.querySelectorAll('[data-color]')){b.style.setProperty('--swatch',b.dataset.color);b.onclick=()=>{color=b.dataset.color;resizeText();if(textDraft)$('text-input').focus();for(const item of $('colors').children)item.setAttribute('aria-pressed',String(item===b));};}
-for(const b of document.querySelectorAll('[data-stroke]')){b.style.setProperty('--stroke',b.dataset.stroke+'px');b.onclick=()=>{stroke=Number(b.dataset.stroke);for(const item of $('strokes').children)item.setAttribute('aria-pressed',String(item===b));};}
-for(const b of document.querySelectorAll('[data-font]'))b.onclick=()=>{fontSize=Number(b.dataset.font);resizeText();if(textDraft)$('text-input').focus();for(const item of $('font-sizes').children)item.setAttribute('aria-pressed',String(item===b));};
+function applyStyle(style){
+ ({color,stroke,fontSize}=style);
+ for(const [group,key,current] of [['colors','color',color],['strokes','stroke',stroke],['font-sizes','font',fontSize]]){
+  for(const item of $(group).children)item.setAttribute('aria-pressed',String(item.dataset[key]===String(current)));
+ }
+ resizeText();
+ if(textDraft)$('text-input').focus();
+}
+function chooseStyle(patch){
+ if(!interactive||!data||busy)return;
+ applyStyle({color,stroke,fontSize,...patch});
+ window.capture.saveStyle?.({id:data.id,color,stroke,fontSize});
+}
+for(const b of document.querySelectorAll('[data-color]')){b.style.setProperty('--swatch',b.dataset.color);b.onclick=()=>chooseStyle({color:b.dataset.color});}
+for(const b of document.querySelectorAll('[data-stroke]')){b.style.setProperty('--stroke',b.dataset.stroke+'px');b.onclick=()=>chooseStyle({stroke:Number(b.dataset.stroke)});}
+for(const b of document.querySelectorAll('[data-font]'))b.onclick=()=>chooseStyle({fontSize:Number(b.dataset.font)});
 function controls(){
  for(const b of document.querySelectorAll('button'))b.disabled=busy;$('undo').disabled=busy||!marks.length;$('scroll').disabled=!data?.scrollAllowed||busy||marks.length>0||!!textDraft||!selection||selection.width<32||selection.height<64;}
 async function finish(action){
@@ -210,6 +223,7 @@ window.addEventListener('resize',()=>{resizeCanvas();scheduleDraw();});
 function reset(){pointerInside=false;$('scroll').hidden=true;interactive=true;canvas.style.cursor='crosshair';document.activeElement?.blur?.();discardText();generation++;if(frame)cancelAnimationFrame(frame);frame=0;data=image=selection=hover=drag=previewMark=pointer=null;marks=[];busy=error=false;mode='select';for(const id of ['annotate','arrow','text','redact'])$(id).setAttribute('aria-pressed','false');$('strokes').hidden=false;$('font-sizes').hidden=true;$('background').removeAttribute('src');$('zoom').getContext('2d').clearRect(0,0,120,120);$('zoom-position').textContent='';ctx.clearRect(0,0,innerWidth,innerHeight);for(const id of ['toolbar','annotation-options','magnifier','hint','size'])$(id).hidden=true;document.body.dataset.ready='false';controls();}
 async function prepare(payload){
  if(!payload)return;reset();const token=generation;data=payload;labels=text[payload.language]||text.en;document.documentElement.lang=payload.language;
+ if(payload.annotationStyle)applyStyle(payload.annotationStyle);
  $('scroll').hidden=payload.scrollAllowed!==true;
  $('scroll').title=payload.language==='en'?'Scrolling capture (unannotated region)':payload.language==='zh-Hant'?'長截圖（未標註區域）':'长截图（未标注区域）';$('scroll').setAttribute('aria-label',$('scroll').title);
  const mac=payload.platform==='macOS',keys={undo:mac?'⌘Z':'Ctrl+Z',save:mac?'⌘S':'Ctrl+S',cancel:'Esc',copy:'Enter'};

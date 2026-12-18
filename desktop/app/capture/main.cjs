@@ -124,11 +124,12 @@ function installCapture(mainWindow,cfg,services={}){
    if(active!==state||disposed)return;
    activeLanguage=preference==='zh-Hans'?'zh':['zh-Hant','en'].includes(preference)?preference:language();
    const {windows,screens}=frames;
-   const decodeStarted=Date.now(),initialCursor=readCursor();
+   const decodeStarted=Date.now(),initialCursor=readCursor(),annotationStyle=preferences.style();
    await Promise.all(entries.map(async(entry,index)=>{
     const source=screens.find(item=>String(item.displayId)===String(displays[index].id));if(!source||!source.png?.length||!Number.isInteger(source.width)||!Number.isInteger(source.height)||source.width<=0||source.height<=0)throw Error('Missing screen');
     const frozen=source.png;entry.size={width:source.width,height:source.height};
     const id=randomUUID();entry.sessionId=id;entry.payload={id,scrollAllowed,png:'data:image/png;base64,'+frozen.toString('base64'),display:entry.display,work:workBounds(entry.display,displays[index].workArea),windows,cursor:initialCursor,language:activeLanguage,platform:process.platform==='darwin'?'macOS':'Windows'};
+    entry.payload.annotationStyle=annotationStyle;
     const ready=new Promise((resolve,reject)=>{entry.resolveReady=resolve;entry.rejectReady=reject;});
     entry.window.webContents.send('capture:prepare',entry.payload);
     try{await withTimeout(ready,12000,'Capture frame timeout');}finally{entry.resolveReady=entry.rejectReady=null;}
@@ -219,6 +220,15 @@ function installCapture(mainWindow,cfg,services={}){
   }catch{}
  };
  ipcMain.on('capture:interaction',onInteraction);
+ const onStyle=(e,value)=>{
+  try{
+   const entry=overlay(e);
+   if(active.owner!==entry||active.finishing||value?.id!==entry.sessionId)return;
+   preferences.saveStyle(value);
+  }catch(error){console.warn('[capture] annotation preference not saved',error?.code??'invalid request');}
+ };
+ ipcMain.on('capture:style',onStyle);
+ mainWindow.once('closed',()=>ipcMain.removeListener('capture:style',onStyle));
  const onCancel=e=>{try{overlay(e);cancel();}catch{}};
  ipcMain.on('capture:cancel',onCancel);
  ipcMain.handle('capture:scroll-start',async(e,value)=>{

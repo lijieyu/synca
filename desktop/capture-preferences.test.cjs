@@ -16,3 +16,18 @@ test('save location follows last successful screenshot, then configured download
  fs.writeFileSync(preferences,'invalid json');assert.equal(store.directory(),downloads,'corrupt optional preferences safely fall back');
  store.update({saveDirectory:downloads});assert.equal(store.read().saveDirectory,downloads);
 });
+test('legacy and updated profiles keep shortcuts, directories and only valid tool settings',t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'synca-style-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const profile=()=>createCapturePreferences(root,root);
+ const legacy={shortcut:'Alt+Q',saveDirectory:root};
+ profile().update(legacy);
+ assert.deepEqual(profile().style(),{color:'#ff453a',stroke:3,fontSize:24});
+ const style={color:'#a56eff',stroke:5,fontSize:32};
+ profile().saveStyle({...style,id:'session',text:'never persist'});
+ assert.deepEqual(profile().read(),{...legacy,annotationStyle:style});
+ for(const bad of [{stroke:8},{color:'red'},{fontSize:'32'}])profile().saveStyle({...style,...bad});
+ profile().update({shortcut:'Alt+W'});
+ assert.deepEqual(profile().style(),style);
+ profile().update({annotationStyle:{...style,fontSize:999}});
+ assert.deepEqual(profile().style(),{...style,fontSize:24});
+});
