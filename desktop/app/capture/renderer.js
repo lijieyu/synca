@@ -6,6 +6,11 @@ let interactive=true,pointerInside=false;
 const interaction=phase=>{if(data)window.capture.interaction?.({id:data.id,phase});};
 let color='#ff453a',stroke=3,fontSize=24,textDraft=null,composing=false;
 const TEXT_PADDING=5,MAX_TEXT_WIDTH=320,TEXT_LINE_HEIGHT=1.3;
+// Keep the I-beam and its hotspot in CSS pixels on both platforms.
+const TEXT_HOTSPOT_Y=10;
+const beamPath='M3 2Q6 2 6 5V15Q6 18 3 18M9 2Q6 2 6 5M6 15Q6 18 9 18';
+const beamSVG=`<svg xmlns="http://www.w3.org/2000/svg" width="12" height="20" fill="none" stroke-linecap="round"><path d="${beamPath}" stroke="white" stroke-width="4"/><path d="${beamPath}" stroke="black" stroke-width="2"/></svg>`;
+const TEXT_CURSOR=`url("data:image/svg+xml,${encodeURIComponent(beamSVG)}") 6 ${TEXT_HOTSPOT_Y}, text`;
 const text={en:{hint:'Hover to select a window · Drag for a region · Esc to cancel',annotate:'Rectangle',arrow:'Arrow',redact:'Mosaic',text:'Text',fontSize:'Font size',textEntry:'Type text · Enter to apply · Shift+Enter for a new line',textOverflow:'Text does not fit. Shorten it or use a smaller size.',undo:'Undo',save:'Save',cancel:'Cancel',copy:'Done · Copy image',color:'Color',width:'Stroke width',error:'Could not finish. Try again.',colors:['Red','Purple','Yellow','Green','Blue','White','Black']},zh:{hint:'悬停选窗口 · 拖动选区域 · Esc 取消',annotate:'矩形标注',arrow:'箭头',redact:'马赛克',text:'文字',fontSize:'字号',textEntry:'输入文字 · 回车落字 · Shift+回车换行',textOverflow:'文字超出选区，请缩短内容或调小字号。',undo:'撤销',save:'保存',cancel:'取消',copy:'完成 · 复制图片',color:'颜色',width:'线宽',error:'操作未完成，请重试。',colors:['红','紫','黄','绿','蓝','白','黑']},'zh-Hant':{hint:'懸停選視窗 · 拖動選區域 · Esc 取消',annotate:'矩形標註',arrow:'箭頭',redact:'馬賽克',text:'文字',fontSize:'字號',textEntry:'輸入文字 · Enter 落字 · Shift+Enter 換行',textOverflow:'文字超出選區，請縮短內容或調小字號。',undo:'復原',save:'儲存',cancel:'取消',copy:'完成 · 複製圖片',color:'顏色',width:'線寬',error:'操作未完成，請重試。',colors:['紅','紫','黃','綠','藍','白','黑']}};
 let labels=text.en;
 const inside=(p,r)=>r&&p.x>=r.x&&p.x<=r.x+r.width&&p.y>=r.y&&p.y<=r.y+r.height;
@@ -94,7 +99,8 @@ function commitText(){
 function startText(p){
  const minHeight=fontSize*TEXT_LINE_HEIGHT+2*TEXT_PADDING;
  if(selection.width<48||selection.height<minHeight){inputError();return;}
- const x=Math.max(selection.x,Math.min(p.x,selection.x+selection.width-48)),y=Math.max(selection.y,Math.min(p.y,selection.y+selection.height-minHeight));
+ const x=Math.max(selection.x,Math.min(p.x,selection.x+selection.width-48));
+ const y=Math.max(selection.y,Math.min(p.y-TEXT_HOTSPOT_Y,selection.y+selection.height-minHeight));
  textDraft={x,y,width:Math.min(MAX_TEXT_WIDTH,selection.x+selection.width-x)};
  const editor=$('text-input');editor.value='';editor.style.left=x+'px';editor.style.top=y+'px';editor.style.width=textDraft.width+'px';editor.hidden=false;resizeText();editor.focus();
 }
@@ -148,7 +154,7 @@ canvas.addEventListener('pointermove',e=>{
  if(!drag&&!selection)enterDisplay();
  const p=point(e);pointer=p;
  if(!drag){if(!selection){hover=geometry.windowAt({x:p.x+data.display.x,y:p.y+data.display.y},data.windows,data.display);scheduleDraw();}
-  const handle=mode==='select'?handleAt(p):-1;canvas.style.cursor=inside(p,selection)&&mode==='text'?'text':handle>=0?['nwse-resize','ns-resize','nesw-resize','ew-resize'][handle%4]:inside(p,selection)&&mode==='select'?'move':'crosshair';return;}
+  const handle=mode==='select'?handleAt(p):-1;canvas.style.cursor=inside(p,selection)&&mode==='text'?TEXT_CURSOR:handle>=0?['nwse-resize','ns-resize','nesw-resize','ew-resize'][handle%4]:inside(p,selection)&&mode==='select'?'move':'crosshair';return;}
  updateDrag(p);scheduleDraw();
 });
 canvas.addEventListener('pointerdown',e=>{
