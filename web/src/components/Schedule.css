@@ -102,6 +102,27 @@
 .agenda-preferences > * + .settings-preference-row {
   border-top: 1px solid var(--border-color);
 }
+.agenda-week-end {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+.agenda-week-end .settings-select {
+  max-width: 100%;
+}
+.agenda-week-end .settings-select-trigger {
+  max-width: 100%;
+  height: auto;
+  padding-block: 6px;
+  text-align: start;
+}
+.agenda-week-end .settings-select-options svg {
+  color: var(--accent-color);
+}
+.agenda-week-end small {
+  flex-basis: 100%;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
 .agenda-week {
   display: flex;
   gap: 2px;

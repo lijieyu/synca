@@ -188,13 +188,24 @@ try {
     await smart.check();
     assert.ok(await smart.isChecked());
     await smart.uncheck();
-    await settings.getByRole('button', { name: '周五' }).click();
-    await settings.getByText('按中国大陆调休安排').waitFor();
+    const weekEnd = settings.getByRole('combobox', { name: '本周结束日' });
+    const adjusted = '最后一个工作日（中国大陆）';
+    const chooseEnd = async (name, friday, china) => {
+      await weekEnd.click();
+      assert.deepEqual(await settings.getByRole('option').allTextContents(), ['周日', '周五', adjusted]);
+      await settings.getByRole('option', { name }).click();
+      await weekEnd.getByText(name, { exact: true }).waitFor();
+      assert.equal(await settings.getByText(/周六补班/).count(), Number(china));
+      const prefs = await p.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => k.startsWith('synca.calendar.')))));
+      assert.deepEqual([prefs.friday, prefs.china], [friday, china]);
+    };
+    await weekEnd.getByText('周日').waitFor();
+    await chooseEnd('周五', true, false);
+    await chooseEnd(adjusted, true, true);
     await p.screenshot({ path: '/tmp/prefs-' + dark + '.png' });
     await scope.getByText('全部待办').click();
     await scheduled.waitFor({ state: 'detached' });
-    await settings.getByRole('button', { name: '周日' }).click();
-    assert.equal(await settings.getByText('按中国大陆调休安排').count(), 0);
+    await chooseEnd('周日', false, false);
     assert.equal(await settings.getByRole('button', { name: '识别说明' }).count(), 0);
     assert.equal(await settings.getByText(/云端 AI/).count(), 0);
     await settings.locator('nav').getByText('提交反馈', { exact: true }).click();

@@ -1,3 +1,4 @@
+import { SettingsSelect } from './SettingsSelect';
 import { DeadlineCalendar } from './DeadlineCalendar';
 import { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -19,14 +20,19 @@ const labels = {
   remove: ['移除截止时间', '移除截止時間', 'Remove deadline'],
   apply: ['确定', '確定', 'Apply'],
   cancel: ['取消', '取消', 'Cancel'],
-  weekEnd: ['每周结束于', '每週結束於', 'End of week'],
+  weekEnd: ['本周结束日', '本週結束日', 'Week ends on'],
   friday: ['周五', '週五', 'Friday'],
   sunday: ['周日', '週日', 'Sunday'],
   previous: ['上个月', '上個月', 'Previous month'],
   next: ['下个月', '下個月', 'Next month'],
   quick: ['快捷选择', '快速選擇', 'Quick dates'],
   clearTime: ['清除时间', '清除時間', 'Clear time'],
-  china: ['按中国大陆调休安排', '按中國大陸調休安排', 'Use mainland China workdays'],
+  china: ['最后一个工作日（中国大陆）', '最後一個工作日（中國大陸）', 'Last working day (mainland China)'],
+  chinaHint: [
+    '按法定调休安排，周六补班时本周算到周六。',
+    '按法定調休安排，週六補班時本週算到週六。',
+    'Follows public holidays and adjusted workdays. If Saturday is a make-up workday, the week includes Saturday.',
+  ],
   smart: ['AI识别截止时间', 'AI識別截止時間', 'Detect deadlines with AI'],
   badge: ['当前日程', '目前日程', 'Current schedule'],
   allTasks: ['全部待办', '全部待辦', 'All pending'],
@@ -207,36 +213,21 @@ export function ScheduleSettings({ pro, children, onUpgrade }: { onUpgrade: () =
   const { t } = useTranslation();
   const c = state?.c;
   if (!c || !state) return <p role="status">{l('error')}</p>;
+  const weekEnd = !c.friday ? 'sunday' : c.china ? 'china' : 'friday';
   return (
     <div className="settings-pref-group agenda-preferences">
-      <div className="settings-preference-row">
+      <div className="settings-preference-row agenda-week-end">
         <span>{l('weekEnd')}</span>
-        <div role="group" aria-label={l('weekEnd')} className="agenda-week">
-          {(['friday', 'sunday'] as const).map((key) => (
-            <button
-              type="button"
-              key={key}
-              aria-pressed={c.friday === (key === 'friday')}
-              onClick={() => {
-                if (c.friday !== (key === 'friday')) void state.change({ friday: key === 'friday' });
-              }}
-            >
-              {l(key)}
-            </button>
-          ))}
-        </div>
+        <SettingsSelect
+          label={l('weekEnd')}
+          value={weekEnd}
+          options={(['sunday', 'friday', 'china'] as const).map(value => ({ value, label: l(value) }))}
+          onChange={value => {
+            if (value !== weekEnd) void state.change({ friday: value !== 'sunday', china: value === 'china' });
+          }}
+        />
+        {weekEnd === 'china' && <small>{l('chinaHint')}</small>}
       </div>
-      {c.friday && (
-        <label>
-          {l('china')}
-          <input
-            type="checkbox"
-            role="switch"
-            checked={c.china}
-            onChange={(e) => void state.change({ china: e.target.checked })}
-          />
-        </label>
-      )}
       <div className="settings-preference-row agenda-scope">
         <span>{l('scope')}</span>
         <div role="group" aria-label={l('scope')} className="agenda-week">
