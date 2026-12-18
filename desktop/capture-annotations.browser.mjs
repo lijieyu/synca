@@ -53,7 +53,17 @@ try{for(const platform of ['macOS','Windows']){
  });assert.ok(mosaic.changed>100,'mosaic replaces source detail');assert.ok(mosaic.nonblack>100,'mosaic keeps image tones rather than a black slab');assert.equal(mosaic.mismatch,0,'preview and exported mosaic match');assert.deepEqual(mosaic.one,mosaic.two,'pixel grid uses flat blocks');
 
  await page.locator('#undo').click();assert.equal(await page.evaluate(()=>marks.length),1);await draw(565,222,850,260);
- await page.locator('#text').click();await page.mouse.click(170,390);const editor=page.locator('#text-input');await editor.waitFor();
+ await page.locator('#text').click();
+ const editor=page.locator('#text-input');
+ await page.mouse.move(170,84);
+ assert.match(await page.locator('#screen').evaluate(el=>getComputedStyle(el).cursor),/6 10, text$/);
+ await page.mouse.click(170,84);await editor.waitFor();
+ assert.equal((await editor.boundingBox()).y,80,'box stays inside selection at top edge');
+ await page.keyboard.press('Escape');
+ await page.mouse.click(170,390);await editor.waitFor();
+ const box=await editor.boundingBox();
+ assert.equal(box.x,170);
+ assert.equal(box.y,380,'box starts at the top of the I-beam');
  await editor.fill('这里需要调整');await editor.dispatchEvent('compositionstart');await editor.dispatchEvent('keydown',{key:'Enter',isComposing:true});
  assert.equal(await editor.isVisible(),true,'IME Enter keeps text input');assert.equal(await page.evaluate(()=>window.copyCount),1,'IME does not finish capture');await editor.dispatchEvent('compositionend');
  await page.keyboard.press('Enter');assert.equal(await editor.isVisible(),false);assert.equal(await page.evaluate(()=>marks.at(-1).type),'text');assert.deepEqual(await page.evaluate(()=>marks.at(-1).lines),['这里需要调整']);assert.equal(await page.evaluate(()=>window.copyCount),1,'Enter commits text only');
