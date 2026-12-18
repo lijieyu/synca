@@ -105,6 +105,7 @@
   "common.copy": "拷贝",
   "common.save": "保存",
   "message.date.yesterday": "昨天 %@",
+  "message_list.completed_section": "已完成",
   "message_list.todo_section": "待整理",
   "message_list.sync_success": "同步成功",
   "message_list.sync_failed": "同步失败",

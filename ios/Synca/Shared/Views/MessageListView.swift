@@ -476,7 +476,13 @@ struct MessageListView: View {
             interruptSearchPositioning()
         }
         .onChange(of: syncManager.isSending) { sending in
-            if sending { searchScrollSuppressed = false; searchTarget = nil }
+            if sending {
+                searchScrollSuppressed = false
+                searchTarget = nil
+                if !syncManager.showingAgenda && !syncManager.showingCollections {
+                    collapsedSections[syncManager.selectedCategoryId ?? syncManager.allCategoryPseudoId]?.remove(.inbox)
+                }
+            }
         }
         .onChange(of: syncManager.unclearedCount) { _ in
             self.updateBadge()
@@ -627,6 +633,9 @@ struct MessageListView: View {
         searchRowHeight = 0
         searchRowFrame = nil
         searchPositionedTextAnchor = false
+        if message.collectedAt == nil {
+            collapsedSections[category ?? syncManager.allCategoryPseudoId]?.remove(message.isCleared ? .completed : .inbox)
+        }
         searchTarget = id
         searchMatchedText = result.matchedText
         searchHighlight = nil
@@ -884,6 +893,7 @@ struct MessageListView: View {
                                     HStack {
                                         Image(systemName: rangeSymbol(key))
                                             .frame(width: 22)
+                                            .padding(.trailing, 6)
                                             .foregroundStyle(selected ? Color.accentColor : Color.secondary)
                                             .accessibilityHidden(true)
                                         Text(AppLocalization.string("agenda." + key))
@@ -1571,10 +1581,36 @@ struct MessageListView: View {
         return syncManager.messages(for: selectedFilterCategoryId)
     }
 
-    @State private var collapsedLibraryCategories: Set<String> = []
+    private enum FeedSection: String {
+        case library, completed, inbox
 
-    private func inlineLibraryHeader(categoryId: String, count: Int, expanded: Bool) -> some View {
-        Button {
+        var title: LocalizedStringKey {
+            switch self {
+            case .library: return "collections.title"
+            case .completed: return "message_list.completed_section"
+            case .inbox: return "message_list.todo_section"
+            }
+        }
+    }
+
+    private enum FeedRow: Identifiable {
+        case header(FeedSection, Int)
+        case record(SyncaMessage)
+
+        var id: String {
+            switch self {
+            case .header(let section, _): return "section-" + section.rawValue
+            case .record(let message): return message.listRowID
+            }
+        }
+    }
+
+    @State private var collapsedSections: [String: Set<FeedSection>] = [:]
+
+    private func feedHeader(_ section: FeedSection, count: Int) -> some View {
+        let category = syncManager.selectedCategoryId ?? syncManager.allCategoryPseudoId
+        let expanded = collapsedSections[category]?.contains(section) != true
+        return Button {
             interruptSearchPositioning()
             scrollTask?.cancel()
             shouldScrollToBottomAfterInitialLoad = false
@@ -1583,25 +1619,48 @@ struct MessageListView: View {
             followsFeedBottom = false
             feedViewport.stopFollowing()
             #endif
-            if expanded { collapsedLibraryCategories.insert(categoryId) }
-            else { collapsedLibraryCategories.remove(categoryId) }
+            if expanded { collapsedSections[category, default: []].insert(section) }
+            else { collapsedSections[category]?.remove(section) }
         } label: {
-            HStack(spacing: 8) {
-                Image("LibraryLock").resizable().scaledToFit().frame(width: 16, height: 16)
-                Text("collections.title").fontWeight(.semibold)
-                Text(count, format: .number).monospacedDigit().foregroundStyle(.secondary)
-                Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                    .font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 7) {
+                Group {
+                    if section == .library {
+                        Image("LibraryLock").resizable().scaledToFit()
+                    } else {
+                        Image(systemName: section == .completed ? "checkmark.circle" : "tray")
+                    }
+                }.frame(width: 17)
+                Text(section.title).fontWeight(.semibold)
+                Text(count, format: .number).monospacedDigit()
+                Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.caption)
             }
             .font(.subheadline)
+            .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text("collections.title"))
-        .accessibilityValue(Text(libraryCountLabel(count)) + Text(" · ")
+        .accessibilityLabel(Text(section.title))
+        .accessibilityValue(Text(count, format: .number) + Text(" · ")
             + Text(expanded ? LocalizedStringKey("collections.section_expanded") : LocalizedStringKey("collections.section_collapsed")))
-        .accessibilityIdentifier("inline-library-toggle")
+        .accessibilityIdentifier("inline-" + section.rawValue + "-toggle")
+    }
+
+    private func feedRows(_ messages: [SyncaMessage]) -> [FeedRow] {
+        guard !syncManager.showingAgenda, !syncManager.showingCollections else {
+            return messages.map(FeedRow.record)
+        }
+        let hidden = collapsedSections[syncManager.selectedCategoryId ?? syncManager.allCategoryPseudoId] ?? []
+        var rows: [FeedRow] = []
+        func append(_ section: FeedSection, _ records: [SyncaMessage]) {
+            guard !records.isEmpty else { return }
+            rows.append(.header(section, records.count))
+            if !hidden.contains(section) { rows.append(contentsOf: records.lazy.map(FeedRow.record)) }
+        }
+        if let category = selectedFilterCategoryId { append(.library, libraryMessages(in: category)) }
+        append(.completed, messages.filter { $0.isCleared })
+        append(.inbox, messages.filter { !$0.isCleared })
+        return rows
     }
 
     private var allTodoCount: Int {
@@ -1769,42 +1828,27 @@ struct MessageListView: View {
     @ViewBuilder
     private var messageList: some View {
         let messages = filteredMessages
-        let completed = messages.filter { $0.isCleared }
-        let uncompleted = messages.filter { !$0.isCleared }
-        let inlineCategory = syncManager.showingCollections || syncManager.showingAgenda ? nil : selectedFilterCategoryId
-        let inlineLibrary = inlineCategory.map { libraryMessages(in: $0) } ?? []
-        let expanded = inlineCategory.map { !collapsedLibraryCategories.contains($0) } ?? false
-        let visibleMessages = syncManager.showingCollections || syncManager.showingAgenda ? messages
-            : (expanded ? inlineLibrary : []) + completed + uncompleted
-
+        let rows = feedRows(messages)
         let agendaKey = syncManager.showingAgenda ? (syncManager.schedule?.range ?? "") + (syncManager.agendaCategory ?? "all") : ""
         if !syncManager.hasCompletedInitialLoad {
             ProgressView("message_list.loading")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if messages.isEmpty && inlineLibrary.isEmpty {
+        } else if rows.isEmpty {
             emptyStateView
         } else {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 12) {
-                        if let inlineCategory, !inlineLibrary.isEmpty {
-                            inlineLibraryHeader(categoryId: inlineCategory, count: inlineLibrary.count, expanded: expanded)
-                        }
-                        // One identity domain keeps image/text state while completion moves a row.
-                        ForEach(visibleMessages, id: \.listRowID) { message in
-                            if !syncManager.showingAgenda && !syncManager.showingCollections && message.id == uncompleted.first?.id {
-                                HStack {
-                                    Text("message_list.todo_section", bundle: .main)
-                                        .font(.system(size: 12, weight: .bold))
-                                        .foregroundColor(.secondary)
-                                        .padding(.horizontal, 8).padding(.vertical, 2)
-                                        .background(Color.secondary.opacity(0.1)).cornerRadius(4)
-                                    Spacer()
-                                }.padding(.top, 8).id("uncompleted_header")
+                        // Keep one identity domain as records move between sections.
+                        ForEach(rows) { row in
+                            switch row {
+                            case let .header(section, count):
+                                feedHeader(section, count: count)
+                            case let .record(message):
+                                messageView(for: message, showsSeparator: message.id != rows.last?.id,
+                                    onTextCollapse: { restoreCollapsedMessage(message, proxy: proxy) },
+                                    onCompletion: { completePreservingViewport(message, proxy: proxy) })
                             }
-                            messageView(for: message, showsSeparator: message.id != visibleMessages.last?.id,
-                                        onTextCollapse: { restoreCollapsedMessage(message, proxy: proxy) },
-                                        onCompletion: { completePreservingViewport(message, proxy: proxy) })
                         }
 
                         Color.clear
@@ -1853,7 +1897,7 @@ struct MessageListView: View {
                 #endif
                 .task(id: agendaTarget) {
                     guard let id = agendaTarget, syncManager.showingAgenda,
-                          let row = visibleMessages.first(where: { $0.id == id }) else { return }
+                          case let .record(row)? = rows.first(where: { $0.id == id }) else { return }
                     defer { if agendaTarget == id { agendaTarget = nil } }
                     for delay in [80, 120, 200, 300, 400] {
                         try? await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000)

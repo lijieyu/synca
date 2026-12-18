@@ -105,6 +105,7 @@
   "common.copy": "Copy",
   "common.save": "Save",
   "message.date.yesterday": "Yesterday %@",
+  "message_list.completed_section": "Completed",
   "message_list.todo_section": "Inbox",
   "message_list.sync_success": "Synced",
   "message_list.sync_failed": "Sync Failed",

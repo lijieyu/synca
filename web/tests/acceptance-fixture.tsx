@@ -90,4 +90,19 @@ window.fetch=async(input,init)=>{
  if(url.origin!==location.origin)throw new Error('External requests disabled in fixture');
  return originalFetch(input,init);
 };
+if (new URLSearchParams(location.search).has('feedSections')) {
+  categories[1].name = '工作';
+  categories[2].name = '生活';
+  records = [
+    {...record('reference', '### 关于目标设定\n\n- 设定有挑战性的目标，不超过三个。'), collectedAt: stamp},
+    {...record('finished', '和设计师确认首页方案', 1), isCleared: true},
+    record('meeting', '整理周五例会的讨论提纲', 2),
+    record('demo', '准备下周的产品演示', 3),
+    {...record('shopping', '去花市取花', 4), categoryId:'ideas', categoryName:'生活'},
+  ].map(r => r.categoryId === 'work' ? {...r, categoryName:'工作'} : r);
+  api.setMessageCompletion = async (id, isCleared) => {
+    records = records.map(r => r.id === id ? {...r, isCleared, updatedAt:new Date().toISOString()} : r);
+    return records.find(r => r.id === id)!;
+  };
+}
 createRoot(document.getElementById('root')!).render(<StrictMode><AuthProvider><MemoryRouter><SettingsFrame><MessageListView/></SettingsFrame></MemoryRouter></AuthProvider></StrictMode>);
