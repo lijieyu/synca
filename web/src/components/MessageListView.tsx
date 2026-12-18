@@ -1,5 +1,5 @@
 import { SettingsSelect } from './SettingsSelect';
-import {CalendarDays} from 'lucide-react';
+import {CalendarDays, CircleCheck, Inbox} from 'lucide-react';
 import {ScheduleContext,useLabels,agendaRows,deadlineDay,ranges,late} from './Schedule';
 import {restoreNavigation} from '../utils/navigationState';
 import { UpgradeLink } from './UpdateNotice';
@@ -43,6 +43,7 @@ import { useRecordBottom } from '../hooks/useRecordBottom';
 
 const Scratchpad=React.lazy(()=>import('./Scratchpad').then(module=>({default:module.Scratchpad})));
 
+type FeedSection = 'library' | 'completed' | 'inbox';
 const ALL_CATEGORY_ID = '__all__';
 
 interface CategoryManagerDraftRow {
@@ -367,18 +368,17 @@ export const MessageListView: React.FC = () => {
   const filteredMessages = useMemo(() => agenda?dueRows.filter(x=>filter===ALL_CATEGORY_ID||x.categoryId===filter):recordsInArea(messages, showCollections,
     (showCollections ? collectionCategory : selectedCategoryId) === ALL_CATEGORY_ID ? undefined : (showCollections ? collectionCategory : selectedCategoryId)),
     [messages, showCollections, collectionCategory, selectedCategoryId,agenda,filter,dueRows]);
-  const [collapsedLibraryCategories, setCollapsedLibraryCategories] = useState<ReadonlySet<string>>(() => new Set());
+  const [collapsedSections, setCollapsedSections] = useState<ReadonlySet<string>>(() => new Set());
   const inlineLibraryCategory = !showScratchpad && !showCollections ? selectedCategory?.id : undefined;
   const inlineLibrary = useMemo(() => inlineLibraryCategory
     ? recordsInArea(messages, true, inlineLibraryCategory) : [], [messages, inlineLibraryCategory]);
-  const inlineLibraryExpanded = !!inlineLibraryCategory && !collapsedLibraryCategories.has(inlineLibraryCategory);
-  const toggleInlineLibrary = () => {
-    if (!inlineLibraryCategory) return;
-    stopFollowingBottom();
-    setCollapsedLibraryCategories(previous => {
+  const setExpanded = (category: string, section: FeedSection, expanded: boolean) => {
+    const key = category + ':' + section;
+    setCollapsedSections(previous => {
+      if (previous.has(key) === !expanded) return previous;
       const next = new Set(previous);
-      if (next.has(inlineLibraryCategory)) next.delete(inlineLibraryCategory);
-      else next.add(inlineLibraryCategory);
+      if (expanded) next.delete(key);
+      else next.add(key);
       return next;
     });
   };
@@ -696,7 +696,9 @@ export const MessageListView: React.FC = () => {
     setShowScratchpad(false);
     setAgenda(false);setShowCollections(Boolean(live.collectedAt));
     if (live.collectedAt) setCollectionCategory(ALL_CATEGORY_ID);
-    setSelectedCategoryId(categories.some(category => category.id === live.categoryId) ? live.categoryId! : ALL_CATEGORY_ID);
+    const category = categories.some(item => item.id === live.categoryId) ? live.categoryId! : ALL_CATEGORY_ID;
+    if (!live.collectedAt) setExpanded(category, live.isCleared ? 'completed' : 'inbox', true);
+    setSelectedCategoryId(category);
     setSearchSequence(value => value + 1);
     setShowSearch(false); setSearchTarget({ id, matchedText, nonce: Date.now() });
     return true;
@@ -708,7 +710,16 @@ export const MessageListView: React.FC = () => {
 
   const completed = filteredMessages.filter((message) => message.isCleared && !message.isDeleted);
   const pending = filteredMessages.filter((message) => !message.isCleared);
-  const lastMessageId = agenda || showCollections ? filteredMessages.at(-1)?.id : pending.at(-1)?.id ?? completed.at(-1)?.id ?? inlineLibrary.at(-1)?.id;
+  const sections = [
+    { id: 'library', label: t('collections.title'), Icon: LockKeyhole, records: inlineLibrary },
+    { id: 'completed', label: t('message_list.completed_section'), Icon: CircleCheck, records: completed },
+    { id: 'inbox', label: t('message_list.todo_section'), Icon: Inbox, records: pending },
+  ] as const;
+  const visibleSections = sections.filter(section => section.records.length);
+  const expanded = (id: FeedSection) => !collapsedSections.has(selectedCategoryId + ':' + id);
+  const lastSection = visibleSections.at(-1);
+  const lastMessageId = agenda || showCollections ? filteredMessages.at(-1)?.id
+    : lastSection && expanded(lastSection.id) ? lastSection.records.at(-1)?.id : undefined;
   const renderMessage = (message: SyncaMessage) => (
     <MessageBubble key={message.id} agenda={agenda} showsSeparator={message.id !== lastMessageId} message={message}
       categories={categories} onEdit={editMessage} onTextSaved={applySavedText} onCollected={onCollected}
@@ -738,6 +749,7 @@ export const MessageListView: React.FC = () => {
           setToast({ message: day ? l('addedTo').replace('{day}', deadlineDay(day, c, i18n.language, l)) : l('addedTask') });
         }
       } else if (!agenda) {
+        if (!showCollections) setExpanded(selectedCategoryId, 'inbox', true);
         setSendScrollRequest(value => value + 1);
       }
     }
@@ -909,35 +921,27 @@ export const MessageListView: React.FC = () => {
             )}
 
             {agenda || showCollections ? filteredMessages.map(renderMessage) : (
-              <>
-                {inlineLibrary.length > 0 && (
-                  <section aria-label={t('collections.title')}>
-                    <button type="button" className="inline-library-toggle" aria-expanded={inlineLibraryExpanded}
-                      aria-controls="inline-library-records"
-                      aria-label={`${t('collections.title')} · ${t('collections.record_count', { count: inlineLibrary.length })}`}
-                      onClick={toggleInlineLibrary}>
-                      <LockKeyhole size={16} aria-hidden="true" />
-                      <span>{t('collections.title')}</span>
-                      <span className="inline-library-count" aria-hidden="true">{inlineLibrary.length}</span>
+              visibleSections.map(({ id, label, Icon, records }) => {
+                const open = expanded(id);
+                const target = 'inline-' + id + '-records';
+                return (
+                  <section key={id} aria-label={label}>
+                    <button type="button" className="inline-library-toggle" aria-expanded={open}
+                      aria-controls={target}
+                      aria-label={id === 'library' ? label + ' · ' + t('collections.record_count', { count: records.length }) : undefined}
+                      onClick={() => {
+                        stopFollowingBottom();
+                        setExpanded(selectedCategoryId, id, !open);
+                      }}>
+                      <Icon size={16} aria-hidden="true" />
+                      <span>{label}</span>
+                      <span className="inline-library-count">{records.length}</span>
                       <ChevronDown size={14} className="inline-library-chevron" aria-hidden="true" />
                     </button>
-                    <div id="inline-library-records" hidden={!inlineLibraryExpanded}>
-                      {inlineLibraryExpanded && inlineLibrary.map(renderMessage)}
-                    </div>
+                    <div id={target} hidden={!open}>{open && records.map(renderMessage)}</div>
                   </section>
-                )}
-                {completed.map(renderMessage)}
-
-                {pending.length > 0 && (
-                  <div style={{ marginTop: '8px', marginBottom: '4px' }}>
-                    <span style={{ fontSize: '12px', fontWeight: 'bold', color: 'var(--text-secondary)', background: 'var(--border-color)', padding: '2px 8px', borderRadius: '4px' }}>
-                      {t('message_list.todo_section', 'Inbox')}
-                    </span>
-                  </div>
-                )}
-
-                {pending.map(renderMessage)}
-              </>
+                );
+              })
             )}
             </div>
           </div>

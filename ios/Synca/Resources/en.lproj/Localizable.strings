@@ -20,6 +20,7 @@
 "message.date.yesterday" = "Yesterday %@";
 
 /* Message List */
+"message_list.completed_section" = "Completed";
 "message_list.todo_section" = "Inbox";
 "message_list.sync_success" = "Synced";
 "message_list.sync_failed" = "Sync Failed";
