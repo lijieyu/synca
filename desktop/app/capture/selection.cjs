@@ -5,4 +5,4 @@ function validateSelection(value,display){
  for(const mark of value.marks)if(!validRect(mark)||!colors.includes(mark.color)||![2,3,5,8].includes(mark.stroke))throw Error('Invalid annotation');
  return value;
 }
-module.exports={validateSelection};
+module.exports={validateSelection,colors:Object.freeze(colors)};
