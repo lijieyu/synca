@@ -281,10 +281,6 @@ private struct AgendaSettings: View {
                         Text("agenda.tasks").tag(false)
                         Text("agenda.badge").tag(true)
                     }.disabled(manager.changingSchedule)
-                    Toggle("agenda.deviceBadge", isOn: Binding(
-                        get: { manager.badgeMode != "off" },
-                        set: { manager.badgeMode = $0 ? "all" : "off" }
-                    )).tint(.green)
                 } footer: {
                     if c.scheduleBadge == true { Text("agenda.scopeHint") }
                 }

@@ -588,13 +588,18 @@ final class APIClient: ObservableObject {
 
     // MARK: - Push Token
 
+    // Only the legacy schedule scope is migrated. Visibility now belongs to the OS.
+    static var accountBadgeMode: String {
+        UserDefaults.standard.string(forKey: "schedule.badge") == "schedule" ? "schedule" : "all"
+    }
+
     func registerPushToken(token: String, platform: String = "ios", apnsEnvironment: String, topic: String? = nil) async throws {
         var body: [String: Any] = [
             "token": token,
             "platform": platform,
             "apnsEnvironment": apnsEnvironment,
             "followAccountBadge": true,
-            "badgeMode": UserDefaults.standard.string(forKey: "schedule.badge") ?? "all",
+            "badgeMode": Self.accountBadgeMode,
         ]
         if let topic { body["topic"] = topic }
         let _: OkResponse = try await post("/me/push-token", body: body)

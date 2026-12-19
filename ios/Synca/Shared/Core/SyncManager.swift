@@ -90,7 +90,7 @@ final class SyncManager: ObservableObject {
     @Published private(set) var currentMinute = ""
     @Published private(set) var agendaRows: [SyncaMessage] = []
     @Published private(set) var agendaCounts = [String: TaskCalendar.CategoryCount]()
-    @Published var badgeMode = UserDefaults.standard.string(forKey: "schedule.badge") ?? "all" {
+    private var badgeMode = APIClient.accountBadgeMode {
         didSet {
             UserDefaults.standard.set(badgeMode, forKey: "schedule.badge")
             applyBadge()
@@ -101,7 +101,6 @@ final class SyncManager: ObservableObject {
         }
     }
     var badgeCount: Int {
-        guard badgeMode != "off" else { return 0 }
         let scheduled = schedule?.scheduleBadge ?? (badgeMode == "schedule")
         return scheduled ? agendaRows.count : unclearedCount
     }

@@ -641,6 +641,5 @@
 "agenda.endFriday" = "周五";
 "agenda.endSunday" = "周日";
 "agenda.scope" = "徽标计数范围";
-"agenda.deviceBadge" = "在此设备显示徽标";
 "agenda.includesLate" = "含逾期";
 "agenda.scopeHint" = "分类旁的紫色数字为日程数，右侧为待办总数。日程入口的数字变红表示有逾期事项";

@@ -6,7 +6,7 @@ const { safeFileName } = require('./file-names.cjs')
 function installPlatform(window, ses, restore, settings, cfg) {
   const HOME=cfg.home, topic=cfg.bundleId
   const file=path.join(app.getPath('userData'),'desktop-preferences.json')
-  let prefs={badge:true,scheduleBadge:false,ask:true,directory:''}
+  let prefs={scheduleBadge:false,ask:true,directory:''}
   try{
     const stored=JSON.parse(fs.readFileSync(file,'utf8'))
     for(const k of Object.keys(prefs)) if(typeof stored[k]===typeof prefs[k]) prefs[k]=stored[k]
@@ -35,9 +35,8 @@ function installPlatform(window, ses, restore, settings, cfg) {
     tray.setContextMenu(Menu.buildFromTemplate([{label:label[0],click:restore},{label:label[1],click:settings},{type:'separator'},{label:label[2],click:()=>app.quit()}]))
     tray.on('click',restore)
   }
-  function badge(n){
-    count=n
-    const visible=prefs.badge?n:0
+  function badge(visible){
+    count=visible
     if(process.platform==='darwin') app.setBadgeCount(visible)
     if(tray){
       const icon=visible?asset(String(Math.min(visible,100))):null
@@ -81,7 +80,7 @@ function installPlatform(window, ses, restore, settings, cfg) {
   app.once('will-quit',()=>{clearInterval(imageCacheCleanup);imageCache.reset()})
   handle('preferences',()=>prefs)
   handle('change',(key,value)=>{
-    if(!['ask','badge','scheduleBadge'].includes(key)||typeof value!=='boolean') throw Error('Invalid preference')
+    if(!['ask','scheduleBadge'].includes(key)||typeof value!=='boolean') throw Error('Invalid preference')
     const saved=save({...prefs,[key]:value})
     if(key!=='ask'){void refresh(generation).catch(()=>{});void bindPush(generation)}
     return saved
@@ -122,7 +121,7 @@ function installPlatform(window, ses, restore, settings, cfg) {
       badge(count)
       const response=await ses.fetch(HOME+'/me/push-token',{method:'POST',redirect:'error',bypassCustomProtocolHandlers:true,
         headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-        body:JSON.stringify({token:apnsToken,followAccountBadge:true,badgeMode:!prefs.badge?'off':prefs.scheduleBadge?'schedule':'all',platform:'macos',apnsEnvironment:'production',topic}),signal:AbortSignal.timeout(12000)})
+        body:JSON.stringify({token:apnsToken,followAccountBadge:true,badgeMode:prefs.scheduleBadge?'schedule':'all',platform:'macos',apnsEnvironment:'production',topic}),signal:AbortSignal.timeout(12000)})
       if(!response.ok)console.warn('Push registration unavailable',response.status)
     }catch{registration=null;console.warn('APNs unavailable for this installation')}
   }

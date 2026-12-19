@@ -27,7 +27,7 @@ const allSections = ['account', 'general', 'agenda', 'desktop', 'about'] as cons
 type Section = (typeof allSections)[number];
 const webSections = allSections.filter((key) => key !== 'desktop');
 const icons = { agenda: CalendarDays, general: SlidersHorizontal, desktop: Monitor, account: CircleUserRound, about: Info };
-type Preferences = { scheduleBadge?:boolean; badge: boolean; ask: boolean; directory: string };
+type Preferences = { scheduleBadge?:boolean; ask: boolean; directory: string };
 export interface RecordMenuItem {
   id: string;
   label: string;
@@ -62,7 +62,7 @@ declare global {
       attachmentAction?: (action: 'save' | 'preview' | 'saveAs' | 'reveal', attachment: NonNullable<RecordMenuOptions['attachment']>) => Promise<void>;
       copyRecord?: (options: Pick<RecordMenuOptions, 'text' | 'attachment'>) => Promise<void>;
       preferences: () => Promise<Preferences>;
-      change: (key: 'ask' | 'badge' | 'scheduleBadge', value: boolean) => Promise<Preferences>;
+      change: (key: 'ask' | 'scheduleBadge', value: boolean) => Promise<Preferences>;
       directory: () => Promise<Preferences>;
       fixedAppShortcuts?: boolean;
       downloadFeedback?: boolean;
@@ -350,18 +350,7 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
                 </>
               )}
               {!mobileHome && section === 'agenda' && !action && (
-                <ScheduleSettings onUpgrade={showUpgrade} pro={accessStatus?.isUnlimited}>
-                  {desktop && prefs && (
-                    <label>
-                      {label('deviceBadge')}
-                      <input type="checkbox" role="switch" checked={prefs.badge}
-                        onChange={(e) => void update(desktop.change('badge', e.target.checked), {
-                          ...prefs, badge: e.target.checked,
-                        })}
-                      />
-                    </label>
-                  )}
-                </ScheduleSettings>
+                <ScheduleSettings onUpgrade={showUpgrade} pro={accessStatus?.isUnlimited}/>
               )}
               {section === 'desktop' && desktop && prefs && (
                 <>
