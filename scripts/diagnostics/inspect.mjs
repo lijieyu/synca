@@ -9,9 +9,22 @@ export function safeIssue(issue) {
     project: safeToken(issue.project?.slug), firstSeen: safeToken(issue.firstSeen), lastSeen: safeToken(issue.lastSeen),
     lifetimeEvents: /^\d+$/.test(issue.count) ? String(issue.count) : undefined });
 }
+const tagValues = new Map(Object.entries({
+  current_mode:['mas-testflight','mas-production','mas-preflight','production','preview','local-preview'],
+  build_change:['upgrade','downgrade','same','unknown'],
+  boot_change:['changed','same','unknown'],
+  diagnostic_kind:['apple-sdk-frame','opaque-script-error','resize-observer-loop','unclassified'],
+  diagnostic_stack:['app-location','unavailable'],
+  surface:['web','desktop-renderer','desktop-main','ios-native','desktop-native'],
+  kind:['main-exception','render-process-gone','child-process-gone','native-crash','native-collector-unavailable','previous-run-interrupted'],
+  reason:['crashed','oom','abnormal-exit','launch-failed','integrity-failure','unknown']}));
+function allowedTag({key, value}) {
+  if (key === 'current_build') return typeof value === 'string' && /^\d{1,9}(\.\d{1,9}){0,2}$/.test(value);
+  return tagValues.get(key)?.includes(value);
+}
 export function safeEvent(event) {
   return pick({ id: safeToken(event.eventID), release: safeToken(typeof event.release === 'string' ? event.release : event.release?.version),
-    tags: Object.fromEntries((event.tags || []).filter(tag => ({diagnostic_kind:['opaque-script-error','resize-observer-loop','unclassified'],diagnostic_stack:['app-location','unavailable'],surface:['web','desktop-renderer','desktop-main','ios-native','desktop-native'],kind:['main-exception','render-process-gone','child-process-gone','native-crash','native-collector-unavailable','previous-run-interrupted'],reason:['crashed','oom','abnormal-exit','launch-failed','integrity-failure','unknown']}[tag.key] || []).includes(tag.value)).map(tag=>[tag.key,tag.value])),
+    tags: Object.fromEntries((event.tags || []).filter(allowedTag).map(tag => [tag.key, tag.value])),
     build: safeToken(typeof event.dist === 'string' ? event.dist : event.dist?.name), dateCreated: safeToken(event.dateCreated), platform: safeToken(event.platform),
     debugImages: (event.entries?.find(entry => entry.type === 'debugmeta')?.data?.images || event.debugMeta?.images || []).slice(0, 300).map(image => pick({ id: /^[a-fA-F0-9-]{32,36}$/.test(image.debug_id || '') ? image.debug_id : undefined, address: address(image.image_addr), size: Number.isSafeInteger(image.image_size) ? image.image_size : undefined })),
     exceptions: (event.entries || []).filter(entry => entry.type === 'exception').flatMap(entry => entry.data?.values || []).map(exception => ({

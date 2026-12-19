@@ -77,3 +77,20 @@ test('SDK error conversion reproduces a zero-location event for distinct browser
   assert.notEqual(opaque.tags.diagnostic_kind, resize.tags.diagnostic_kind);
   assert.equal(opaque.tags.diagnostic_stack, 'unavailable');
 });
+test('Apple SDK uses anonymous CORS and reports only the fixed SDK classification', async t => {
+  const {loadApple} = await import('../src/auth/apple.ts');
+  let script;
+  t.after(() => {delete globalThis.document; delete globalThis.window;});
+  globalThis.window = {setTimeout};
+  globalThis.document = {createElement: () => ({}), head:{appendChild: node => {script=node;}}};
+  const loaded = loadApple();
+  window.AppleID = {auth:{}};
+  script.onload();
+  assert.equal(await loaded, window.AppleID);
+  assert.equal(script.crossOrigin, 'anonymous');
+  const classify = filename => sanitizeDiagnosticEvent({exception:{values:[{type:'Error',value:'private',stacktrace:{frames:[{filename,lineno:1}]}}]}});
+  const event = classify(script.src+'?private=1');
+  assert.equal(event.tags.diagnostic_kind,'apple-sdk-frame');
+  assert.ok(!JSON.stringify(event).includes('private'));
+  assert.equal(classify(script.src.replace('apple.com','apple.com.invalid')).tags.diagnostic_kind,'unclassified');
+});

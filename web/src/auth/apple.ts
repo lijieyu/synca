@@ -1,3 +1,4 @@
+export const appleSdkUrl = 'https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js';
 interface AppleResult { authorization: { id_token: string; state: string }; user?: { name?: { firstName?: string; lastName?: string } } }
 interface AppleSDK { auth: { init(options: Record<string, unknown>): void; signIn(): Promise<AppleResult> } }
 let loading: Promise<AppleSDK> | undefined;
@@ -9,7 +10,9 @@ export function loadApple(): Promise<AppleSDK> {
     const script = document.createElement('script');
     const timer = window.setTimeout(() => fail(), 15000);
     const fail = () => { clearTimeout(timer); script.remove(); loading = undefined; reject(new Error('apple_unavailable')); };
-    script.src = 'https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js';
+    // Apple allows anonymous CORS. Without it browsers hide script errors behind 0:0.
+    script.crossOrigin = 'anonymous';
+    script.src = appleSdkUrl;
     script.async = true;
     script.onload = () => { clearTimeout(timer); if (sdk()) resolve(sdk()!); else fail(); };
     script.onerror = fail;

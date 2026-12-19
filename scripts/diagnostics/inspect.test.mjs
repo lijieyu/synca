@@ -109,3 +109,8 @@ test('inspection retains only fixed diagnostic classes for future root-cause che
   assert.deepEqual(event.tags, {diagnostic_kind:'opaque-script-error',diagnostic_stack:'unavailable'});
   assert.deepEqual(safeEvent({tags:[{key:'diagnostic_kind',value:'secret note'}]}).tags, {});
 });
+test('exposes only validated build transitions, boot change and SDK classification',()=>{
+ const tags=Object.entries({current_mode:'mas-testflight',build_change:'upgrade',boot_change:'same',current_build:'208',diagnostic_kind:'apple-sdk-frame'}).map(([key,value])=>({key,value}));
+ assert.deepEqual(safeEvent({tags}).tags,Object.fromEntries(tags.map(({key,value})=>[key,value])));
+ assert.deepEqual(safeEvent({tags:tags.map(tag=>({...tag,value:'private'}))}).tags,{});
+});

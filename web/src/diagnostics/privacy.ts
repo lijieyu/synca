@@ -1,3 +1,4 @@
+import { appleSdkUrl } from '../auth/apple.ts';
 import type { ErrorEvent } from '@sentry/react';
 
 const mechanisms = new Set(['auto.browser.global_handlers.onerror', 'auto.browser.global_handlers.onunhandledrejection', 'auto.function.react.error_handler']);
@@ -22,6 +23,9 @@ function assetLocation(filename: string | undefined) {
 
 export function sanitizeDiagnosticEvent(event: ErrorEvent): ErrorEvent | null {
   if (!event.exception?.values?.length) return null;
+  const hasAppleFrame = event.exception.values.some(exception => exception.stacktrace?.frames?.some(
+    frame => frame.filename?.split(/[?#]/)[0] === appleSdkUrl,
+  ));
   return {
     type: undefined,
     event_id: event.event_id,
@@ -30,7 +34,7 @@ export function sanitizeDiagnosticEvent(event: ErrorEvent): ErrorEvent | null {
     level: 'error',
     // Fixed classifications only: never send arbitrary exception text or URLs.
     tags: {
-      diagnostic_kind: signatures.get(event.exception.values[0]?.value || '') || 'unclassified',
+      diagnostic_kind: hasAppleFrame ? 'apple-sdk-frame' : signatures.get(event.exception.values[0]?.value || '') || 'unclassified',
       diagnostic_stack: event.exception.values.some(exception => exception.stacktrace?.frames?.some(
         frame => assetLocation(frame.filename) && Number.isInteger(frame.lineno) && frame.lineno! > 0,
       )) ? 'app-location' : 'unavailable',

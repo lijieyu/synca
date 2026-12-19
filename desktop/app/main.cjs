@@ -42,7 +42,7 @@ if (cfg.profile) {
   app.setPath('userData', folder)
   app.setPath('sessionData', folder)
 }
-require('./diagnostics.cjs').installDiagnostics(app,diagnosticConfig);
+require('./diagnostics.cjs').installDiagnostics(app,diagnosticConfig,builtMode);
 const apple = 'https://appleid.apple.com'
 let quitting = false
 app.on('before-quit',()=>{quitting=true})
