@@ -9,3 +9,16 @@ test('malformed and foreign-environment state is ignored; only allowlisted field
 test('unknown boot identity never marks a live overlapping instance interrupted',()=>{const f=fixture();try{startRun(f.directory,f.options);const b=startRun(f.directory,{...f.options,pid:43,boot:'unknown',isAlive:()=>true});assert.equal(b.interrupted.length,0);}finally{f.cleanup();}});
 test('40 corrupt markers cannot permanently disable run tracking',()=>{const f=fixture();try{const {randomUUID}=require('node:crypto');for(let i=0;i<40;i++)fs.writeFileSync(path.join(f.directory,randomUUID()+'.json'),'{');startRun(f.directory,f.options);const b=startRun(f.directory,f.options);assert.equal(b.interrupted.length,1);assert.ok(fs.readdirSync(f.directory).length<=40);}finally{f.cleanup();}});
 test('a full valid backlog reserves current tracking as soon as one queued interruption is accepted',()=>{const f=fixture();try{for(let i=0;i<40;i++)startRun(f.directory,{...f.options,pid:100+i});const current=startRun(f.directory,{...f.options,pid:999});assert.equal(current.interrupted.length,40);current.acknowledge(current.interrupted[0]);assert.ok(fs.readdirSync(f.directory).some(n=>JSON.parse(fs.readFileSync(path.join(f.directory,n))).pid===999));current.finish();}finally{f.cleanup();}});
+test('separates build changes from reboots without exposing boot IDs',()=>{
+ for(const [build,boot,change,reboot] of [['163','boot-a','upgrade','same'],['162','boot-b','same','changed'],['161','unknown','downgrade','unknown'],['','boot-a','unknown','same']]){
+  const f=fixture();
+  try{
+   startRun(f.directory,f.options);
+   const [event]=startRun(f.directory,{...f.options,build,boot}).interrupted;
+   assert.equal(event.buildChange,change);
+   assert.equal(event.bootChange,reboot);
+   assert.equal(event.reason,'unknown');
+   assert.ok(!JSON.stringify(event).includes('boot-a'));
+  }finally{f.cleanup();}
+ }
+});

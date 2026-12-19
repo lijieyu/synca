@@ -28,7 +28,6 @@ function LoginMethodsSession() {
         if (!controller.signal.aborted) { setAppleChallenge(challenge); const refresh = () => { if (request.current) expiry = setTimeout(refresh, 30_000); else setReload(value => value + 1); }; const expiresAt = challenge.expiresAt ? Date.parse(challenge.expiresAt) : NaN; const delay = Number.isFinite(expiresAt) ? Math.max(1000, expiresAt - Date.now() - 60_000) : 8 * 60 * 1000; expiry = setTimeout(refresh, delay); }
       }
     }).catch(err => { if (!controller.signal.aborted) setError(t(authErrorKey(err))); });
-    void loadApple().catch(() => {});
     return () => { clearTimeout(expiry); controller.abort(); request.current?.abort(); };
   }, [reload, t]);
   async function bindApple() {

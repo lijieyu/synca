@@ -11,7 +11,7 @@ function safeFailure(kind,error,details,release){
  tags:{surface:'desktop-main',kind,...(reasons.has(details?.reason)?{reason:details.reason}:{})},
  exception:{values:[{type,value:'[redacted]',stacktrace:{frames}}]}};
 }
-function installDiagnostics(app,config){
+function installDiagnostics(app,config,builtMode){
  if(!app.isPackaged||!config||!['preview','production'].includes(config.environment)||!/^synca@[a-f0-9]{7,40}$/.test(config.release))return;
  const directory=path.join(app.getPath('userData'),'diagnostics');
  let count=0,started=Date.now(),sending=false;
@@ -59,7 +59,13 @@ function installDiagnostics(app,config){
   for(const previous of run.interrupted){
    const event={...safeFailure('previous-run-interrupted',null,null,previous.release),environment:previous.environment,dist:previous.build,level:'warning'};
    event.exception.values[0].type='PreviousRunInterrupted';
-   event.tags.reason='unknown';
+   // A build transition is evidence about the next launch, not a cause of termination.
+   event.tags.reason=previous.reason;
+   event.tags.build_change=previous.buildChange;
+   event.tags.boot_change=previous.bootChange;
+   // A production archive may also be distributed through TestFlight.
+   if(['mas-testflight','mas-production','mas-preflight','production','preview','local-preview'].includes(builtMode))event.tags.current_mode=builtMode;
+   if(previous.currentBuild)event.tags.current_build=previous.currentBuild;
    // The detection timestamp is now, not a fabricated crash timestamp.
    event.contexts={run:{started:previous.started}};
    if(remember(null,null,null,event))run.acknowledge(previous);

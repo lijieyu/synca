@@ -52,3 +52,36 @@ test('a real fatal exception exits the process and leaves only sanitized retry e
   assert.ok(!text.includes('private fatal value'));assert.equal(JSON.parse(text).tags.kind,'main-exception');
  }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
+
+test('Mac relaunch reports both builds and build mode without attributing the exit to TestFlight',async t=>{
+ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),vm=require('node:vm');
+ const {EventEmitter}=require('node:events');
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'synca-relaunch-'));
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const runs=path.join(root,'diagnostics','runs','preview');
+ const runner=require('./app/diagnostic-run.cjs');
+ runner.startRun(runs,{release:'synca@abcdef1',environment:'preview',build:'175',boot:'private-boot',pid:42});
+ const app=Object.assign(new EventEmitter(),{isPackaged:true,getPath:()=>root,getVersion:()=>'1.0.0',whenReady:()=>Promise.resolve()});
+ const proc=Object.assign(new EventEmitter(),{platform:'darwin',resourcesPath:root});
+ function localRequire(name){
+  if(name==='./build-info.cjs')return {readBuildInfo:()=>({build:'178'})};
+  if(name.endsWith('.node'))return {start:()=>'private-boot'};
+  if(name==='./diagnostic-run.cjs')return {startRun:(dir,opts)=>runner.startRun(dir,{...opts,isAlive:()=>false})};
+  return require(name);
+ }
+ let body;
+ const context={module:{exports:{}},require:localRequire,process:proc,URL,AbortSignal,setInterval:()=>({unref(){}}),fetch:async(_,options)=>{body=options.body;return {ok:true}}};
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'app/diagnostics.cjs'),'utf8'),context);
+ context.module.exports.installDiagnostics(app,{nativeMac:true,dsn:'https://public@example.invalid/1',environment:'preview',release:'synca@abc1234'},'mas-testflight');
+ await new Promise(resolve=>setImmediate(resolve));
+ const event=JSON.parse(body.split('\n')[2]);
+ assert.equal(event.dist,'175');
+ assert.equal(event.tags.current_build,'178');
+ assert.equal(event.tags.build_change,'upgrade');
+ assert.equal(event.tags.boot_change,'same');
+ assert.equal(event.tags.current_mode,'mas-testflight');
+ assert.equal(event.tags.reason,'unknown');
+ assert.ok(!body.includes('private-boot'));
+ app.emit('quit');
+ assert.deepEqual(fs.readdirSync(runs),[]);
+});

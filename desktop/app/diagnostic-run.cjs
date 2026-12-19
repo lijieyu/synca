@@ -2,6 +2,18 @@
 const fs=require('node:fs'),path=require('node:path'),{randomUUID}=require('node:crypto');
 const namePattern=/^[a-f0-9-]{36}\.json$/;
 const releasePattern=/^synca@[a-f0-9]{7,40}$/;
+function validBuild(value){
+ return typeof value==='string'&&/^\d{1,9}(\.\d{1,9}){0,2}$/.test(value)?value:undefined;
+}
+function compareBuilds(previous,current){
+ if(!previous||!current)return 'unknown';
+ const a=previous.split('.').map(Number),b=current.split('.').map(Number);
+ for(let i=0;i<3;i++){
+  const delta=(b[i]||0)-(a[i]||0);
+  if(delta)return delta>0?'upgrade':'downgrade';
+ }
+ return 'same';
+}
 function alive(pid){try{process.kill(pid,0);return true;}catch(error){return error.code!=='ESRCH';}}
 function startRun(directory,{release,environment,build,pid=process.pid,boot='unknown',isAlive=alive}){
  const interrupted=[];
@@ -12,7 +24,7 @@ function startRun(directory,{release,environment,build,pid=process.pid,boot='unk
   try {
    if(fs.readdirSync(directory).filter(n=>namePattern.test(n)).length>=40)return;
    const file=path.join(directory,randomUUID()+'.json');
-   fs.writeFileSync(file,JSON.stringify({release,environment,build:/^[\d.]{1,30}$/.test(build||'')?build:undefined,pid,boot,started:Date.now()/1000}),{mode:0o600,flag:'wx'});
+   fs.writeFileSync(file,JSON.stringify({release,environment,build:validBuild(build),pid,boot,started:Date.now()/1000}),{mode:0o600,flag:'wx'});
    own=file;
   }catch{/* Diagnostics never block app startup. */}
  }
@@ -26,9 +38,12 @@ function startRun(directory,{release,environment,build,pid=process.pid,boot='unk
     const previous=JSON.parse(fs.readFileSync(file,'utf8'));
     if(!releasePattern.test(previous.release||'')||!Number.isSafeInteger(previous.pid)||previous.pid<=0||!Number.isFinite(previous.started)){fs.unlinkSync(file);continue;}
     if(previous.environment!==environment)continue;
-    const knownDifferentBoot=boot!=='unknown'&&previous.boot&&previous.boot!=='unknown'&&previous.boot!==boot;
+    const knownBoots=boot&&boot!=='unknown'&&typeof previous.boot==='string'&&previous.boot&&previous.boot!=='unknown';
+    const knownDifferentBoot=knownBoots&&previous.boot!==boot;
     if(!knownDifferentBoot&&isAlive(previous.pid))continue;
-    const evidence={release:previous.release,environment,build:/^[\d.]{1,30}$/.test(previous.build||'')?previous.build:undefined,started:previous.started,reason:'unknown'};
+    const evidence={release:previous.release,environment,build:validBuild(previous.build),
+     currentBuild:validBuild(build),buildChange:compareBuilds(validBuild(previous.build),validBuild(build)),
+     bootChange:knownBoots?(knownDifferentBoot?'changed':'same'):'unknown',started:previous.started,reason:'unknown'};
     interrupted.push(evidence);pending.set(evidence,file);
    }catch{try{fs.unlinkSync(file);}catch{} /* Discard only our malformed diagnostic marker. */}
   }
