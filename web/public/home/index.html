@@ -62,6 +62,7 @@
 <link rel="icon" href="/home/assets/favicon.png">
 <link rel="apple-touch-icon" href="/home/assets/apple-touch-icon.png">
 <link rel="stylesheet" href="/home/style.css?v=20261201-platform-icons">
+<link rel="stylesheet" href="/home/stories.css?v=130">
 </head>
 <body>
 <a class="skip" href="#main">跳到主要内容</a>
@@ -69,6 +70,7 @@
 <a class="brand" href="/home/" aria-label="Synca" target="_blank" rel="noopener noreferrer">
 <img src="/home/assets/icon-192.png" width="36" height="36" alt="">Synca</a>
 <nav class="sections" aria-label="产品">
+<a href="#features">功能</a>
 <a href="#ai">连接 AI</a>
 <a href="#download">下载</a>
 </nav>
@@ -98,107 +100,99 @@
 <figure>
 <div class="device-stage">
 <div class="desktop">
-<img class="" src="/home/assets/mac-notes-zh-Hans.webp" alt="Synca Mac 版，按分类整理灵感与日常记录" width="1600" height="1013" fetchpriority="high" decoding="async">
+<img class="" src="/home/assets/v130/mac-zh-Hans.webp" alt="Synca Mac 版，按分类整理灵感与日常记录" width="1880" height="1393" fetchpriority="high" decoding="async">
 </div>
 <div class="phone">
-<img class="" src="/home/assets/ios-notes-zh-Hans.webp" alt="Synca iPhone 版，随手记录灵感" width="600" height="1304" fetchpriority="high" decoding="async">
+<img class="" src="/home/assets/v130/ios-zh-Hans.webp" alt="Synca iPhone 版，随手记录灵感" width="640" height="1391" fetchpriority="high" decoding="async">
 </div>
 </div>
 <figcaption>在手机上随手记下，在电脑上接着整理。</figcaption>
 </figure>
-<div class="features">
-<article>
-<svg viewBox="0 0 24 24" aria-hidden="true">
-<path d="m16 3 5 5-12 12-6 1 1-6Z"/>
-<path d="m14 5 5 5"/>
-</svg>
-<h2>先记下，再整理。</h2>
-<p>一句话、一张图、一份文件。用分类慢慢理清，做完就轻轻勾掉。</p>
-</article>
-<article>
-<svg viewBox="0 0 24 24" aria-hidden="true">
-<rect x="2" y="3" width="14" height="11" rx="2"/>
-<path d="M6 18h6m-3-4v4"/>
-<rect x="16" y="8" width="6" height="13" rx="1.5"/>
-</svg>
-<h2>换个设备，接着来。</h2>
-<p>记录和完成状态，随账号同步。无论手边是手机、平板，还是电脑。</p>
-</article>
-<article>
-<svg viewBox="0 0 24 24" aria-hidden="true">
-<circle cx="10" cy="10" r="6"/>
-<path d="m15 15 6 6"/>
-</svg>
-<h2>想找的，很快找到。</h2>
-<p>搜索记录正文或文件名，也支持中文拼音和首字母。不必记住完整名称。</p>
-</article>
-</div>
 </section>
-<section class="transfer wrap">
-<div class="section-heading">
-<div>
-<p class="eyebrow">SYNCA · FILES</p>
-<h2>你的专属<br>文件传输助手。</h2>
+<div class="stories wrap" id="features">
+<section class="story-wide sync-story">
+<div class="story-copy">
+  <p class="story-key">记录与同步</p>
+  <h2>手机上记下，<br>电脑上接着做</h2>
+  <p>随手记下待办，拍张照片，或放进一份文件。登录同一个账号，在电脑上就能打开。勾掉的待办也会同步。</p><p class="fine-print">图片与文件有保留期限，具体额度和期限以应用内说明为准。</p>
 </div>
-<div>
-<p class="body-copy">手机上的图片，电脑上继续用。电脑里的文件，出门也能随手查看。把需要的东西留在 Synca，换个设备接着用。</p>
-<p class="fine-print">图片与文件有保留期限，具体额度和期限以应用内说明为准。</p>
-</div>
-</div>
-<figure class="transfer-art">
-<div class="desktop">
-<img class="" src="/home/assets/mac-transfer-zh-Hans.webp" alt="Synca Mac 版中的活动 PDF 和图片" width="1200" height="760" loading="lazy" decoding="async">
-</div>
-<div class="phone">
-<img class="" src="/home/assets/ios-transfer-zh-Hans.webp" alt="Synca iPhone 版中的同一份活动资料" width="600" height="1304" loading="lazy" decoding="async">
-</div>
-<figcaption>同一份活动资料，在手机和 Mac 上查看。</figcaption>
+<figure class="sync-pair">
+  <div class="desktop"><img class="" src="/home/assets/mac-transfer-zh-Hans.webp" alt="Synca Mac 版中的活动 PDF 和图片" width="1200" height="760" loading="lazy" decoding="async"></div>
+  <div class="phone"><img class="" src="/home/assets/ios-transfer-zh-Hans.webp" alt="Synca iPhone 版中的同一份活动资料" width="600" height="1304" loading="lazy" decoding="async"></div>
 </figure>
 </section>
-<section class="ai wrap" id="ai">
-<div class="section-heading">
-<div>
-<p class="eyebrow">SYNCA + AI <span class="pro">PRO</span>
-</p>
-<h2>让 AI 用上<br>你的记录。</h2>
+<section class="story-wide agenda-story" id="schedule">
+<div class="story-copy">
+  <p class="story-key">日程</p>
+  <h2>这周要做什么？</h2>
+  <p>给待办加上截止日期，按今天、本周或逾期查看。只选日期，就默认在当天结束时截止。</p>
+  <blockquote>“明天下午三点开会”</blockquote>
+  <p>开启 Pro 的 AI 识别后，Synca 会从这句话里读出日期和时间，自动设置日程。</p>
 </div>
-<div>
-<p class="body-copy">把零散想法交给你正在使用的 AI。查找、整理，再将讨论结果存回 Synca，让记录成为下一步的起点。</p>
-<button class="text-link guide-trigger" type="button" aria-haspopup="dialog" aria-controls="connection-guide">了解如何连接 <span aria-hidden="true">→</span>
+<picture>
+      <source media="(max-width: 760px)" srcset="/home/assets/v130/schedule-mobile-zh-Hans.webp" width="924" height="1470">
+      <img src="/home/assets/v130/schedule-zh-Hans.webp" alt="日程中的日期和时间选择器" width="1442" height="1260" loading="lazy" decoding="async">
+    </picture>
+</section>
+<div class="story-pair">
+<section class="library-story" id="library">
+<div class="story-copy">
+  <p class="story-key">资料库</p>
+  <h2>常用资料分类存放</h2>
+  <p>把花市的营业时间和照片的冲印尺寸收进资料库。下次打开对应分类，就能直接查看。</p>
+</div>
+<picture>
+      <source media="(max-width: 760px)" srcset="/home/assets/v130/library-mobile-zh-Hans.webp" width="924" height="1470">
+      <img src="/home/assets/v130/library-zh-Hans.webp" alt="资料库里的花市营业时间和冲印规格" width="1442" height="1260" loading="lazy" decoding="async">
+    </picture>
+</section>
+<section class="note-story" id="scratchpad">
+<div class="story-copy">
+  <p class="story-key">便笺</p>
+  <h2>出发前，核对一遍清单</h2>
+  <p>在便笺里列好拍摄计划，装好一件器材就勾掉一项。电脑上还可以统计字数、复制 Markdown。</p>
+</div>
+<picture>
+      <source media="(max-width: 760px)" srcset="/home/assets/v130/note-mobile-zh-Hans.webp" width="924" height="1470">
+      <img src="/home/assets/v130/note-zh-Hans.webp" alt="周末拍摄计划和出发前的检查清单" width="1442" height="1260" loading="lazy" decoding="async">
+    </picture>
+</section>
+</div>
+<section class="story-wide capture-story" id="capture">
+<div class="story-copy">
+  <p class="story-key">桌面截图</p>
+  <h2>在截图上<span>标出见面地点</span></h2>
+  <p>在 Mac 或 Windows 上框选地图，画个箭头，写上“南门集合”。复制到聊天窗口，发给一起去的朋友。</p><p>字号、颜色和线宽都会保留到下次。</p>
+</div>
+<img src="/home/assets/v130/capture-zh-Hans.webp" alt="Windows 截图工具在地图上标出见面地点" width="1442" height="1260" loading="lazy" decoding="async">
+</section>
+<div class="story-pair find-stories">
+<section id="search">
+<div class="story-copy">
+  <p class="story-key">搜索</p>
+  <h2>只记得几个字也能搜</h2>
+  <p>输入正文片段或文件名，找回那条记录。中文还支持拼音和首字母。</p>
+</div>
+<div class="story-example"><img src="/home/assets/mac-search-zh-Hans.webp" alt="Synca Mac · Search" width="1280" height="1120" loading="lazy" decoding="async"></div>
+</section>
+<section id="ai">
+<div class="story-copy">
+  <p class="story-key">连接 AI <span class="pro">PRO</span></p>
+  <h2>把面试笔记整理成提纲</h2>
+  <p>授权后，让你常用的 AI 从 Synca 查找笔记、整理要点，再把提纲存回来。</p><button class="text-link guide-trigger" type="button" aria-haspopup="dialog" aria-controls="connection-guide">了解如何连接 <span aria-hidden="true">→</span>
 </button>
 </div>
+<div>
+<div class="story-example"><img class="" src="/home/assets/gpt-main-zh-Hans.webp" alt="ChatGPT 整理面试要点并保存到 Synca 的实际对话" width="1260" height="800" loading="lazy" decoding="async"></div>
+<p class="fine-print">需要 Synca Pro 和支持 MCP 的外部 AI 应用。</p>
 </div>
-<ol class="steps">
-<li>
-<span aria-hidden="true">01</span>查找记录</li>
-<li>
-<span aria-hidden="true">02</span>整理想法</li>
-<li>
-<span aria-hidden="true">03</span>存回 Synca</li>
-</ol>
-<figure class="ai-art">
-<div class="chat-window">
-<div class="chat-label">ChatGPT <span>+ Synca</span>
-</div>
-<img class="" src="/home/assets/gpt-main-zh-Hans.webp" alt="ChatGPT 整理面试要点并保存到 Synca 的实际对话" width="1260" height="800" loading="lazy" decoding="async">
-</div>
-<div class="phone">
-<img class="" src="/home/assets/ios-ai-zh-Hans.webp" alt="Synca iPhone 版中保存的面试要点" width="600" height="1304" loading="lazy" decoding="async">
-</div>
-<figcaption>从已有记录整理面试要点，再存回 Synca</figcaption>
-</figure>
-<p class="fine-print ai-note">连接 AI 是 Synca Pro 权益。需使用支持 MCP 的外部 AI 应用并完成授权；Synca 不提供内置 AI 模型。</p>
 </section>
-<section class="search-feature wrap" id="search">
-<div class="section-heading"><div><p class="eyebrow">SYNCA · SEARCH</p><h2>记得一点，就能找到。</h2></div><p class="body-copy">文字、文件名、拼音，都能搜。找到那条记录，接着行动。</p></div>
-<figure class="transfer-art search-devices">
-<div class="desktop"><img src="/home/assets/mac-search-zh-Hans.webp" alt="Synca Mac · Search" width="1280" height="1120" loading="lazy" decoding="async"></div>
-<div class="phone"><img src="/home/assets/ios-search-zh-Hans.webp" alt="Synca iPhone · Search" width="600" height="1304" loading="lazy" decoding="async"></div>
-<figcaption>在 Mac 和 iPhone 上，找回需要的记录。</figcaption></figure></section>
+</div>
+</div>
 <section class="download wrap" id="download">
 <img class="download-icon" src="/home/assets/icon-192.png" width="64" height="64" alt="">
-<h2>给下一次灵感，留个位置。</h2>
-<p>选你手边的设备，开始第一条记录。</p>
+<h2>下载 Synca</h2>
+<p>选择设备，开始记录。</p>
 <div class="actions platform-actions">
 <a class="button primary" href="https://apps.apple.com/cn/app/id6761647007?platform=iphone" target="_blank" rel="noopener noreferrer">下载 iPhone / iPad 版 <svg class="platform-link-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 18 18 6M8 6h10v10"/></svg></a>
 <a class="button primary" href="https://apps.apple.com/cn/app/id6761647007?platform=mac" target="_blank" rel="noopener noreferrer">下载 Mac 版 <svg class="platform-link-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 18 18 6M8 6h10v10"/></svg></a>

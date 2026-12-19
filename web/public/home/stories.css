@@ -1,0 +1,114 @@
+/* Keep the device pair proportional to the taller 1.3 desktop window. */
+@media (min-width: 761px) {
+  .device-stage { max-width: 982px; margin: auto; }
+  .device-stage .phone { width: 23%; }
+}
+.stories {
+  --gap: clamp(16px, 2.3vw, 32px);
+  --inset: clamp(26px, 4vw, 60px);
+  display: grid;
+  gap: var(--gap);
+  margin-block: 60px 80px;
+}
+.stories section { min-width: 0; scroll-margin-top: 24px; }
+.story-wide, .story-pair {
+  display: grid;
+  grid-template-columns: 44% 56%;
+  align-items: center;
+  overflow: hidden;
+  border-radius: 28px;
+}
+.story-copy { padding: var(--inset) 0 var(--inset) var(--inset); }
+.story-key {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--tone, var(--accent));
+  margin-bottom: 15px;
+}
+.story-copy h2 {
+  font-size: clamp(30px, 3.4vw, 46px);
+  line-height: 1.18;
+  letter-spacing: -.04em;
+  text-wrap: balance;
+}
+.story-copy p:not(.story-key,.fine-print) {
+  margin-top: 18px;
+  color: var(--sub, var(--muted));
+  font-size: clamp(16px, 1.4vw, 18px);
+  line-height: 1.7;
+  text-wrap: pretty;
+}
+.stories .fine-print { font-size: 13px; color: var(--muted); margin: 16px 0 0; }
+.stories img { width: 100%; }
+.sync-story {
+  gap: 6%;
+  grid-template-columns: 36% 58%;
+  padding-block: 60px 72px;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.sync-story .story-copy { padding: 0; }
+.sync-pair { position: relative; padding: 0 12% 5% 0; }
+.sync-pair .phone { width: 24%; position: absolute; right: 1%; bottom: 0; border-radius: 12% / 6%; border-width: 3px; }
+.agenda-story {
+  background: radial-gradient(ellipse at 82% 74%, #7952b9, transparent 56%), #35255d;
+  color: white;
+  --tone: #dbc6ff;
+  --sub: #eee7fc;
+}
+.agenda-story blockquote {
+  margin: 32px 0 0;
+  font-weight: 600;
+  font-size: clamp(19px, 2vw, 24px);
+  color: var(--tone);
+}
+.agenda-story blockquote + p:not(.story-key,.fine-print) { margin-top: 7px; font-size: 15px; }
+
+.story-pair { grid-template-columns: 1fr 1fr; align-items: stretch; gap: var(--gap); border-radius: 0; }
+.story-pair section { display: flex; flex-direction: column; border-radius: 28px; overflow: hidden; }
+.story-pair .story-copy { padding: var(--inset) var(--inset) 0; }
+.story-pair h2 { font-size: clamp(25px, 2.7vw, 36px); }
+.story-pair picture { margin-top: auto; }
+.library-story { background: linear-gradient(#e5f3ee 30%, #bddfd6); color: #123c36; --tone: #1d715f; --sub: #385853; }
+.note-story { background: linear-gradient(#faf2e2 30%, #eddac1); color: #492c1c; --tone: #9b501a; --sub: #665044; }
+.capture-story {
+  grid-template-columns: 57% 43%;
+  background: radial-gradient(ellipse at 24% 80%, #f9ccbb, transparent 56%), #f9eee9;
+  --tone: #ac3923;
+  color: #44201e;
+  --sub: #67443c;
+}
+.capture-story .story-copy { grid-column: 2; grid-row: 1; padding-inline: 8% var(--inset); }
+.capture-story > img { width: 94%; justify-self: center; }
+.find-stories { margin-top: 56px; }
+.find-stories section { border-radius: 0; border-top: 1px solid var(--line); }
+.find-stories .story-copy { padding: 40px 5% 24px 0; }
+.story-example { border-radius: 16px; overflow: hidden; border: 1px solid var(--line); }
+@media (max-width: 760px) {
+  .stories { margin-block: 36px 48px; --inset: 24px; }
+  .story-wide, .story-pair { grid-template-columns: 100%; }
+  .story-wide, .story-pair section { border-radius: 20px; }
+  .story-copy, .story-pair .story-copy, .capture-story .story-copy { padding: 32px var(--inset) 0; }
+  .story-key { margin-bottom: 10px; }
+  .story-copy h2 { font-size: clamp(24px, 6.8vw, 32px); }
+  .sync-story { padding: 36px 0 26px; gap: 24px; border-radius: 0; }
+  .sync-pair .phone { border-width: 2px; }
+  .agenda-story blockquote { margin-top: 20px; }
+  .agenda-story picture, .story-pair picture {
+    width: min(100%, 360px);
+    justify-self: center;
+    align-self: center;
+
+  }
+
+  .capture-story .story-copy { grid-column: 1; }
+  .find-stories { margin-top: 24px; gap: 36px; }
+  .find-stories section { border-radius: 0; }
+  .find-stories .story-copy { padding: 30px 0 22px; }
+}
+@media (min-width: 761px) {
+  .find-stories { grid-template-rows: auto auto; row-gap: 0; }
+  .find-stories section { display: grid; grid-template-rows: subgrid; grid-row: span 2; }
+  .story-example { align-self: start; }
+}
+.capture-story h2 span { display: inline-block; }
