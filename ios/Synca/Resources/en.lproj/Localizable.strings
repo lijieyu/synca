@@ -641,6 +641,5 @@
 "agenda.endFriday" = "Friday";
 "agenda.endSunday" = "Sunday";
 "agenda.scope" = "Badge count";
-"agenda.deviceBadge" = "Show badge on this device";
 "agenda.includesLate" = "Includes overdue tasks";
 "agenda.scopeHint" = "Each category shows its scheduled count in purple and total pending count on the right. The Schedule badge turns red when tasks are overdue.";

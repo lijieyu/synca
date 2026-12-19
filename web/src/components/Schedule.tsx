@@ -38,7 +38,6 @@ const labels = {
   allTasks: ['全部待办', '全部待辦', 'All pending'],
   scope: ['徽标计数范围', '徽標計數範圍', 'Badge count'],
   includesLate: ['含逾期', '含逾期', 'Includes overdue tasks'],
-  deviceBadge: ['在此设备显示徽标', '在此裝置顯示徽標', 'Show badge on this device'],
   empty: ['这个范围内没有待办', '這個範圍內沒有待辦', 'No tasks in this range'],
   error: ['未能保存，请刷新后重试', '未能儲存，請重新整理後重試', 'Could not save, refresh and try again'],
   time: ['时间', '時間', 'Time'],
@@ -207,7 +206,7 @@ export function useSchedule(token: string | null | undefined, account?: string |
   return { c, now, refresh, change, error };
 }
 export const ScheduleContext = createContext<ReturnType<typeof useSchedule> | null>(null);
-export function ScheduleSettings({ pro, children, onUpgrade }: { onUpgrade: () => void; pro?: boolean; children?: React.ReactNode }) {
+export function ScheduleSettings({ pro, onUpgrade }: { onUpgrade: () => void; pro?: boolean }) {
   const state = useContext(ScheduleContext),
     l = useLabels();
   const { t } = useTranslation();
@@ -245,7 +244,6 @@ export function ScheduleSettings({ pro, children, onUpgrade }: { onUpgrade: () =
           ))}
         </div>
       </div>
-      {children}
       {pro === false ? (
         <button type="button" className="settings-preference-row agenda-upgrade" onClick={onUpgrade}
           aria-label={l('smart') + ' · ' + t('account_menu.upgrade_pro')}>

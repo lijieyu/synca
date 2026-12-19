@@ -250,10 +250,7 @@ try {
     const upgrade = p.locator('.agenda-upgrade');
     await upgrade.locator('svg').waitFor();
     await p.locator('.desk-settings').screenshot({ path: '/tmp/synca-free-' + platform + '.png' });
-    if (platform !== 'Web') {
-      await device.click();
-      assert.equal((await p.evaluate(() => window.syncaDesktop.preferences())).badge, false);
-    }
+    assert.equal(await device.count(), 0);
     assert.equal(await scheduled.innerText(), '2');
     assert.equal(await p.getByRole('button', { name: '当前日程' }).getAttribute('aria-pressed'), 'true');
     if (platform === 'macOS') await upgrade.locator('.agenda-locked-switch').click();
