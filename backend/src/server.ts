@@ -1,5 +1,6 @@
 // Load configuration before any dependency captures environment variables.
 import 'dotenv/config';
+import { storeVersions } from './storeVersions.js';
 import { closeSyncStreams } from './syncEvents.js';
 import { apnsProvider } from './apns.js';
 import { logEvent } from './observability.js';
@@ -19,6 +20,15 @@ storageTimer.unref();
 await cleanupAIState();
 const aiTimer = setInterval(() => void cleanupAIState().catch(console.error), 60_000);
 aiTimer.unref();
+
+if (!process.env.APP_RELEASES_PATH) {
+    await storeVersions.restore();
+    const refresh = async () => {
+        await storeVersions.refresh();
+        setTimeout(refresh, 6 * 60 * 60 * 1000).unref();
+    };
+    void refresh();
+}
 
 const server = app.listen(port, '0.0.0.0', () => {
     console.log(`synca-backend listening on 0.0.0.0:${port}`);

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import fs from 'node:fs/promises';
+vi.hoisted(() => { if (process.env.SYNCA_BROWSER_TEST === '1') process.env.SYNCA_EMAIL_AUTH_ENABLED = 'true'; });
 vi.mock('../src/emailDelivery.js',()=>({isEmailDeliveryConfigured:()=>true,sendVerificationEmail:vi.fn(async()=>{})}));
 vi.mock('apple-signin-auth',()=>({verifyIdToken:vi.fn(async(token:string)=>JSON.parse(token))}));
 import app from '../src/app.js';
@@ -34,9 +35,9 @@ async function pageFor(subject:string){
 async function emailLogin(page:any,email:string){
  await page.getByRole('button',{name:'使用邮箱登录',exact:true}).click();await page.getByLabel('邮箱地址').fill(email);await page.getByRole('button',{name:'发送验证码',exact:true}).click();await page.getByLabel('6 位验证码').waitFor();
  const code=vi.mocked(sendVerificationEmail).mock.calls.at(-1)![0].code;
- await page.getByLabel('6 位验证码').fill(code);await page.getByRole('button',{name:'登录',exact:true}).click();await page.locator('.settings-entry').waitFor();return await page.evaluate(()=>localStorage.getItem('authToken'));
+ await page.getByLabel('6 位验证码').fill(code);await page.getByRole('button',{name:'登录',exact:true}).click();await page.locator('.account-entry').waitFor();return await page.evaluate(()=>localStorage.getItem('authToken'));
 }
-async function settings(page:any){await page.locator('.settings-entry').click();await page.locator('.desk-settings nav').getByRole('button',{name:/账号与套餐/}).click();await page.getByRole('button',{name:'登录方式',exact:true}).click();await page.getByRole('heading',{name:'登录方式',exact:true}).waitFor();}
+async function settings(page:any){await page.locator('.account-entry').click();await page.getByRole('menuitem',{name:'设置',exact:true}).click();await page.getByRole('button',{name:'登录方式',exact:true}).click();await page.getByRole('heading',{name:'登录方式',exact:true}).waitFor();}
 it.skipIf(!enabled)('built desktop UI uses real API/database across email signup, Apple binding, second-device sync and Apple->email binding',async()=>{
  const first=await pageFor('new-apple');const token=await emailLogin(first,'real-path@example.com');
  const firstUser=await db.selectFrom('sessions').select('user_id').where('token','=',token).executeTakeFirstOrThrow();
@@ -49,7 +50,7 @@ it.skipIf(!enabled)('built desktop UI uses real API/database across email signup
  await second.getByText('Email identity sync verification',{exact:true}).waitFor();expect((await db.selectFrom('sessions').select('user_id').where('token','=',secondToken).executeTakeFirstOrThrow()).user_id).toBe(firstUser.user_id);
  const legacyId=randomUUID();await createUser({id:legacyId,appleUserId:'legacy-native-apple',nickname:'Original',email:'relay@privaterelay.appleid.com',now:new Date().toISOString()});
  await db.updateTable('users').set({lifetime_purchased_at:new Date().toISOString()}).where('id','=',legacyId).execute();
- const third=await pageFor('legacy-native-apple');await third.getByRole('button',{name:'通过 Apple 登录',exact:true}).click();await third.locator('.settings-entry').waitFor();await settings(third);
+ const third=await pageFor('legacy-native-apple');await third.getByRole('button',{name:'通过 Apple 登录',exact:true}).click();await third.locator('.account-entry').waitFor();await settings(third);
  await third.locator('.login-method-rows').getByRole('button',{name:'绑定',exact:true}).click();await third.getByLabel('邮箱地址').fill('native-linked@example.com');await third.getByRole('button',{name:'发送验证码',exact:true}).click();await third.getByLabel('6 位验证码').waitFor();
  const before=await third.locator('.email-verification h1,.email-verification input,.email-verification form button').evaluateAll((nodes:any[])=>nodes.map(n=>n.getBoundingClientRect().y));await third.getByText('没有收到邮件？',{exact:true}).click();
  expect(await third.locator('.email-verification h1,.email-verification input,.email-verification form button').evaluateAll((nodes:any[])=>nodes.map(n=>n.getBoundingClientRect().y))).toEqual(before);
@@ -103,7 +104,7 @@ it.skipIf(!enabled || !process.env.SYNCA_ELECTRON_BINARY)('packaged Electron use
   const controls=page.locator('.email-verification h1,.email-verification input,.email-verification form button');const before=await controls.evaluateAll((nodes:any[])=>nodes.map(n=>n.getBoundingClientRect().y));
   await page.locator('.auth-help summary').click();expect(await controls.evaluateAll((nodes:any[])=>nodes.map(n=>n.getBoundingClientRect().y))).toEqual(before);
   await fs.mkdir('/tmp/synca-email-real-api',{recursive:true});await page.screenshot({path:'/tmp/synca-email-real-api/electron-help.png'});
-  await page.locator('input.auth-code').fill(vi.mocked(sendVerificationEmail).mock.calls.at(-1)![0].code);await page.locator('.email-verification form button').click();await page.locator('.settings-entry').waitFor();
+  await page.locator('input.auth-code').fill(vi.mocked(sendVerificationEmail).mock.calls.at(-1)![0].code);await page.locator('.email-verification form button').click();await page.locator('.account-entry').waitFor();
   const token=await page.evaluate(()=>localStorage.getItem('authToken'));expect(await db.selectFrom('sessions').select('user_id').where('token','=',token!).executeTakeFirst()).toBeTruthy();
  }finally{await desktop.close();await fs.rm(profile,{recursive:true,force:true});if(previewProfile&&path.basename(previewProfile)==='Synca Electron Preview-smoke-'+profileTag)await fs.rm(previewProfile,{recursive:true,force:true});}
 },60_000);

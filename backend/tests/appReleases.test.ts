@@ -6,7 +6,9 @@ it('serves published versions and rejects untrusted installer origins',async()=>
  const previous=process.env.APP_RELEASES_PATH;delete process.env.APP_RELEASES_PATH;
  const root=await mkdtemp(path.join(os.tmpdir(),'synca-release-test-'));
  try{
-  const catalog=await appReleases();expect(catalog.ios.version).toBe('1.2.0');expect(catalog.windows).toEqual({});
+  const catalog=await appReleases();expect(catalog).toMatchObject({ios:{version:'1.3.0'},macos:{version:'1.3.0'},
+   windowsStore:{version:'1.3.0',storeURL:'https://apps.microsoft.com/detail/9PJ7VZ48QM81'}});
+  expect(catalog.windows).toEqual({});
   process.env.APP_RELEASES_PATH=path.join(root,'releases.json');
   const windowsStore={version:'1.2.1',storeURL:'https://apps.microsoft.com/detail/9PJ7VZ48QM81'};
   await writeFile(process.env.APP_RELEASES_PATH,JSON.stringify({...catalog,windowsStore}));expect((await appReleases()).windowsStore).toEqual(windowsStore);
