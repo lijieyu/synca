@@ -50,14 +50,14 @@ function safeError(error: unknown, context: Record<string, unknown> = {}) {
     logEvent('error', 'ai.operation_failed', { ...context, ...errorFields(error) });
     return { status: 500, code: 'internal_error' };
 }
-export function createAIRouter(notify: (userId: string) => Promise<void>) {
+export function createAIRouter(notify: (userId: string, key?: string) => Promise<void>) {
     const router = express.Router();
     router.use(['/mcp', '/api/ai', '/oauth'], (req, res, next) => {
         res.setHeader('Cache-Control', 'no-store'); res.setHeader('Referrer-Policy', 'no-referrer');
         if (req.header('Origin') && req.header('Origin') !== publicOrigin()) return res.status(403).json({ error: 'invalid_origin' });
         next();
     });
-    const changed = (userId: string) => { void notify(userId).catch(() => console.error('[ai] push failed')); };
+    const changed = (userId: string, key?: string) => { void notify(userId, key).catch(() => console.error('[ai] push failed')); };
     router.get('/api/ai/connections', session, wrap(async (_req, res) => {
         const rows = await db.selectFrom('ai_connections').select(['id', 'name', 'scopes', 'created_at', 'expires_at', 'revoked_at', 'last_used_at'])
             .where('user_id', '=', res.locals.userId).orderBy('created_at', 'desc').limit(100).execute();
@@ -171,7 +171,11 @@ export function createAIRouter(notify: (userId: string) => Promise<void>) {
         if (handler.scope) requireScope(actor, handler.scope);
         const parsed = handler.schema.parse(args);
         const result = await (handler.run as (actor: Actor, args: unknown) => Promise<unknown>)(actor, parsed);
-        if (['create_record', 'create_attachment', 'update_records', 'manage_category', 'delete_records', 'update_scratchpad', 'create_composed_record', 'update_composed_record'].includes(name)) changed(actor.userId);
+        if (['create_record', 'create_attachment', 'update_records', 'manage_category', 'delete_records', 'update_scratchpad', 'create_composed_record', 'update_composed_record'].includes(name)) {
+            const key = 'idempotencyKey' in parsed && typeof parsed.idempotencyKey === 'string'
+                ? JSON.stringify([actor.id, name, parsed.idempotencyKey]) : undefined;
+            changed(actor.userId, key);
+        }
         return result;
     };
     router.post('/api/ai/tools/:name', wrap(async (req, res) => {

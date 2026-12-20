@@ -12,7 +12,7 @@ import { supportedDocumentMimeTypeByExtension, allowedImageMimeTypes, imageExten
 import { createAIRouter, aiRateLimit } from './aiRoutes.js';
 import { authenticate as authenticateAI, requireScope as requireAIScope, AIError, assertActive, type Actor, publicOrigin } from './aiCore.js';
 import { prepareUpload, trackUpload, releaseUpload } from './storage.js';
-import { db } from './db.js';
+import { db, sqlite } from './db.js';
 import {scheduleFor,saveSettings,settingsSchema,deadlineSchema,setDeadline,scheduleCount} from './schedule.js';
 import {recognize} from './deadlineRecognition.js';
 import { createEmailAuthRouter } from './emailAuthRoutes.js';
@@ -35,6 +35,7 @@ import {
     MessageWriteError, updateMessageText,
 } from './store.js';
 import { requestContext, operationalErrors } from './observability.js';
+import { background, releaseJobs } from './releaseJobs.js';
 import { apnsProvider } from './apns.js';
 
 const app = express();
@@ -78,7 +79,7 @@ app.get('/auth/capabilities', (_req, res) => {
 if (emailAuthEnabled) {
     app.use(createEmailAuthRouter());
 }
-app.use(createAIRouter(notifyOtherDevices));
+app.use(createAIRouter((user, key) => notifyOtherDevices(user, undefined, key)));
 
 // Serve uploaded images
 const uploadsDir = path.resolve(process.cwd(), 'uploads');
@@ -213,7 +214,9 @@ function getBaseUrl(req: express.Request): string {
 
 // Health check
 app.get('/health', (_req, res) => {
-    res.json({ ok: true, service: 'synca', now: new Date().toISOString() });
+    if (releaseJobs) sqlite.prepare('SELECT id FROM users LIMIT 1').get();
+    res.set('Cache-Control','no-store').json({ ok: true, service: 'synca', now: new Date().toISOString(),
+        release: process.env.SYNCA_RELEASE, jobs: releaseJobs?.owner });
 });
 
 // Protected media access
@@ -611,9 +614,9 @@ app.post('/messages', auth, async (req, res, next) => {
 
     const message = await getMessage(id, getBaseUrl(req));
 
-    if(parsed.data.recognizeDeadline)void recognize(message,notifyOtherDevices).catch(()=>console.warn('Deadline inference unavailable'));
+    if(parsed.data.recognizeDeadline)background(recognize(message,notifyOtherDevices).catch(()=>console.warn('Deadline inference unavailable')));
     // Send silent push to other devices (fire-and-forget)
-    notifyOtherDevices(userId, req.header('Authorization')).catch((err) => {
+    notifyOtherDevices(userId, req.header('Authorization'), 'message:' + id).catch((err) => {
         console.error('[push] notify failed:', err);
     });
 
@@ -639,7 +642,7 @@ app.post('/messages/composed', auth, prepareUpload('composition'), receiveCompos
             deadline:meta.data.deadline,categoryId:meta.data.categoryId,isCollected:meta.data.isCollected,sourceDevice:meta.data.sourceDevice,
             reservationId:upload.reservationId,now:new Date().toISOString()});
         const record = await getMessage(upload.messageId,getBaseUrl(req));
-        if(meta.data.recognizeDeadline)void recognize(record,notifyOtherDevices).catch(()=>console.warn('Deadline inference unavailable'));
+        if(meta.data.recognizeDeadline)background(recognize(record,notifyOtherDevices).catch(()=>console.warn('Deadline inference unavailable')));
         notifyOtherDevices(userId,req.header('Authorization')).catch(console.error);
         res.status(201).json(record);
     } catch (error) { next(error); }
@@ -708,7 +711,7 @@ const imageUpload: express.RequestHandler = async (req, res, next) => {
     const message = await getMessage(id, getBaseUrl(req));
 
     // Send silent push to other devices (fire-and-forget)
-    notifyOtherDevices(userId, req.header('Authorization')).catch((err) => {
+    notifyOtherDevices(userId, req.header('Authorization'), 'message:' + id).catch((err) => {
         console.error('[push] notify failed:', err);
     });
 
@@ -780,7 +783,7 @@ app.post('/messages/file', auth, prepareUpload('file'), receiveAttachment('file'
 
     const message = await getMessage(id, getBaseUrl(req));
 
-    notifyOtherDevices(userId, req.header('Authorization')).catch((err) => {
+    notifyOtherDevices(userId, req.header('Authorization'), 'message:' + id).catch((err) => {
         console.error('[push] notify failed:', err);
     });
 
@@ -1173,8 +1176,16 @@ app.post('/me/push-token', auth, async (req, res) => {
  * Send a silent push notification to all other devices of the user
  * to trigger an immediate sync.
  */
-async function notifyOtherDevices(userId: string, authHeader?: string): Promise<void> {
+async function notifyOtherDevices(userId: string, authHeader?: string, eventId?: string): Promise<void> {
     notifySync(userId);
+    if (releaseJobs) {
+        releaseJobs.enqueue(userId, eventId);
+        return;
+    }
+    return sendDeviceHint(userId);
+}
+
+export async function sendDeviceHint(userId: string) {
     const tokens = await listActiveDevicePushTokens(userId);
     if (tokens.length === 0) return;
 

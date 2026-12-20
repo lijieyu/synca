@@ -40,7 +40,12 @@ export function notifySync(userId: string) {
     }, 100);
     timer.unref(); pending.set(userId, timer);
 }
+let draining = false;
 export function openSyncStream(req: Request, res: Response, userId: string) {
+    if (draining) {
+        res.type('text/event-stream').end('retry: 1000\n\n');
+        return;
+    }
     const account = streams.get(userId) ?? new Set<Response>();
     if (account.size >= MAX_ACCOUNT_STREAMS || cleanup.size >= MAX_STREAMS) {
         res.set('Retry-After', '60').status(429).json({ error: 'too_many_sync_connections' }); return;
@@ -68,7 +73,8 @@ export function openSyncStream(req: Request, res: Response, userId: string) {
     // Subscribe BEFORE the initial hint: every reconnect catches missed writes.
     send(res, 'retry: 3000\nevent: change\ndata: {}\n\n');
 }
-export function closeSyncStreams() {
+export function closeSyncStreams(shutdown = false) {
+    draining = shutdown;
     for (const [res, close] of cleanup) { close(); res.end(); }
     for (const timer of pending.values()) clearTimeout(timer);
     pending.clear();
