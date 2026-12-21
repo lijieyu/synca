@@ -75,7 +75,7 @@ try {
       el.nextElementSibling.getBoundingClientRect().left - el.getBoundingClientRect().right);
     assert.ok(gap >= 0 && gap <= 12, 'schedule count sits beside the total');
     await p.locator('.calm-sidebar').first().screenshot({path:'/tmp/sidebar199-'+dark+'.png'});
-    await p.locator('.message-metadata > span:first-child').first().waitFor();
+    await p.locator('.message-metadata > .message-created').first().waitFor();
     await badge.click();
     assert.equal(await badge.innerText(), '2');
     const rows = p.locator('.message-metadata .due-chip');
@@ -108,10 +108,11 @@ try {
     await p.locator('.message-metadata .due-chip:has-text("18:00")').waitFor();
     assert.equal(await rows.count(), 2);
     assert.equal(await p.locator('.agenda-date').count(), 0);
-    assert.equal(await p.locator('.message-metadata[data-agenda] > span:first-child').count(), 0);
-    assert.equal(await p.locator('.message-metadata[data-agenda] > .due-chip:first-child').count(), 2);
+    assert.equal(await p.locator('.message-metadata[data-agenda] > .message-created').count(), 0);
+    assert.equal(await p.locator('.message-metadata[data-agenda] > .category-assignment + .due-chip').count(), 2);
     const category = p.locator('.message-metadata[data-agenda] .category-assignment').first();
     await category.waitFor();
+    assert.ok(await category.evaluate(el => el.getBoundingClientRect().right <= el.nextElementSibling.getBoundingClientRect().left));
     assert.equal(await category.evaluate(el => getComputedStyle(el).borderInlineStartWidth), '0px');
     assert.ok((await rows.allTextContents()).every(text => text.includes('明天')));
     await p.screenshot({ path: '/tmp/same-day-' + dark + '.png' });
@@ -324,7 +325,7 @@ try {
   assert.equal(await hit.count(), 0);
   assert.equal(await list.getByText('筛选范围以外').count(), 0);
   await feed.locator('.category-all').click();
-  await feed.locator('.message-metadata > span:first-child').first().waitFor();
+  await feed.locator('.message-metadata > .message-created').first().waitFor();
   await feed.close();
   console.log('Agenda passed in light and dark, including legacy desktop badge migration');
 } finally {

@@ -329,7 +329,8 @@ export const MessageBubble: React.FC<Props> = React.memo(({ agenda = false, mess
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   };
 
-  const deadlineButton = !message.collectedAt && !message.isCleared && (
+  const canSchedule = !message.collectedAt && !message.isCleared;
+  const deadlineButton = canSchedule && (
     <Due disabled={isProcessing} value={message.deadline} save={async d => {
       await api.setDeadline(message, d);
       onUpdate();
@@ -370,16 +371,13 @@ export const MessageBubble: React.FC<Props> = React.memo(({ agenda = false, mess
 
         <div className="message-header">
           <div className="message-metadata" data-agenda={agenda || undefined}>
-            {agenda ? deadlineButton : (
-              <span>{formatMessageTime(message.createdAt, i18n.language, t('message.date.yesterday'))}</span>
-            )}
             {message.categoryName && (
-              <>
-                {!agenda && <span>·</span>}
-                <CategoryAssignmentMenu categories={categories} categoryId={message.categoryId} disabled={isProcessing} onChange={handleCategoryChange} />
-              </>
+              <CategoryAssignmentMenu categories={categories} categoryId={message.categoryId} disabled={isProcessing} onChange={handleCategoryChange} />
             )}
-            {!agenda && deadlineButton}
+            {!agenda && !(canSchedule && message.deadline) && (
+              <span className="message-created">{formatMessageTime(message.createdAt, i18n.language, t('message.date.yesterday'))}</span>
+            )}
+            {deadlineButton}
             {message.type !== 'text' && !expired && message.attachmentExpiresAt && (
               <span className="attachment-expiry">{t('storage.expires')}: <time dateTime={message.attachmentExpiresAt}>{new Date(message.attachmentExpiresAt).toLocaleString(i18n.language)}</time></span>
             )}

@@ -57,8 +57,6 @@
   .calm-main .message-content, .calm-main .scratch-editor { font-size:15px; line-height:1.8; }
   .calm-main .message-header { gap:8px 16px; min-height:34px; margin-top:2px; }
   .calm-main .message-metadata { min-width:0; flex:1; gap:8px; font-size:11px; }
-  .calm-main .message-metadata .category-assignment { order:-1; }
-  .calm-main .message-metadata > span:nth-child(2) { display:none; }
   .calm-main .category-assignment-trigger > span:not(.category-color-dot) { max-width:140px; }
   .calm-main .message-metadata .category-color-dot { width:6px; height:6px; flex-basis:6px; }
   .calm-main .message-header .actions { align-self:flex-end; margin-inline-start:auto; gap:2px; }
