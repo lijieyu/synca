@@ -183,10 +183,6 @@
 .message-metadata[data-agenda] .due-chip[data-level=''] {
   color: var(--text-main);
 }
-.message-metadata[data-agenda] .category-assignment {
-  padding-inline-start: 9px;
-  border-inline-start: 1px solid var(--border-color);
-}
 .due-dialog {
   --selection-bg: color-mix(in srgb, var(--text-main) 11%, transparent);
   position: fixed;

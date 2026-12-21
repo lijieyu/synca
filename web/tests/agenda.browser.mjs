@@ -110,6 +110,9 @@ try {
     assert.equal(await p.locator('.agenda-date').count(), 0);
     assert.equal(await p.locator('.message-metadata[data-agenda] > span:first-child').count(), 0);
     assert.equal(await p.locator('.message-metadata[data-agenda] > .due-chip:first-child').count(), 2);
+    const category = p.locator('.message-metadata[data-agenda] .category-assignment').first();
+    await category.waitFor();
+    assert.equal(await category.evaluate(el => getComputedStyle(el).borderInlineStartWidth), '0px');
     assert.ok((await rows.allTextContents()).every(text => text.includes('明天')));
     await p.screenshot({ path: '/tmp/same-day-' + dark + '.png' });
     await p.locator('.header .category-assignment-trigger').click();
