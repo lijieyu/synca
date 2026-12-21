@@ -44,6 +44,35 @@ describe('admin user login methods', () => {
         expect(JSON.stringify(response.body)).not.toContain(receipt);
     });
 
+    it('paginates by registration and id, keeping activity on the correct page', async () => {
+        const admin = await account(true, false);
+        await db.updateTable('users').set({ is_admin: 1 }).where('id', '=', admin.id).execute();
+        const now = '2020-01-01T00:00:00.000Z';
+        const ids = Array.from({ length: 200 }, (_, i) => String(1000 + i)).reverse();
+        await db.insertInto('users').values(ids.map(id => ({
+            id, apple_user_id: id, nickname: id, created_at: now, updated_at: now,
+        }))).execute();
+        for (const deleted of [0, 1]) {
+            const date = deleted ? '2021-01-01T00:00:00.000Z' : now;
+            await sql`INSERT INTO messages(id,user_id,type,is_deleted,created_at,updated_at)
+                VALUES(${randomUUID()},'1000','text',${deleted},${date},${date})`.execute(db);
+        }
+        const get = (query = '') => request(app).get('/api/admin/users' + query).set('Authorization', `Bearer ${admin.token}`);
+        const pages = [];
+        for (const page of [1, 2, 3]) {
+            const { body } = await get(page === 1 ? '' : '?page=' + page).expect(200);
+            expect(body).toMatchObject({ page, pageSize: 100, total: 201 });
+            expect(body.users).toHaveLength(page === 3 ? 1 : 100);
+            pages.push(...body.users);
+        }
+        expect(pages.map(row => row.id)).toEqual([admin.id, ...ids]);
+        expect(pages[200]).toMatchObject({ todoCount: 1, lastActive: '2021-01-01T00:00:00.000Z' });
+        expect((await get('?page=99').expect(200)).body.page).toBe(3);
+        for (const invalid of ['0', '-1', '1.5', '2&page=1', '9007199254740992']) {
+            await get('?page=' + invalid).expect(400);
+        }
+    });
+
     it('keeps user identities restricted to admins', async () => {
         const user = await account(false, true);
         await request(app).get('/api/admin/users').expect(401);

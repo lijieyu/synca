@@ -424,6 +424,7 @@ export async function runMigrations() {
     const pushColumns=await sql<{name:string}>`PRAGMA table_info(device_push_tokens)`.execute(db);
     if(!pushColumns.rows.some(row=>row.name==='badge_mode'))await sql`ALTER TABLE device_push_tokens ADD COLUMN badge_mode TEXT NOT NULL DEFAULT 'all'`.execute(db);
     await migrateLoginIdentities();
+    await sql`CREATE INDEX IF NOT EXISTS idx_users_registered ON users(created_at DESC, id DESC)`.execute(db);
     console.log('[migrate] Migrations complete.');
 }
 

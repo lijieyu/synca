@@ -997,8 +997,10 @@ app.get('/api/admin/overview', adminAuth, async (req, res) => {
 });
 
 app.get('/api/admin/users', adminAuth, async (req, res) => {
-    const users = await import('./store.js').then(s => s.getAdminUserList());
-    res.json({ users });
+    const page = z.string().regex(/^[1-9]\d*$/).default('1').transform(Number)
+        .refine(Number.isSafeInteger).safeParse(req.query.page);
+    if (!page.success) return res.status(400).json({ error: 'invalid_page' });
+    res.json(await import('./store.js').then(s => s.getAdminUserList(page.data)));
 });
 
 app.get('/api/admin/messages/stats', adminAuth, async (req, res) => {

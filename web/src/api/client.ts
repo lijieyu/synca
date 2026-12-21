@@ -705,8 +705,8 @@ class APIClient {
     return this.fetch('/api/admin/overview');
   }
 
-  async getAdminUsers(): Promise<{ users: any[] }> {
-    return this.fetch('/api/admin/users');
+  async getAdminUsers(page: number): Promise<{ users: any[]; page: number; pageSize: number; total: number }> {
+    return this.fetch(`/api/admin/users?page=${page}`);
   }
 
   async getAdminMessageStats(): Promise<any> {

@@ -88,6 +88,7 @@ class Trial(Deploy):
         self.injected=False
         self.slow=None
         prepare(name)
+        shutil.copytree(here/'ops/migrations', self.release/'ops/migrations')
 
     def reload(self):
         # Existing routes use the private fixture port on first adoption.
@@ -137,11 +138,13 @@ await upsertDevicePushToken({id,userId:id,platform:'ios',token:'a'.repeat(64),ap
         env={**os.environ,'PORT':'32120'})
     run(*nginx)
     wait(lambda: healthy(local(32120),None))
+    # Start from the schema before the first online expansion.
+    with sqlite3.connect(backend/'data/synca.sqlite') as conn:
+        conn.execute('DROP INDEX idx_users_registered')
     monitor_thread = threading.Thread(target=monitor,daemon=True)
     monitor_thread.start()
     invalid=Trial('invalid')
     migrations=invalid.release/'ops/migrations'
-    migrations.mkdir(parents=True)
     (migrations/'0001.sql').write_text('DROP TABLE messages;')
     try:
         invalid.execute()
@@ -170,7 +173,6 @@ await upsertDevicePushToken({id,userId:id,platform:'ios',token:'a'.repeat(64),ap
     conn,tail=slow_write()
     green=Trial('green')
     folder=green.release/'ops/migrations'
-    folder.mkdir(parents=True)
     (folder/'0001.sql').write_text('ALTER TABLE messages ADD COLUMN trial_column TEXT;')
     responses=[]
     def complete():

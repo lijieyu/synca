@@ -1295,41 +1295,44 @@ export async function getAdminOverviewStats() {
     };
 }
 
-export async function getAdminUserList() {
-    const transactions = await db.selectFrom('iap_transactions').selectAll().execute();
+const ADMIN_USER_PAGE_SIZE = 100;
+
+export async function getAdminUserList(requestedPage: number) {
+    const pageSize = ADMIN_USER_PAGE_SIZE;
+    const count = await db.selectFrom('users').select(eb => eb.fn.countAll<number>().as('total')).executeTakeFirstOrThrow();
+    const total = count.total;
+    const page = Math.min(requestedPage, Math.max(1, Math.ceil(total / pageSize)));
+    const users = await db.selectFrom('users')
+        .select(['id', 'email', 'apple_user_id', 'created_at', 'lifetime_purchased_at', 'subscription_expires_at', 'store_product_id'])
+        .select(sql<number>`EXISTS (SELECT 1 FROM email_identities WHERE email_identities.user_id = users.id)`.as('has_email_login'))
+        .orderBy('created_at', 'desc').orderBy('id', 'desc')
+        .limit(pageSize).offset((page - 1) * pageSize)
+        .execute();
+    const ids = users.map(user => user.id);
+    if (!ids.length) return { users: [], page, pageSize, total };
+
+    const activity = await db.selectFrom('messages')
+        .select(['user_id', sql<number>`count(*) FILTER (WHERE is_deleted = 0)`.as('todoCount'),
+            eb => eb.fn.max('created_at').as('lastActive')])
+        .where('user_id', 'in', ids)
+        .groupBy('user_id').execute();
+    const activityByUser = new Map(activity.map(row => [row.user_id, row]));
+    const transactions = await db.selectFrom('iap_transactions').selectAll().where('user_id', 'in', ids).execute();
     const transactionsByUser = new Map<string, IapTransactionsTable[]>();
     for (const tx of transactions) {
         const items = transactionsByUser.get(tx.user_id) ?? [];
         items.push(tx);
         transactionsByUser.set(tx.user_id, items);
     }
-    // We join users with message counts and last activity
-    const users = await db.selectFrom('users')
-        .selectAll()
-        .select(sql<number>`EXISTS (SELECT 1 FROM email_identities WHERE email_identities.user_id = users.id)`.as('has_email_login'))
-        .execute();
-
-    const result = [];
-    for (const u of users) {
-        const msgCount = await db.selectFrom('messages')
-            .select((eb) => eb.fn.countAll().as('count'))
-            .where('user_id', '=', u.id)
-            .where('is_deleted', '=', 0)
-            .executeTakeFirst();
-            
-        const lastMsg = await db.selectFrom('messages')
-            .select('created_at')
-            .where('user_id', '=', u.id)
-            .orderBy('created_at', 'desc')
-            .executeTakeFirst();
-
+    const result = users.map(u => {
+        const stats = activityByUser.get(u.id);
         let plan = 'Free';
         if (u.lifetime_purchased_at) plan = 'Lifetime';
         else if (u.subscription_expires_at && new Date(u.subscription_expires_at) > new Date()) {
             plan = u.store_product_id?.includes('yearly') ? 'Yearly' : 'Monthly';
         }
 
-        result.push({
+        return {
             id: u.id,
             email: u.email,
             loginMethods: [
@@ -1338,12 +1341,12 @@ export async function getAdminUserList() {
             ],
             plan,
             paymentLabel: plan === 'Free' ? null : adminPlanPaymentLabel(u, transactionsByUser.get(u.id) ?? []),
-            todoCount: Number(msgCount?.count ?? 0),
-            lastActive: lastMsg?.created_at ?? u.created_at,
+            todoCount: stats?.todoCount ?? 0,
+            lastActive: stats?.lastActive ?? u.created_at,
             registeredAt: u.created_at,
-        });
-    }
-    return result;
+        };
+    });
+    return { users: result, page, pageSize, total };
 }
 
 export async function getAdminMessageStats() {
