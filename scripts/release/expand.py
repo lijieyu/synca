@@ -22,7 +22,7 @@ def expand(database, folder):
                 continue
             # No triggers, constraints on existing data, DML or table rebuilds.
             if not (re.fullmatch(r'ALTER TABLE \w+ ADD COLUMN \w+ (?:TEXT|INTEGER|REAL|BLOB)(?: NOT NULL DEFAULT (?:-?\d+|\'\'))?;?', statement, re.I)
-                    or re.fullmatch(r'CREATE (?:TABLE \w+|INDEX (?:IF NOT EXISTS )?\w+ ON \w+)\s*\([^;]+\);?', statement, re.I | re.S)):
+                    or re.fullmatch(r'CREATE (?:TABLE (?:IF NOT EXISTS )?\w+|INDEX (?:IF NOT EXISTS )?\w+ ON \w+)\s*\([^;]+\);?', statement, re.I | re.S)):
                 raise ValueError('Online migration is not backward compatible: ' + file.name)
             db.execute(statement)
             db.execute('INSERT INTO synca_expansions VALUES (?,?)', (file.name, digest))

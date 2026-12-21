@@ -80,7 +80,7 @@ it('retains library assets and protects a recovery copy after deleting its paren
 it('keeps a shared scratch image and expires an uncollected sibling', async () => {
     const { ids } = await compose();
     await writeScratchpad(userId, { content: '![](synca-image:' + ids[0] + ')', expectedRevision: 0, mutationId: randomUUID() });
-    await cleanupExpiredAttachments(new Date(Date.now() + 4 * 86400000));
+    await cleanupExpiredAttachments(new Date(Date.now() + 31 * 86400000));
     expect(await storageUsage(userId)).toBe(png.length);
     const row = await db.selectFrom('messages').selectAll().where('id', '=', ids[0]).executeTakeFirstOrThrow();
     expect(row.attachment_expires_at).toBeNull();

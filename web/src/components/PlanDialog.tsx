@@ -78,9 +78,11 @@ export function StorageUsage() {
   const { accessStatus } = useAuth();
   const storage = accessStatus?.storage;
   if (!storage) return null;
+  const nearlyFull = storage.limitBytes > 0 && storage.usedBytes >= storage.limitBytes * 0.8;
   return <div className="account-storage">
     <div className="account-storage-label"><span>{t('storage.used')}</span><span>{formatStorageBytes(storage.usedBytes, i18n.language)} / {formatStorageBytes(storage.limitBytes, i18n.language)}</span></div>
     <progress aria-label={t('storage.used')} value={Math.max(0, Math.min(storage.usedBytes, storage.limitBytes))} max={Math.max(1, storage.limitBytes)} />
+    {nearlyFull && <small role="status">{t(storage.usedBytes >= storage.limitBytes ? 'storage.at_limit' : 'storage.nearly_full')}</small>}
   </div>;
 }
 

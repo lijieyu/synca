@@ -29,8 +29,8 @@ it('shows free quota, native purchase options and product download link', () => 
   expect(html).toContain('下载 Synca，在 App 内购买');
   expect(html).not.toContain('附件到期自动删除');
   expect(html).toContain('解锁文件传输，单个最大 200 MB');
-  expect(html).toContain('图片保留 3 天');
-  expect(html).toContain('图片和文件保留 30 天');
+  expect(html).toContain('图片保留 30 天');
+  expect(html).toContain('图片和文件保留 365 天');
 });
 it('keeps lifetime ownership concise without purchase dates or another upgrade', () => {
   Object.assign(state.status!, { isUnlimited: true, plan: 'unlimited', unlimitedSource: 'lifetime', purchaseDate: '2026-04-11T12:00:00Z' });
@@ -115,7 +115,7 @@ it('keeps valid subscription dates while omitting malformed metadata', () => {
 
 it.each(['zh', 'zh-Hant', 'en'])('uses API storage allowance for the current plan in %s', language => {
   state.language = language;
-  Object.assign(state.status!, { isUnlimited: true, storage: { usedBytes: 1200 * 1048576, limitBytes: 1073741824, retentionDays: 30, imageLimitBytes: 50 * 1048576, fileLimitBytes: 200 * 1048576, canUploadFiles: true } });
+  Object.assign(state.status!, { isUnlimited: true, storage: { usedBytes: 1200 * 1048576, limitBytes: 1073741824, retentionDays: 365, imageLimitBytes: 50 * 1048576, fileLimitBytes: 200 * 1048576, canUploadFiles: true } });
   let html = render();
   expect(html).toContain('1 GB');
   expect(html).not.toContain('<li>2 GB');
@@ -132,5 +132,17 @@ it('uses live free daily and storage allowances without losing the paid offer', 
   const html = render();
   expect(html).toContain('每日可新增 25 条记录');
   expect(html).toContain('64 MB 附件空间，图片保留 2 天');
-  expect(html).toContain('1 GB 附件空间，图片和文件保留 30 天');
+  expect(html).toContain('1 GB 附件空间，图片和文件保留 365 天');
+});
+
+it('warns at 80% and distinguishes a full allowance', () => {
+  state.language = 'zh';
+  const storage = { usedBytes: 79, limitBytes: 100, retentionDays: 30, imageLimitBytes: 50, fileLimitBytes: 0, canUploadFiles: false };
+  Object.assign(state.status!, { storage });
+  expect(render()).not.toContain(zh['storage.nearly_full']);
+  storage.usedBytes = 80;
+  expect(render()).toContain(zh['storage.nearly_full']);
+  storage.usedBytes = 100;
+  expect(render()).toContain(zh['storage.at_limit']);
+  expect(render()).not.toContain(zh['storage.nearly_full']);
 });

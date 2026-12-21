@@ -196,7 +196,7 @@ it('stages a larger image over multipart and replays the scoped transfer without
     expect((await json('get_usage')).access.todayUsed).toBe(1);
     const retained = await db.selectFrom('messages').select(['composition_parent_id', 'attachment_expires_at'])
         .where('id', '=', uploaded.body.id).executeTakeFirstOrThrow();
-    expect(retained).toEqual({ composition_parent_id: record.id, attachment_expires_at: new Date(Date.now() + 30 * 86400000).toISOString() });
+    expect(retained).toEqual({ composition_parent_id: record.id, attachment_expires_at: new Date(Date.now() + 365 * 86400000).toISOString() });
     const attachment = { recordId: uploaded.body.id, parent: { type: 'record', id: record.id } };
     expect(await json('read_attachment', attachment)).toMatchObject({ code: 'use_attachment_transfer' });
     const download = await json('attachment_transfer', { action: 'download', ...attachment });

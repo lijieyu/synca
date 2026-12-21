@@ -425,6 +425,7 @@ export async function runMigrations() {
     if(!pushColumns.rows.some(row=>row.name==='badge_mode'))await sql`ALTER TABLE device_push_tokens ADD COLUMN badge_mode TEXT NOT NULL DEFAULT 'all'`.execute(db);
     await migrateLoginIdentities();
     await sql`CREATE INDEX IF NOT EXISTS idx_users_registered ON users(created_at DESC, id DESC)`.execute(db);
+    await sql`CREATE TABLE IF NOT EXISTS attachment_retention_runs (policy TEXT PRIMARY KEY, cutoff TEXT NOT NULL, last_row INTEGER NOT NULL, upper_row INTEGER NOT NULL, extended INTEGER NOT NULL)`.execute(db);
     console.log('[migrate] Migrations complete.');
 }
 

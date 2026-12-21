@@ -40,8 +40,8 @@ describe('Attachment storage contract', () => {
         }
         expect(storagePolicy(false).limitBytes).toBe(100 * 1024 * 1024);
         expect(storagePolicy(true).limitBytes).toBe(1024 * 1024 * 1024);
-        expect(storagePolicy(false).retentionDays).toBe(3);
-        expect(storagePolicy(true).retentionDays).toBe(30);
+        expect(storagePolicy(false).retentionDays).toBe(30);
+        expect(storagePolicy(true).retentionDays).toBe(365);
         expect(IMAGE_LIMIT).toBe(50 * 1024 * 1024);
         expect(FILE_LIMIT).toBe(200 * 1024 * 1024);
     });
@@ -80,14 +80,14 @@ describe('Attachment storage contract', () => {
         expect((await request(app).delete(`/messages/${uploaded.body.id}`).set('Authorization', user.auth)).status).toBe(200);
         expect(await storageUsage(user.id)).toBe(0);
     });
-    it('keeps older clients without upload size headers working and gives new paid images 30 days', async () => {
+    it('keeps older clients without upload size headers working and gives new paid images 365 days', async () => {
         const user = await account(true);
         const res = await request(app).post('/messages/image').set('Authorization', user.auth)
             .attach('image', Buffer.from('test'), 'test.png');
         remember(res.body); expect(res.status).toBe(201);
         const duration = Date.parse(res.body.attachmentExpiresAt) - Date.parse(res.body.createdAt);
-        expect(duration).toBeGreaterThanOrEqual(30 * 86400000 - 1000);
-        expect(duration).toBeLessThanOrEqual(30 * 86400000 + 1000);
+        expect(duration).toBeGreaterThanOrEqual(365 * 86400000 - 1000);
+        expect(duration).toBeLessThanOrEqual(365 * 86400000 + 1000);
         expect(res.body).toMatchObject({ type: 'image', fileSize: 4, isDeleted: false });
     });
     it('rejects free file uploads before accepting a body', async () => {
@@ -272,7 +272,7 @@ describe('Attachment storage contract', () => {
             .set('X-Upload-ID', uploadID).set('X-Upload-Size', '4').attach('image', Buffer.from('test'), 'test.png');
         const first = await send(); remember(first.body);
         expect(first.status).toBe(201);
-        expect(Date.parse(first.body.attachmentExpiresAt) - Date.parse(first.body.createdAt)).toBeGreaterThanOrEqual(3 * 86400000 - 1000);
+        expect(Date.parse(first.body.attachmentExpiresAt) - Date.parse(first.body.createdAt)).toBeGreaterThanOrEqual(30 * 86400000 - 1000);
         expect(await storageUsage(user.id)).toBe(4);
         const second = await send();
         expect(second.status).toBe(201);
@@ -294,7 +294,7 @@ describe('Attachment storage contract', () => {
             .set('X-Upload-Size', '4').attach('file', Buffer.from('test'), 'test.pdf');
         remember(res.body);
         expect(res.status).toBe(201);
-        expect(Date.parse(res.body.attachmentExpiresAt) - Date.parse(res.body.createdAt)).toBeGreaterThanOrEqual(30 * 86400000 - 1000);
+        expect(Date.parse(res.body.attachmentExpiresAt) - Date.parse(res.body.createdAt)).toBeGreaterThanOrEqual(365 * 86400000 - 1000);
         const url = `/api/media/${res.body.filePath}`;
         expect((await request(app).get(url).set('Authorization', user.auth)).status).toBe(200);
         await db.updateTable('messages').set({ attachment_expires_at: new Date(Date.now() - 1000).toISOString() }).where('id', '=', res.body.id).execute();

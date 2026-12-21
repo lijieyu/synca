@@ -240,10 +240,10 @@
 
 "common.send" = "发送";
 
-"storage.free_benefits" = "100 MB 附件空间，图片保留 3 天";
+"storage.free_benefits" = "100 MB 附件空间，图片保留 30 天";
 "storage.paid_files" = "解锁文件传输，单个最大 200 MB";
-"storage.paid_capacity" = "1 GB 附件空间，图片和文件保留 30 天";
-"storage.retention_notice" = "附件到期后清理，请及时下载。文字记录不受附件保留期限制。";
+"storage.paid_capacity" = "1 GB 附件空间，图片和文件保留 365 天";
+"storage.retention_notice" = "普通记录的附件到期后会自动清理。需要长期保留的，请提前移入资料库。文字不受影响。";
 "storage.paid_required" = "文件传输为付费功能";
 "storage.full" = "中转空间已满，请删除不需要的附件后重试。";
 "storage.expired" = "附件已过期";
@@ -251,11 +251,13 @@
 "storage.uploading" = "正在上传";
 "storage.retry_hint" = "文件尚未发送，可重试或取消。";
 "storage.retry" = "重试上传";
-"storage.free_hint" = "图片保存 3 天，请及时另存";
-"storage.paid_hint" = "图片和文件保留 30 天，请及时下载";
+"storage.free_hint" = "图片保存 30 天，请及时另存";
+"storage.paid_hint" = "图片和文件保留 365 天，请及时下载";
 "storage.expires" = "到期时间";
 "storage.title" = "方案与中转空间";
 "storage.paid_title" = "解锁文件传输";
+"storage.nearly_full" = "附件空间即将用满，请及时清理";
+"storage.at_limit" = "附件空间已满，请清理后再上传";
 "storage.used" = "附件空间";
 
 "access.status_load_failed" = "暂时无法加载权益";
@@ -355,7 +357,7 @@
 
 "storage.free_types" = "支持文字和图片";
 
-"storage.lifetime_notice" = "买断解锁 Pro 权益，附件仍按 30 天保留。";
+"storage.lifetime_notice" = "买断解锁 Pro 权益，附件仍按 365 天保留。";
 
 "access.preview_lifetime_price" = "¥18";
 
@@ -436,7 +438,7 @@
 "upgrade.files_title" = "跨设备传文件";
 "upgrade.files_detail" = "单个最大 200 MB";
 "upgrade.storage_title" = "附件空间";
-"upgrade.storage_detail" = "1 GB · 保留 30 天";
+"upgrade.storage_detail" = "1 GB · 保留 365 天";
 "upgrade.ai_title" = "连接 AI 助手";
 "upgrade.ai_detail" = "查找、整理、保存";
 "upgrade.deadline_detail" = "自动加入日程";
