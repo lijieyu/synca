@@ -675,7 +675,7 @@ final class SyncManager: ObservableObject {
     }
 
     func saveComposition(_ original: SyncaMessage, caption: String, imageOrder: [String], images: [Data],
-                         mutation: UUID, deleting: Bool) async throws {
+                         mutation: UUID, deleting: Bool, deadline: String?) async throws {
         guard original.canEditText, api.currentUserId == original.userId else { throw APIError.textEditUnavailable }
         let generation = syncState.generation
         if deleting {
@@ -684,7 +684,8 @@ final class SyncManager: ObservableObject {
             messages.removeAll { $0.id == original.id }
         } else {
             let order = try JSONEncoder().encode(imageOrder)
-            let fields = ["textContent": caption, "expectedUpdatedAt": original.updatedAt, "imageOrder": String(decoding: order, as: UTF8.self)]
+            var fields = ["textContent": caption, "expectedUpdatedAt": original.updatedAt, "imageOrder": String(decoding: order, as: UTF8.self)]
+            if deadline != original.deadline { fields["deadline"] = deadline ?? "" }
             let record = try await api.uploadComposition(path: "/messages/\(original.id)/composition", fields: fields,
                                                          images: images, mutation: mutation, progress: { _ in })
             guard generation == syncState.generation else { throw CancellationError() }

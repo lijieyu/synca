@@ -36,16 +36,24 @@ export const prepareCompositionEdit:RequestHandler=async(req,res,next)=>{
 };
 
 type Image={id:string;filename:string;size:number;mimeType:string};
-export async function editComposition(input:{id:string;userId:string;caption:string;ids:string[];images:Image[];expectedUpdatedAt:string;reservationId:string;allowCollected:boolean;baseUrl:string}) {
+export async function editComposition(input:{id:string;userId:string;caption:string;deadline?:string|null;ids:string[];images:Image[];expectedUpdatedAt:string;reservationId:string;allowCollected:boolean;baseUrl:string}) {
     const suffix=input.ids.map(id=>`![](synca-image:${id})`).join(' ');
     const content=suffix?(input.caption.trim()?input.caption+'\n\n'+suffix:suffix):input.caption;
     const result=await db.transaction().execute(async trx=>{
         const existing=await trx.selectFrom('messages').selectAll().where('id','=',input.id).where('user_id','=',input.userId).where('is_deleted','=',0).where('scratchpad_asset','=',0).executeTakeFirst();
         if(!existing||(existing.collected_at&&!input.allowCollected))return {status:404,error:'message_not_found'};
         if(existing.type!=='text'||existing.image_path||existing.file_path)return {status:422,error:'message_not_text'};
+        if(input.deadline!==undefined&&(existing.is_cleared||existing.collected_at))return {status:409,error:'message_edit_conflict'};
+        const sameContent=existing.text_content===content&&(existing.composition_image_ids??null)===(input.ids.length?JSON.stringify(input.ids):null);
         // Same final content and deterministic new asset IDs are an acknowledged retry, not a second edit.
-        if(existing.text_content===content&&(existing.composition_image_ids??null)===(input.ids.length?JSON.stringify(input.ids):null))return {status:200};
+        if(sameContent&&(input.deadline===undefined||input.deadline===existing.deadline))return {status:200};
         if(existing.updated_at!==input.expectedUpdatedAt)return {status:409,error:'message_edit_conflict'};
+        if(sameContent) {
+            // Date-only edits must not revalidate or rewrite existing media.
+            await trx.updateTable('messages').set({deadline:input.deadline,updated_at:nextMessageTimestamp(new Date().toISOString())})
+                .where('id','=',input.id).where('user_id','=',input.userId).execute();
+            return {status:200};
+        }
         const now=new Date().toISOString(),newIds=new Set(input.images.map(image=>image.id));
         const retained=input.ids.filter(id=>!newIds.has(id));
         // Validate every reference, including any image embedded in the caption.
@@ -68,7 +76,7 @@ export async function editComposition(input:{id:string;userId:string;caption:str
         }
         const consumed=await sql`DELETE FROM upload_reservations WHERE id=${input.reservationId} AND user_id=${input.userId} AND kind='composition' AND bytes>=${bytes} AND expires_at>${now}`.execute(trx);
         if(consumed.numAffectedRows!==1n)throw new MessageWriteError('upload_cancelled');
-        await trx.updateTable('messages').set({text_content:content,composition_image_ids:input.ids.length?JSON.stringify(input.ids):null,updated_at:nextMessageTimestamp(new Date(Math.max(Date.now(),Date.parse(existing.updated_at)+1)).toISOString(),input.userId)})
+        await trx.updateTable('messages').set({...(input.deadline!==undefined?{deadline:input.deadline}:{}),text_content:content,composition_image_ids:input.ids.length?JSON.stringify(input.ids):null,updated_at:nextMessageTimestamp(new Date(Math.max(Date.now(),Date.parse(existing.updated_at)+1)).toISOString(),input.userId)})
             .where('id','=',input.id).where('user_id','=',input.userId).execute();
         await syncCompositionReferences(trx,input.userId,'record',input.id,content);
         return {status:200};

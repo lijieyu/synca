@@ -871,7 +871,9 @@ app.post('/messages/:id/composition', auth, prepareCompositionEdit, receiveCompo
     const upload=res.locals.upload;
     try {
         if(req.aborted||res.destroyed)return;
-        const meta=z.object({textContent:z.string(),expectedUpdatedAt:z.iso.datetime({offset:true}),imageOrder:z.string(),isCollected:z.string().optional()}).strict().safeParse(req.body);
+        const meta=z.object({textContent:z.string(),expectedUpdatedAt:z.iso.datetime({offset:true}),imageOrder:z.string(),isCollected:z.string().optional(),
+            // Multipart: omitted preserves the deadline, empty explicitly clears it.
+            deadline:deadlineSchema.or(z.literal('').transform(()=>null)).optional()}).strict().safeParse(req.body);
         if(!meta.success)return res.status(400).json({error:'invalid_payload'});
         let raw:unknown;try{raw=JSON.parse(meta.data.imageOrder);}catch{return res.status(400).json({error:'invalid_payload'});}
         const order=z.array(z.union([z.string().uuid(),z.string().regex(/^new:(?:[0-9]|1[01])$/)])).max(12).safeParse(raw);
@@ -883,7 +885,7 @@ app.post('/messages/:id/composition', auth, prepareCompositionEdit, receiveCompo
         const suffix=ids.map(id=>`![](synca-image:${id})`).join(' ');
         const content=suffix?(meta.data.textContent.trim()?meta.data.textContent+'\n\n'+suffix:suffix):meta.data.textContent;
         if(!content.trim()||!isRecordTextWithinLimit(content))return res.status(400).json({error:'invalid_payload'});
-        const result=await editComposition({id:req.params.id,userId,caption:meta.data.textContent,ids,images,expectedUpdatedAt:meta.data.expectedUpdatedAt,reservationId:upload.reservationId,allowCollected:supportsCollections(req),baseUrl:getBaseUrl(req)});
+        const result=await editComposition({id:req.params.id,userId,caption:meta.data.textContent,ids,images,deadline:meta.data.deadline,expectedUpdatedAt:meta.data.expectedUpdatedAt,reservationId:upload.reservationId,allowCollected:supportsCollections(req),baseUrl:getBaseUrl(req)});
         if('error' in result)return res.status(result.status).json({error:result.error});
         notifyOtherDevices(userId,req.header('Authorization')).catch(()=>{});
         res.json(result.message);

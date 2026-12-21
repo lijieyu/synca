@@ -651,8 +651,9 @@ class APIClient {
     });
   }
 
-  async updateMessageComposition(id:string,textContent:string,imageOrder:string[],images:File[],expectedUpdatedAt:string,mutationId:string,ownerToken:string|null):Promise<SyncaMessage> {
+  async updateMessageComposition(id:string,textContent:string,imageOrder:string[],images:File[],expectedUpdatedAt:string,mutationId:string,ownerToken:string|null,deadline?:string|null):Promise<SyncaMessage> {
     const form=new FormData();
+    if(deadline!==undefined)form.set('deadline',deadline??'');
     form.set('textContent',textContent);form.set('expectedUpdatedAt',expectedUpdatedAt);form.set('imageOrder',JSON.stringify(imageOrder));
     images.forEach(image=>form.append('images',image));
     const result=await this.fetch<SyncaMessage>(`/messages/${id}/composition`,{method:'POST',body:form,headers:{'X-Upload-ID':mutationId,'X-Upload-Size':String(images.reduce((sum,image)=>sum+image.size,0))}},false,ownerToken);
