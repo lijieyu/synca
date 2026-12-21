@@ -119,3 +119,34 @@ it('does not revive expired or already purged composed assets when a note drops 
  expect(rows.every(row=>row.is_deleted===1&&row.composition_parent_id===m.id)).toBe(true);
  await request(app).put('/scratchpad').set('Authorization',auth).send({content,expectedRevision:2,mutationId:randomUUID()}).expect(422);
 });
+
+it('sets, preserves, reschedules and explicitly clears a deadline in one edit', async () => {
+    const m = await original();
+    const due = '2027-03-09T14:30';
+    const scheduled = await edit(m,'original',[]).field('deadline',due).expect(200);
+    expect(scheduled.body.deadline).toBe(due);
+    expect(scheduled.body.updatedAt).not.toBe(m.updatedAt);
+    await edit(m,'original',[]).field('deadline',due).expect(200);
+    await edit(m,'stale',[]).field('deadline','').expect(409);
+    const legacy = await edit(scheduled.body,'legacy edit',[]).expect(200);
+    expect(legacy.body.deadline).toBe(due);
+    const mixed = await edit(legacy.body,'new caption',['new:0'],undefined,png.length)
+        .field('deadline','2027-03-10').attach('images',png,'image.png').expect(200);
+    expect(mixed.body.deadline).toBe('2027-03-10');
+    const cleared = await edit(mixed.body,'new caption',mixed.body.composedImageIds).field('deadline','').expect(200);
+    expect(cleared.body.deadline ?? null).toBeNull();
+    expect(cleared.body.composedImageIds).toEqual(mixed.body.composedImageIds);
+    expect(cleared.body.textContent).toBe(mixed.body.textContent);
+});
+
+it('rejects invalid dates and edits to deadlines on collected and completed records', async () => {
+    const m = await original();
+    await edit(m,'bad',[]).field('deadline','2027-02-30').expect(400);
+    const collected = await original(true);
+    await edit(collected,'bad',[]).field('deadline','2027-02-23').expect(409);
+    const completed = await request(app).patch('/messages/'+m.id+'/completion')
+        .set('Authorization',auth).send({isCleared:true}).expect(200);
+    await edit(completed.body,'bad',[]).field('deadline','2027-02-23').expect(409);
+    const row = await db.selectFrom('messages').select(['text_content','deadline']).where('id','=',m.id).executeTakeFirst();
+    expect(row).toEqual({text_content:'original', deadline:null});
+});

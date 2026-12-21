@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { api, MessageEditError, SessionExpiredError, StorageError, type SyncaMessage } from '../api/client';
+import {Due} from './Schedule';
 import {RecordDialog} from './RecordDialog';
 import { MESSAGE_TEXT_LIMIT, messageTextLength } from '../utils/messageText';
 import { splitComposedRecord } from '../markdown/composedRecord';
@@ -33,6 +34,8 @@ export const MessageTextEditor:React.FC<Props>=({message,onCancel,onSaved,onDele
  const originalCaption=parts?.caption??original.textContent??'';
  const [initialImages]=useState<RecordEditImage[]>(()=>parts?[...parts.images.matchAll(/synca-image:([0-9a-f-]{36})/gi)].map(match=>({key:match[1],id:match[1]})):[]);
  const [images,setImages]=useState(initialImages),[draft,setDraft]=useState(originalCaption);
+ const [deadline,setDeadline]=useState(original.deadline??null);
+ const deadlineChanged=deadline!==(original.deadline??null);
  const [ownerToken]=useState(()=>localStorage.getItem('authToken'));
  const [ownerAccount]=useState(()=>localStorage.getItem('userId')??'');
  const [errorMessage,setErrorMessage]=useState(''),[sessionExpired,setSessionExpired]=useState(false),[isSaving,setIsSaving]=useState(false);
@@ -40,7 +43,7 @@ export const MessageTextEditor:React.FC<Props>=({message,onCancel,onSaved,onDele
  const saveInFlight=useRef(false),mutation=useRef(crypto.randomUUID()),localURLs=useRef(new Set<string>()),dragged=useRef<number|null>(null);
  useEffect(()=>api.retainEditingDraft(()=>setSessionExpired(true)),[]);
  useEffect(()=>()=>{for(const url of localURLs.current)URL.revokeObjectURL(url);},[]);
- const hasChanges=draft!==originalCaption||images.length!==initialImages.length||images.some((image,index)=>image.key!==initialImages[index]?.key);
+ const hasChanges=deadlineChanged||draft!==originalCaption||images.length!==initialImages.length||images.some((image,index)=>image.key!==initialImages[index]?.key);
  const imageSuffix=images.map(image=>`![](synca-image:${image.id??'00000000-0000-0000-0000-000000000000'})`).join(' ');
  const characterCount=messageTextLength(imageSuffix?(draft.trim()?draft+'\n\n'+imageSuffix:imageSuffix):draft);
  const canSave=hasChanges&&!isSaving&&!sessionExpired&&characterCount<=MESSAGE_TEXT_LIMIT;
@@ -55,7 +58,7 @@ export const MessageTextEditor:React.FC<Props>=({message,onCancel,onSaved,onDele
   saveInFlight.current=true;setIsSaving(true);setErrorMessage('');setConfirmDelete(false);
   try {
    if(deleting){await api.deleteMessage(original.id,original.updatedAt,ownerToken);if(onDeleted)onDeleted(original.id);else onCancel();}
-   else {const payload=recordEditPayload(images);const updated=await api.updateMessageComposition(original.id,draft,payload.imageOrder,payload.images,original.updatedAt,mutation.current,ownerToken);onSaved(updated);}
+   else {const payload=recordEditPayload(images);const updated=await api.updateMessageComposition(original.id,draft,payload.imageOrder,payload.images,original.updatedAt,mutation.current,ownerToken,deadlineChanged?deadline:undefined);onSaved(updated);}
   }catch(error){
    if(error instanceof SessionExpiredError)setSessionExpired(true);
    setErrorMessage(t(error instanceof SessionExpiredError?'message_edit.session_expired':error instanceof MessageEditError?
@@ -72,6 +75,8 @@ export const MessageTextEditor:React.FC<Props>=({message,onCancel,onSaved,onDele
  };
  return <>
   <RecordDialog value={draft} count={characterCount} imageCount={images.length} busy={isSaving} disabled={isSaving||sessionExpired}
+   deadlineControl={!original.isCleared&&!original.collectedAt&&<Due value={deadline} disabled={isSaving||sessionExpired}
+    save={next=>{mutation.current=crypto.randomUUID();setDeadline(next);}}/>}
    canSubmit={canSave} onSubmit={()=>void save()} onClose={cancel} onChange={changeDraft} onImages={addImages}
    error={sessionExpired?t('message_edit.session_expired'):errorMessage}>
    {images.length>0&&<div className="record-edit-images" role="list" aria-label={t('message_edit.images')}>

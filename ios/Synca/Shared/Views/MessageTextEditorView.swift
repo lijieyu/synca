@@ -10,6 +10,9 @@ import AppKit
 struct MessageTextEditorView: View {
     @State private var message: SyncaMessage
     @Environment(\.dismiss) private var dismiss
+    @State private var deadline: String?
+    @State private var choosingDeadline = false
+    @ObservedObject private var syncManager = SyncManager.shared
     @State private var draft: String
     @State private var isSaving = false
     @State private var errorMessage: String?
@@ -34,13 +37,14 @@ struct MessageTextEditorView: View {
     init(message: SyncaMessage) {
         _ownerToken = State(initialValue: APIClient.shared.token)
         _message = State(initialValue: message)
+        _deadline = State(initialValue: message.deadline)
         let parts = RecordComposition.split(message.textContent ?? "", ids: message.composedImageIds)
         _draft = State(initialValue: parts?.caption ?? message.textContent ?? "")
         _images = State(initialValue: (parts?.imageIDs ?? []).map { EditorImage(id: $0) })
     }
 
     private var hasChanges: Bool {
-        draft != (originalParts?.caption ?? message.textContent ?? "") || images.map(\.id) != (originalParts?.imageIDs ?? [])
+        deadline != message.deadline || draft != (originalParts?.caption ?? message.textContent ?? "") || images.map(\.id) != (originalParts?.imageIDs ?? [])
     }
     private var characterCount: Int { RecordComposition.characterCount(draft, imageCount: images.count) }
     private var canSave: Bool {
@@ -168,6 +172,28 @@ struct MessageTextEditorView: View {
                 }
             }
             HStack(spacing: 4) {
+                if !message.isCleared, message.collectedAt == nil, let calendar = syncManager.schedule {
+                    let label = deadline.map { calendar.label($0, now: syncManager.currentMinute) } ?? ""
+                    Button { choosingDeadline = true } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "calendar")
+                            if deadline != nil { Text(label).font(.subheadline).lineLimit(1).truncationMode(.middle) }
+                        }
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(deadline.map { calendar.late($0, now: syncManager.currentMinute) } == true ? Color.red : Color.accentColor)
+                    .accessibilityLabel(Text("agenda.due"))
+                    .accessibilityValue(Text(label))
+                    .accessibilityIdentifier("record-edit-deadline")
+                    .sheet(isPresented: $choosingDeadline) {
+                        DeadlineEditor(calendar: calendar, value: deadline) { next in
+                            deadline = next
+                            mutation = UUID()
+                        }
+                    }
+                }
                 Text("\(characterCount) / \(Self.textLimit)")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(characterCount > Self.textLimit ? Color.red : Color.secondary)
@@ -269,7 +295,7 @@ struct MessageTextEditorView: View {
                 uploads.append(data)
                 return "new:\(uploads.count - 1)"
             }
-            try await SyncManager.shared.saveComposition(message, caption: draft, imageOrder: order, images: uploads, mutation: mutation, deleting: deleting)
+            try await SyncManager.shared.saveComposition(message, caption: draft, imageOrder: order, images: uploads, mutation: mutation, deleting: deleting, deadline: deadline)
             announce(String(syncaLocalized: "message_edit.saved"), success: true)
             dismiss()
         } catch {

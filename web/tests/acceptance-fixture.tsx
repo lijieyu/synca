@@ -65,9 +65,9 @@ const suffix=(ids:string[])=>ids.map(id=>`![](synca-image:${id})`).join(' ');
 records.push({...record('pure-images',suffix(imageIds),20),composedImageIds:imageIds},
  {...record('mixed-images','图文记录：可以编辑图片、逐张复制。\n\n'+suffix([a,b]),21),composedImageIds:[a,b]},
  {...record('long-caption',Array.from({length:24},(_,n)=>`第 ${n+1} 段：较长的说明应单独折叠，首排图片仍完整展示。`).join('\n\n')+'\n\n'+suffix([a,b]),22),composedImageIds:[a,b]});
-api.updateMessageComposition=async(id,text,order,_files)=>{
+api.updateMessageComposition=async(id,text,order,_files,_revision,_mutation,_owner,deadline)=>{
  await new Promise(r=>setTimeout(r,600));const ids=order.map(key=>key.startsWith('new:')?crypto.randomUUID():key);
- records=records.map(r=>r.id===id?{...r,textContent:ids.length?(text.trim()?text+'\n\n':'')+suffix(ids):text,composedImageIds:ids,updatedAt:new Date().toISOString()}:r);return records.find(r=>r.id===id)!;
+ records=records.map(r=>r.id===id?{...r,...(deadline===undefined?{}:{deadline}),textContent:ids.length?(text.trim()?text+'\n\n':'')+suffix(ids):text,composedImageIds:ids,updatedAt:new Date().toISOString()}:r);return records.find(r=>r.id===id)!;
 };
 api.sendComposedMessage=async(text,images,_upload,categoryId,options)=>{
  for(let i=0;i<=10;i++){await new Promise(r=>setTimeout(r,200));if(options.signal?.aborted)throw new DOMException('Cancelled','AbortError');options.onProgress?.(i/10);}
