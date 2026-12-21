@@ -18,7 +18,7 @@ BLOCK = '''    # BEGIN Synca Preview production API
     }
     location ~ ^/(auth|messages|message-categories|me|sync|scratchpad|app-updates|feedback|api|oauth|mcp)(/|$) {
         auth_request /__preview/production-gate;
-        proxy_pass http://127.0.0.1:3002;
+        proxy_pass http://synca_backend;
         proxy_http_version 1.1;
         proxy_request_buffering off;
         proxy_buffering off;

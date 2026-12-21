@@ -1,49 +1,66 @@
-// Load configuration before any dependency captures environment variables.
 import 'dotenv/config';
+import { realpathSync } from 'node:fs';
 import { storeVersions } from './storeVersions.js';
 import { closeSyncStreams } from './syncEvents.js';
 import { apnsProvider } from './apns.js';
 import { logEvent } from './observability.js';
 import { cleanupAIState } from './aiCore.js';
 import { cleanupExpiredAttachments } from './storage.js';
-import app from './app.js';
+import app, { sendDeviceHint } from './app.js';
 import { runMigrations } from './migrate.js';
+import { finishBackground, releaseJobs } from './releaseJobs.js';
+import { sqlite } from './db.js';
 
 const port = Number(process.env.PORT ?? 3000);
-
-// Run migrations on startup
-await runMigrations();
-
-await cleanupExpiredAttachments();
-const storageTimer = setInterval(() => void cleanupExpiredAttachments().catch(console.error), 60_000);
-storageTimer.unref();
-await cleanupAIState();
-const aiTimer = setInterval(() => void cleanupAIState().catch(console.error), 60_000);
-aiTimer.unref();
-
-if (!process.env.APP_RELEASES_PATH) {
-    await storeVersions.restore();
-    const refresh = async () => {
-        await storeVersions.refresh();
-        setTimeout(refresh, 6 * 60 * 60 * 1000).unref();
-    };
-    void refresh();
+const minute = 60_000;
+const timers: NodeJS.Timeout[] = [];
+function every(ms: number, fn: () => Promise<void>) {
+    const invoke = () => void fn().catch(error => logEvent('error', 'scheduler.failed', {type:error?.name}));
+    invoke();
+    timers.push(setInterval(invoke, ms).unref());
 }
 
-const server = app.listen(port, '0.0.0.0', () => {
-    console.log(`synca-backend listening on 0.0.0.0:${port}`);
-});
+if (!releaseJobs) await runMigrations();
+else {
+    // Migrations are a separate, serialized deployment step.
+    realpathSync('dist');
+    sqlite.prepare('SELECT id, deadline FROM messages LIMIT 0').all();
+}
+if (!process.env.APP_RELEASES_PATH) await storeVersions.restore();
+if (releaseJobs) {
+    const jobs = releaseJobs;
+    const tasks: Record<string, [number, () => Promise<void>]> = {
+        storage: [minute, cleanupExpiredAttachments],
+        auth: [minute, cleanupAIState],
+        receipts: [60 * minute, async () => jobs.prune()],
+    };
+    if (!process.env.APP_RELEASES_PATH) tasks.stores = [360 * minute, () => storeVersions.refresh()];
+    every(250, () => jobs.tick(tasks, sendDeviceHint));
+    // The old worker can update the cache while the new API is warming up.
+    if (!process.env.APP_RELEASES_PATH) every(minute, () => storeVersions.restore());
+} else {
+    every(minute, cleanupExpiredAttachments);
+    every(minute, cleanupAIState);
+    if (!process.env.APP_RELEASES_PATH) every(360 * minute, () => storeVersions.refresh());
+}
 
-process.on('SIGINT', () => {
-    logEvent('info', 'server.shutdown', { reason: 'signal' });
-    closeSyncStreams();
-    apnsProvider.close();
-    server.close(() => process.exit(0));
+const server = app.listen(port, releaseJobs ? '127.0.0.1' : '0.0.0.0', () => {
+    logEvent('info', 'server.ready', {port, release:process.env.SYNCA_RELEASE});
 });
-
-process.on('SIGTERM', () => {
-    logEvent('info', 'server.shutdown', { reason: 'signal' });
-    closeSyncStreams();
+let draining = false;
+async function shutdown() {
+    if (draining) return;
+    draining = true;
+    logEvent('info', 'server.draining');
+    timers.forEach(clearInterval);
+    const closed = new Promise<void>(resolve => server.close(() => resolve()));
+    closeSyncStreams(true);
+    await closed;
+    await finishBackground();
+    await releaseJobs?.close();
     apnsProvider.close();
-    server.close(() => process.exit(0));
-});
+    logEvent('info', 'server.drained');
+    process.exit(0);
+}
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);

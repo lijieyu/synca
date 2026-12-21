@@ -884,6 +884,33 @@ button.category-chip:hover {
   font-weight: 600;
 }
 
+.admin-user-pager {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-user-pager > :first-child { margin-right: auto; }
+
+.admin-user-pager button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--card-bg-color);
+  color: inherit;
+  cursor: pointer;
+}
+
+.admin-user-pager button:disabled { opacity: 0.35; cursor: default; }
+.admin-user-pager button:enabled:hover { color: var(--accent-color); }
+
 .admin-table-container {
   background: var(--card-bg-color);
   border-radius: 12px;

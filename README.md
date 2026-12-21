@@ -57,7 +57,7 @@
                  │ proxy_pass
     ┌────────────▼────────────┐
     │   Node.js + Express     │
-    │   port 3002 (PM2)       │
+    │   31021 / 31022 (PM2)   │
     ├─────────────────────────┤
     │   SQLite (Kysely ORM)   │    ┌────────────────┐
     │   /opt/synca/backend/   │───▶│ Apple APNs     │
@@ -191,8 +191,8 @@ synca/
 | 资源 | synca | everbond |
 |:----|:----|:----|
 | 代码目录 | `/opt/synca/backend` | `/opt/everbond/backend` |
-| PM2 进程名 | `synca-api` | `everbond-api` |
-| 端口 | 3002 | 3000 |
+| PM2 进程名 | `synca-api-31021` / `synca-api-31022` | `everbond-api` |
+| 端口 | 127.0.0.1 上的 31021 / 31022 | 3000 |
 | nginx 配置 | `/etc/nginx/sites-enabled/synca-haerth-cn` | `/etc/nginx/sites-enabled/everbond-haerth-cn` |
 | SSL 证书 | `/etc/letsencrypt/live/synca.haerth.cn/` | `/etc/letsencrypt/live/everbond.haerth.cn/` |
 | 域名 | `synca.haerth.cn` | `everbond.haerth.cn` |
@@ -202,7 +202,7 @@ synca/
 ### 环境变量 (.env)
 
 ```env
-PORT=3002
+# 生产端口由发布程序分配
 APPLE_CLIENT_ID=org.haerth.synca
 APP_STORE_APPLE_ID=6761647007    # 必须配置，否则线上内购收据验证会报错 invalid_purchase_transaction
 APNS_ENABLED=true
@@ -212,7 +212,7 @@ APNS_TOPIC=org.haerth.synca
 APNS_AUTH_KEY_PATH=/opt/synca/backend/certs/AuthKey_HCP7BQP4K5.p8
 ```
 
-APNs 是原有的后台同步功能。上面的 `.p8` 私钥需要单独安全配置到服务器，权限设为 `600`，不放入 Git 或发布包。后端部署会在切换服务前检查已启用推送的配置和私钥格式；更换密钥后需重启 `synca-api` 才会生效。
+APNs 是原有的后台同步功能。上面的 `.p8` 私钥需要单独安全配置到服务器，权限设为 `600`，不放入 Git 或发布包。后端部署会在切换服务前检查已启用推送的配置和私钥格式；更换密钥后走一次后端蓝绿发布。
 
 后台同步使用 `content-available` 和优先级 `5`，不携带通知声音、弹窗或角标；App 完成同步后自行更新角标。验证时应分别确认服务端配置、Apple 接口响应和真实设备同步，接口返回成功不代表设备已完成同步。
 
@@ -223,20 +223,12 @@ APNs 是原有的后台同步功能。上面的 `.p8` 私钥需要单独安全�
 bash scripts/deploy-release.sh all
 # 单独部署仍可使用 backend/deploy.sh 或 web/deploy.sh
 
-# 查看日志 (服务器)
-pm2 logs synca-api --lines 50
-
-# 重启
-pm2 restart synca-api
-
-# 查看状态
+# 查看实际版本和任务归属
+curl -fsS https://synca.haerth.cn/health
 pm2 list
-
-# 手动运行迁移
-cd /opt/synca/backend && node dist/src/migrate.js
 ```
 
-发布脚本先构建并上传到 `/opt/synca/releases/<时间>-<提交>/`，一致性备份 SQLite 和当前代码/代理配置，再执行增量迁移并切换版本。启动或代理检查失败会恢复旧代码和配置；不会用备份数据库覆盖上线期间的新数据。当前版本记录在 `/opt/synca/current-release`。发布后还需验证鉴权、真实上传、到期清理和多端同步，不能仅以健康检查作为验收依据。
+所有后端生产发布默认使用[蓝绿发布](docs/operations/blue-green.md)。先独立启动、探活和切流，观察成功后再交接后台任务、排空旧进程。切换失败自动恢复旧路由，不覆盖期间新写入的数据。
 
 ### 运行测试
 
