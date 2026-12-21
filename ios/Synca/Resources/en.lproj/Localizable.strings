@@ -240,10 +240,10 @@
 
 "common.send" = "Send";
 
-"storage.free_benefits" = "100 MB attachment storage; images kept for 3 days";
+"storage.free_benefits" = "100 MB attachment storage; images kept for 30 days";
 "storage.paid_files" = "Unlock file transfers, up to 200 MB per file";
-"storage.paid_capacity" = "1 GB attachment storage; images and files kept for 30 days";
-"storage.retention_notice" = "Attachments are removed when they expire. Download them in time. Text records are not subject to attachment retention limits.";
+"storage.paid_capacity" = "1 GB attachment storage; images and files kept for 365 days";
+"storage.retention_notice" = "Attachments expire in regular records. Move records to the Library before expiry to keep their attachments. Text does not expire.";
 "storage.paid_required" = "File transfers require a paid plan";
 "storage.full" = "Transfer storage is full. Delete attachments you no longer need, then try again.";
 "storage.expired" = "Attachment expired";
@@ -251,11 +251,13 @@
 "storage.uploading" = "Uploading";
 "storage.retry_hint" = "File not sent. Retry or cancel.";
 "storage.retry" = "Retry upload";
-"storage.free_hint" = "Images are kept for 3 days. Save a copy elsewhere.";
-"storage.paid_hint" = "Images and files are kept for 30 days. Download them in time.";
+"storage.free_hint" = "Images are kept for 30 days. Save a copy elsewhere.";
+"storage.paid_hint" = "Images and files are kept for 365 days. Download them in time.";
 "storage.expires" = "Expires";
 "storage.title" = "Plans & transfer storage";
 "storage.paid_title" = "Unlock file transfers";
+"storage.nearly_full" = "Attachment storage is almost full. Free up space soon.";
+"storage.at_limit" = "Storage is full. Free up space before uploading.";
 "storage.used" = "Attachment storage";
 
 "access.status_load_failed" = "Unable to load your plan";
@@ -355,7 +357,7 @@
 
 "storage.free_types" = "Text and images supported";
 
-"storage.lifetime_notice" = "Lifetime unlocks Pro access. Attachments are still kept for 30 days.";
+"storage.lifetime_notice" = "Lifetime unlocks Pro access. Attachments are still kept for 365 days.";
 
 "access.preview_lifetime_price" = "CNY 18";
 
@@ -436,7 +438,7 @@
 "upgrade.files_title" = "File transfers";
 "upgrade.files_detail" = "Up to 200 MB per file";
 "upgrade.storage_title" = "Attachment storage";
-"upgrade.storage_detail" = "1 GB · 30 days";
+"upgrade.storage_detail" = "1 GB · 365 days";
 "upgrade.ai_title" = "AI assistants";
 "upgrade.ai_detail" = "Find, organize and save";
 "upgrade.deadline_detail" = "Add to Schedule automatically";

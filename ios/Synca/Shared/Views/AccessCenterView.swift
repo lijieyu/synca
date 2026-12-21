@@ -642,6 +642,10 @@ struct AccessCenterView: View {
                 .foregroundStyle(.secondary)
                 ProgressView(value: Double(min(max(0, storage.usedBytes), storage.limitBytes)), total: Double(max(1, storage.limitBytes)))
                     .accessibilityHidden(true)
+                if storage.isNearlyFull {
+                    Text(storage.usedBytes >= storage.limitBytes ? LocalizedStringKey("storage.at_limit") : LocalizedStringKey("storage.nearly_full"))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
             .accessibilityElement(children: .combine)
         }

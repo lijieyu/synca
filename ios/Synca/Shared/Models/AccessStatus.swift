@@ -19,6 +19,10 @@ struct StorageAllowance: Codable, Equatable {
     let fileLimitBytes: Int64
     let retentionDays: Int
     let canUploadFiles: Bool
+
+    var isNearlyFull: Bool {
+        limitBytes > 0 && Double(usedBytes) >= Double(limitBytes) * 0.8
+    }
 }
 
 struct AccessStatus: Codable, Equatable {

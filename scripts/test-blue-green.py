@@ -62,7 +62,8 @@ def monitor():
 
 def prepare(name):
     dest = root/'releases'/name/'backend'
-    shutil.copytree(build,dest,ignore=shutil.ignore_patterns('node_modules'))
+    source = here/'previous' if name=='legacy' and (here/'previous').is_dir() else build
+    shutil.copytree(source,dest,ignore=shutil.ignore_patterns('node_modules'))
     # Make provider delivery observable without any device or provider traffic.
     entry = dest/'dist/src/server.js'
     entry.write_text("""import {appendFileSync} from 'node:fs';
@@ -141,6 +142,10 @@ await upsertDevicePushToken({id,userId:id,platform:'ios',token:'a'.repeat(64),ap
     # Start from the schema before the first online expansion.
     with sqlite3.connect(backend/'data/synca.sqlite') as conn:
         conn.execute('DROP INDEX idx_users_registered')
+        conn.execute('DROP TABLE IF EXISTS attachment_retention_runs')
+        conn.execute("""INSERT INTO messages(id,user_id,type,created_at,updated_at,attachment_expires_at)
+            SELECT 'old-image',id,'image',strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 day'),
+            strftime('%Y-%m-%dT%H:%M:%fZ','now'),strftime('%Y-%m-%dT%H:%M:%fZ','now','+2 days') FROM users""")
     monitor_thread = threading.Thread(target=monitor,daemon=True)
     monitor_thread.start()
     invalid=Trial('invalid')
@@ -204,6 +209,11 @@ await upsertDevicePushToken({id,userId:id,platform:'ios',token:'a'.repeat(64),ap
         wait(lambda: healthy(url,'green') and get(url+'/health')['jobs'])
         assert (root/'current-release').read_text().strip()=='green'
         assert (backend/'dist').resolve()==green.release/'backend/dist'
+    def extended():
+        with sqlite3.connect(backend/'data/synca.sqlite') as conn:
+            return conn.execute("""SELECT round(julianday(attachment_expires_at)-julianday(created_at))
+                FROM messages WHERE id='old-image'""").fetchone()==(30,)
+    wait(extended, 75)
     stop.set()
     monitor_thread.join()
     statuses=collections.Counter(line.split('" ')[1].split()[0] for line in (root/'access.log').read_text().splitlines())
@@ -220,7 +230,7 @@ await upsertDevicePushToken({id,userId:id,platform:'ios',token:'a'.repeat(64),ap
     assert not any(k.startswith('error') for k in samples)
     assert not any(k.startswith('5') for k in statuses)
     with sqlite3.connect(backend/'data/synca.sqlite') as conn:
-        assert conn.execute('SELECT count(*) FROM messages WHERE trial_column IS NULL').fetchone()==(2,)
+        assert conn.execute('SELECT count(*) FROM messages WHERE trial_column IS NULL').fetchone()==(3,)
     print('PASS')
 try:
     test()

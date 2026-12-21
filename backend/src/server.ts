@@ -5,6 +5,7 @@ import { closeSyncStreams } from './syncEvents.js';
 import { apnsProvider } from './apns.js';
 import { logEvent } from './observability.js';
 import { cleanupAIState } from './aiCore.js';
+import { extendExistingAttachments } from './extendAttachments.js';
 import { cleanupExpiredAttachments } from './storage.js';
 import app, { sendDeviceHint } from './app.js';
 import { runMigrations } from './migrate.js';
@@ -20,6 +21,16 @@ function every(ms: number, fn: () => Promise<void>) {
     timers.push(setInterval(invoke, ms).unref());
 }
 
+// Only the active worker extends live attachments, before the first expiry sweep.
+let retentionReady = false;
+async function maintainAttachments() {
+    if (!retentionReady) {
+        await extendExistingAttachments();
+        retentionReady = true;
+    }
+    await cleanupExpiredAttachments();
+}
+
 if (!releaseJobs) await runMigrations();
 else {
     // Migrations are a separate, serialized deployment step.
@@ -30,7 +41,7 @@ if (!process.env.APP_RELEASES_PATH) await storeVersions.restore();
 if (releaseJobs) {
     const jobs = releaseJobs;
     const tasks: Record<string, [number, () => Promise<void>]> = {
-        storage: [minute, cleanupExpiredAttachments],
+        storage: [minute, maintainAttachments],
         auth: [minute, cleanupAIState],
         receipts: [60 * minute, async () => jobs.prune()],
     };
@@ -39,7 +50,7 @@ if (releaseJobs) {
     // The old worker can update the cache while the new API is warming up.
     if (!process.env.APP_RELEASES_PATH) every(minute, () => storeVersions.restore());
 } else {
-    every(minute, cleanupExpiredAttachments);
+    every(minute, maintainAttachments);
     every(minute, cleanupAIState);
     if (!process.env.APP_RELEASES_PATH) every(360 * minute, () => storeVersions.refresh());
 }

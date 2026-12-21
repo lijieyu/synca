@@ -126,7 +126,7 @@ const siteMap: Record<Locale, Record<PageKind, LegalPage>> = {
             languageLabel: 'English',
             alternateLanguageLabel: '简体中文',
             alternatePath: '/zh-hans/terms-of-use',
-            updatedAt: 'November 27, 2026',
+            updatedAt: 'December 21, 2026',
             sections: [
                 {
                     heading: 'Acceptance of Terms',
@@ -161,7 +161,7 @@ const siteMap: Record<Locale, Record<PageKind, LegalPage>> = {
                     heading: 'Access Model',
                     paragraphs: [
                         'Synca offers a free plan that allows up to 20 new entries per day.',
-                        'Synca Pro is available as a one-time lifetime purchase, with no subscription renewal. The price and product details displayed at checkout apply. Lifetime access does not mean permanent attachment storage; Pro attachments are kept for 30 days.',
+                        'Synca Pro is available as a one-time lifetime purchase, with no subscription renewal. The price and product details displayed at checkout apply. Lifetime access does not mean permanent attachment storage; Pro attachments in regular records are kept for 365 days. Attachments in the Library are exempt from automatic expiry.',
                     ],
                 },
                 {
@@ -204,7 +204,7 @@ const siteMap: Record<Locale, Record<PageKind, LegalPage>> = {
             languageLabel: 'English',
             alternateLanguageLabel: '简体中文',
             alternatePath: '/zh-hans/support',
-            updatedAt: 'November 27, 2026',
+            updatedAt: 'December 21, 2026',
             sections: [
                 {
                     heading: 'Contact Support',
@@ -228,7 +228,7 @@ const siteMap: Record<Locale, Record<PageKind, LegalPage>> = {
                     heading: 'Product Scope',
                     paragraphs: [
                         'Synca helps you quickly capture information and sync it across your own devices. Use the Apple or email sign-in options offered in the app to access your account and sync text, images and files. Ordinary file uploads require the applicable Pro entitlement.',
-                        'Synca offers a free plan that allows up to 20 new entries per day. Paid plans unlock files up to 200 MB, 1 GB of transfer storage and 30-day attachment retention. Free accounts have 100 MB of image storage with 3-day retention. Images are limited to 50 MB. Save attachments elsewhere before they expire; lifetime purchase does not mean permanent storage.',
+                        'Synca offers a free plan that allows up to 20 new entries per day. Paid plans unlock files up to 200 MB, 1 GB of transfer storage and 365-day attachment retention. Free accounts have 100 MB of image storage with 30-day retention. Images are limited to 50 MB. Move records to the Library before expiry to prevent automatic cleanup. Library attachments count toward the same storage limit.',
                     ],
                 },
                 {
@@ -346,7 +346,7 @@ const siteMap: Record<Locale, Record<PageKind, LegalPage>> = {
             languageLabel: '简体中文',
             alternateLanguageLabel: 'English',
             alternatePath: '/en/terms-of-use',
-            updatedAt: '2026年11月27日',
+            updatedAt: '2026年12月21日',
             sections: [
                 {
                     heading: '条款接受',
@@ -381,7 +381,7 @@ const siteMap: Record<Locale, Record<PageKind, LegalPage>> = {
                     heading: '访问规则',
                     paragraphs: [
                         'Synca 免费版用户每日最多可新增 20 条内容。',
-                        'Synca Pro 提供一次性买断，无需订阅续费。具体价格与产品细节以购买页面展示内容为准。买断指 Pro 权益，不代表附件永久保存；Pro 附件保留 30 天。',
+                        'Synca Pro 提供一次性买断，无需订阅续费。具体价格与产品细节以购买页面展示内容为准。买断指 Pro 权益，不代表附件永久保存；Pro 普通记录中的附件保留 365 天，资料库中的附件不按此期限清理。',
                     ],
                 },
                 {
@@ -424,7 +424,7 @@ const siteMap: Record<Locale, Record<PageKind, LegalPage>> = {
             languageLabel: '简体中文',
             alternateLanguageLabel: 'English',
             alternatePath: '/en/support',
-            updatedAt: '2026年11月27日',
+            updatedAt: '2026年12月21日',
             sections: [
                 {
                     heading: '联系支持',
@@ -448,7 +448,7 @@ const siteMap: Record<Locale, Record<PageKind, LegalPage>> = {
                     heading: '产品范围',
                     paragraphs: [
                         'Synca 用于个人快速记录和跨设备同步。你可以使用应用提供的 Apple 或邮箱登录方式访问账户，并在自己的设备之间同步文字、图片和文件；普通文件上传需要相应 Pro 权益。',
-                        'Synca 免费版用户每日最多可新增 20 条内容；免费版提供 100 MB 图片空间，保存 3 天；付费版解锁最大 200 MB 文件传输、1 GB 中转空间及 30 天附件保存。图片最大 50 MB。请在到期前另存，永久购买不代表永久保存附件。',
+                        'Synca 免费版用户每日最多可新增 20 条内容；免费版提供 100 MB 图片空间，保存 30 天；付费版解锁最大 200 MB 文件传输、1 GB 中转空间及 365 天附件保存。图片最大 50 MB。到期前移入资料库的附件不按上述期限清理，仍计入同一空间额度。',
                     ],
                 },
                 {
