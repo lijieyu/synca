@@ -107,31 +107,28 @@ struct MessageBubbleView: View {
                 Text("\(String(syncaLocalized: "storage.expires")): \(expiry.formatted(.dateTime.year().month().day().hour().minute().locale(AppLocalization.locale)))")
                     .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            if !inAgenda { deadlineButton() }
             // Metadata row
             HStack {
-                if inAgenda {
+                if message.deadline != nil, !message.isCleared, message.collectedAt == nil,
+                   SyncManager.shared.schedule != nil {
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 8) {
-                            deadlineButton()
-                            if message.categoryId != nil { Divider().frame(height: 12) }
                             messageCategory
+                            deadlineButton()
                         }.fixedSize(horizontal: true, vertical: false)
                         HStack(spacing: 4) {
-                            deadlineButton(compact: true)
-                            if message.categoryId != nil { Divider().frame(height: 12) }
                             messageCategory
+                            deadlineButton(compact: true)
                         }.fixedSize(horizontal: true, vertical: false)
                         VStack(alignment: .leading, spacing: 0) {
-                            deadlineButton()
                             messageCategory
+                            deadlineButton()
                         }
                     }
                 } else {
-                    Text(message.displayDate).font(.caption2)
-                    if message.categoryName != nil && message.categoryId != nil {
-                        Text("·").font(.caption2)
-                        messageCategory
+                    messageCategory
+                    if !inAgenda {
+                        Text(message.displayDate).font(.caption2)
                     }
                 }
 
@@ -439,11 +436,16 @@ struct MessageBubbleView: View {
     }
 
     @ViewBuilder
-    private var messageContextMenu: some View {
+    private var deadlineMenuItem: some View {
         if !message.isCleared && message.collectedAt == nil && SyncManager.shared.schedule != nil {
             Button { choosingDeadline = true } label: { Label("agenda.due", systemImage: "calendar") }
         }
+    }
+
+    @ViewBuilder
+    private var messageContextMenu: some View {
         #if os(macOS)
+        deadlineMenuItem
         let actions = macMessageMenuActions
         ForEach(actions.indices, id: \.self) { index in
             let item = actions[index]
@@ -484,7 +486,7 @@ struct MessageBubbleView: View {
                     Label("common.save", systemImage: "square.and.arrow.down")
                 }.disabled(saveStatus == .saving || resolvingImageSave)
             }
-            moveToLibraryMenuItem
+            recordManagementMenuItems
             
             Divider()
             
@@ -505,7 +507,7 @@ struct MessageBubbleView: View {
             } label: {
                 Label("common.save", image: "DownloadOutline")
             }
-            moveToLibraryMenuItem
+            recordManagementMenuItems
 
             #if os(macOS)
             Button { self.openWithPreview(url: url) } label: { Label("message_bubble.open_with_preview", systemImage: "eye") }
@@ -530,7 +532,7 @@ struct MessageBubbleView: View {
             } label: {
                 Label("common.save", image: "DownloadOutline")
             }
-            moveToLibraryMenuItem
+            recordManagementMenuItems
 
             #if os(macOS)
             Button {
@@ -554,19 +556,20 @@ struct MessageBubbleView: View {
                 Label("common.delete", image: "DeleteOutline")
             }
         } else if message.isAttachmentExpired {
-            moveToLibraryMenuItem
+            recordManagementMenuItems
             Button { showDeleteConfirm = true } label: {
                 Label("common.delete", image: "DeleteOutline")
             }
         } else {
-            moveToLibraryMenuItem
+            recordManagementMenuItems
         }
         #endif
     }
 
     #if os(iOS)
     @ViewBuilder
-    private var moveToLibraryMenuItem: some View {
+    private var recordManagementMenuItems: some View {
+        deadlineMenuItem
         if message.collectedAt == nil {
             Button { Task { await SyncManager.shared.collectMessage(message) } } label: {
                 Label("collections.move", image: "LibraryLock")

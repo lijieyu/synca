@@ -40,6 +40,7 @@ try {
       await choose(day);
       await save.click();
       await editor.waitFor({state:'hidden'});
+      assert.equal(await row.locator('.message-created').count(), day ? 0 : 1);
       if(day) await row.locator('.due-chip').getByText(day).waitFor();
       else assert.equal(await row.locator('.due-chip span').count(),0);
     }

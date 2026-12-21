@@ -176,7 +176,6 @@
   border-radius: 5px;
 }
 .message-metadata[data-agenda] .due-chip {
-  order: -2;
   padding-inline: 0 4px;
   font-weight: 500;
 }

@@ -87,6 +87,14 @@ struct MessageTextEditorView: View {
         #endif
     }
 
+    private var toolColor: Color {
+        #if os(iOS)
+        .primary
+        #else
+        .accentColor
+        #endif
+    }
+
     private var editorContent: some View {
         VStack(alignment: .leading, spacing: 12) {
             #if os(macOS)
@@ -177,13 +185,16 @@ struct MessageTextEditorView: View {
                     Button { choosingDeadline = true } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "calendar")
-                            if deadline != nil { Text(label).font(.subheadline).lineLimit(1).truncationMode(.middle) }
+                            if let deadline {
+                                Text(label).font(.subheadline).lineLimit(1).truncationMode(.middle)
+                                    .foregroundStyle(calendar.late(deadline, now: syncManager.currentMinute) ? Color.red : toolColor)
+                            }
                         }
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(deadline.map { calendar.late($0, now: syncManager.currentMinute) } == true ? Color.red : Color.accentColor)
+                    .foregroundStyle(toolColor)
                     .accessibilityLabel(Text("agenda.due"))
                     .accessibilityValue(Text(label))
                     .accessibilityIdentifier("record-edit-deadline")
@@ -204,7 +215,7 @@ struct MessageTextEditorView: View {
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(toolColor)
                 .disabled(images.count >= RecordComposition.maximumImages)
                 .accessibilityLabel(Text("feedback.add_images"))
                 .accessibilityIdentifier("record-edit-add")
