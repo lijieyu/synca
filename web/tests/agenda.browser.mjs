@@ -76,12 +76,23 @@ try {
     assert.ok(gap >= 0 && gap <= 12, 'schedule count sits beside the total');
     await p.locator('.calm-sidebar').first().screenshot({path:'/tmp/sidebar199-'+dark+'.png'});
     await p.locator('.message-metadata > .message-created').first().waitFor();
+    const deadlineStyle = level => p.locator(`.message-metadata .due-chip[data-level="${level}"]:has(span)`).first().evaluate(el => {
+      const { color, fontSize, fontWeight } = getComputedStyle(el);
+      return { color, fontSize, fontWeight };
+    });
+    const normal = await deadlineStyle('');
+    const today = await deadlineStyle('today');
+    const late = await deadlineStyle('late');
+    assert.equal(new Set([normal.color, today.color, late.color]).size, 3);
+    for (const style of [normal, today, late]) assert.equal(style.fontWeight, '400');
     await badge.click();
     assert.equal(await badge.innerText(), '2');
     const rows = p.locator('.message-metadata .due-chip');
     await rows.first().waitFor();
     assert.equal(await rows.count(), 2);
     assert.match(await rows.first().innerText(), /已逾期/);
+    assert.deepEqual(await deadlineStyle('late'), late);
+    assert.deepEqual(await deadlineStyle('today'), today);
     await p.screenshot({ path: '/tmp/schedule-' + dark + '.png' });
     await rows.first().click();
     const modal = p.locator('.due-dialog[open]');
@@ -115,6 +126,7 @@ try {
     assert.ok(await category.evaluate(el => el.getBoundingClientRect().right <= el.nextElementSibling.getBoundingClientRect().left));
     assert.equal(await category.evaluate(el => getComputedStyle(el).borderInlineStartWidth), '0px');
     assert.ok((await rows.allTextContents()).every(text => text.includes('明天')));
+    assert.deepEqual(await deadlineStyle(''), normal);
     await p.screenshot({ path: '/tmp/same-day-' + dark + '.png' });
     await p.locator('.header .category-assignment-trigger').click();
     await p.getByRole('menuitemradio', { name: /Ideas/ }).click();

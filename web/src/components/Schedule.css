@@ -175,13 +175,6 @@
   background: var(--ds-tint);
   border-radius: 5px;
 }
-.message-metadata[data-agenda] .due-chip {
-  padding-inline: 0 4px;
-  font-weight: 500;
-}
-.message-metadata[data-agenda] .due-chip[data-level=''] {
-  color: var(--text-main);
-}
 .due-dialog {
   --selection-bg: color-mix(in srgb, var(--text-main) 11%, transparent);
   position: fixed;
