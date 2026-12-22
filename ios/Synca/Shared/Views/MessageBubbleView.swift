@@ -76,10 +76,10 @@ struct MessageBubbleView: View {
         if let due = message.deadline, !message.isCleared, message.collectedAt == nil,
            let c = SyncManager.shared.schedule {
             let now = SyncManager.shared.currentMinute
-            let color: Color = c.late(due, now: now) ? .red : due.hasPrefix(c.today) ? .accentColor : (inAgenda ? .primary : .secondary)
+            let color: Color = c.late(due, now: now) ? .red : due.hasPrefix(c.today) ? .accentColor : .secondary
             Button { choosingDeadline = true } label: {
                 Label(c.label(due, now: now, agenda: inAgenda && !compact), systemImage: "calendar")
-                    .font(.caption.weight(inAgenda ? .medium : .regular)).foregroundStyle(color)
+                    .font(.caption.weight(.regular)).foregroundStyle(color)
                     .padding(.vertical, 6).contentShape(Rectangle())
             }.buttonStyle(.plain)
         }
