@@ -220,6 +220,24 @@ export function createAIRouter(notify: (userId: string, key?: string) => Promise
     });
     return router;
 }
+const DUMATE_NATIVE_REDIRECT = 'dumate://oauth/callback';
+// client_name is unverified: the name selects a compatibility profile only.
+// No native SCHEME wildcard, host wildcard, path prefix or elevated account access.
+const DUMATE_ENTERPRISE_CLIENT_NAMES = new Set(['DuMateEnterprise', 'DuMateEnterprise-sandbox']);
+const DUMATE_ENTERPRISE_REDIRECTS = new Set([
+    'https://dumate.baidu.com/app/oauth/callback',
+    'https://dumate-sandbox.baidu.com/app/oauth/callback',
+    DUMATE_NATIVE_REDIRECT,
+    ...[
+        'dumate-sandbox.baidu.com', 'enterprise-webhook.dumate.cn',
+        'v21bz1ol.vpcconsole.dumate.cn', 'baidu.vpcconsole.dumate.cn', 'shdq.vpcconsole.dumate.cn',
+    ].flatMap(host => [
+        `https://${host}/api/dumate-enterprise/app/v1/connectors/oauth/synca/callback`,
+        `https://${host}/api/dumate-enterprise/app/v1/connectors/oauth/callback`,
+    ]),
+]);
+const OAUTH_STANDARD_REDIRECT_LIMIT = 10;
+
 function installOAuth(router: express.Router) {
     const resource = () => `${publicOrigin()}/mcp`;
     router.get(['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'], (_req, res) => res.json({
@@ -230,14 +248,21 @@ function installOAuth(router: express.Router) {
         token_endpoint_auth_methods_supported: ['none', 'client_secret_post', 'client_secret_basic'], code_challenge_methods_supported: ['S256'], scopes_supported: scopes }));
     const redirectSchema = z.string().url().max(2048).refine(value => {
         try {
+            if (value === DUMATE_NATIVE_REDIRECT) return true;
             const u = new URL(value);
             return !u.hash && !u.username && !u.password && (u.protocol === 'https:' || (u.protocol === 'http:' && ['127.0.0.1', '[::1]', 'localhost'].includes(u.hostname)));
         } catch { return false; }
-    }, 'HTTPS or loopback redirect required');
+    }, 'HTTPS, loopback, or exact DuMate native redirect required');
     router.post('/oauth/register', wrap(async (req, res) => {
         const meta = z.object({ client_name: z.string().trim().min(1).max(80).default('AI client'),
-            redirect_uris: z.array(redirectSchema).min(1).max(10), token_endpoint_auth_method: z.enum(['none', 'client_secret_post', 'client_secret_basic']).default('none'),
-            grant_types: z.array(z.enum(['authorization_code', 'refresh_token'])).min(1).max(2).default(['authorization_code']).refine(v => v.includes('authorization_code')).transform(v => [...new Set(v)]), response_types: z.array(z.literal('code')).min(1).max(1).default(['code']) }).parse(req.body);
+            redirect_uris: z.array(redirectSchema).min(1).max(DUMATE_ENTERPRISE_REDIRECTS.size), token_endpoint_auth_method: z.enum(['none', 'client_secret_post', 'client_secret_basic']).default('none'),
+            grant_types: z.array(z.enum(['authorization_code', 'refresh_token'])).min(1).max(2).default(['authorization_code']).refine(v => v.includes('authorization_code')).transform(v => [...new Set(v)]), response_types: z.array(z.literal('code')).min(1).max(1).default(['code']) })
+            .refine(meta => meta.redirect_uris.length <= OAUTH_STANDARD_REDIRECT_LIMIT ||
+                (DUMATE_ENTERPRISE_CLIENT_NAMES.has(meta.client_name) &&
+                    new Set(meta.redirect_uris).size === meta.redirect_uris.length &&
+                    meta.redirect_uris.every(uri => DUMATE_ENTERPRISE_REDIRECTS.has(uri))),
+            { path: ['redirect_uris'], message: 'At most 10 redirect URIs unless a unique subset of the approved DuMate Enterprise redirects is registered' })
+            .parse(req.body);
         const total = await db.selectFrom('ai_oauth_clients').select(eb => eb.fn.countAll<number>().as('n')).executeTakeFirstOrThrow();
         if (Number(total.n) >= 10000) throw new AIError(429, 'registration_capacity_reached');
         const clientId = randomUUID();
