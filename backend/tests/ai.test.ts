@@ -431,6 +431,94 @@ describe('MCP OAuth consent and PKCE', () => {
             expect((await request(app).post('/oauth/register').send({ redirect_uris: ['https://client.example/callback'], ...extra })).status).toBe(400);
         }
     });
+    const dumateNative = 'dumate://oauth/callback';
+    const dumatePersonal = [
+        'https://console.bce.baidu.com/api/ai_apaas/console/dumate/connector/token?connectorCode=synca',
+        'https://console.bce.baidu.com/api/ai_apaas/dumate/connector/token?connectorCode=synca',
+        'https://dumate.baidu.com/app/oauth/callback',
+        dumateNative,
+        'https://qasandbox.bcetest.baidu.com/api/appbuilder2/console/dumate/connector/token?connectorCode=synca',
+        'https://qasandbox.bcetest.baidu.com/api/appbuilder2/dumate/connector/token?connectorCode=synca',
+        'https://dumate-sandbox.baidu.com/app/oauth/callback',
+    ];
+    const dumateEnterprise = [
+        'https://dumate-sandbox.baidu.com/api/dumate-enterprise/app/v1/connectors/oauth/synca/callback',
+        'https://enterprise-webhook.dumate.cn/api/dumate-enterprise/app/v1/connectors/oauth/synca/callback',
+        'https://dumate-sandbox.baidu.com/api/dumate-enterprise/app/v1/connectors/oauth/callback',
+        'https://enterprise-webhook.dumate.cn/api/dumate-enterprise/app/v1/connectors/oauth/callback',
+        'https://dumate.baidu.com/app/oauth/callback',
+        'https://dumate-sandbox.baidu.com/app/oauth/callback',
+        dumateNative,
+        'https://v21bz1ol.vpcconsole.dumate.cn/api/dumate-enterprise/app/v1/connectors/oauth/synca/callback',
+        'https://baidu.vpcconsole.dumate.cn/api/dumate-enterprise/app/v1/connectors/oauth/synca/callback',
+        'https://v21bz1ol.vpcconsole.dumate.cn/api/dumate-enterprise/app/v1/connectors/oauth/callback',
+        'https://baidu.vpcconsole.dumate.cn/api/dumate-enterprise/app/v1/connectors/oauth/callback',
+        'https://shdq.vpcconsole.dumate.cn/api/dumate-enterprise/app/v1/connectors/oauth/synca/callback',
+        'https://shdq.vpcconsole.dumate.cn/api/dumate-enterprise/app/v1/connectors/oauth/callback',
+    ];
+    const register = (client_name: string, redirect_uris: string[]) =>
+        request(app).post('/oauth/register').send({ client_name, redirect_uris });
+    const authorize = (client_id: string, redirect_uri: string, extra = {}) => request(app).get('/oauth/authorize').query({
+        client_id, redirect_uri, response_type: 'code', code_challenge_method: 'S256',
+        code_challenge: createHash('sha256').update('z'.repeat(43)).digest('base64url'), resource: 'https://synca.haerth.cn/mcp', ...extra,
+    });
+    it.each([
+        ['DuMate', dumatePersonal], ['Baidu-sandbox', dumatePersonal],
+        ['DuMateEnterprise', dumateEnterprise], ['DuMateEnterprise-sandbox', [...dumateEnterprise].reverse()],
+        ['DuMateEnterprise', dumateEnterprise.slice(0, 11)], ['DuMateEnterprise-sandbox', dumateEnterprise.slice(1)],
+    ] as const)('registers every exact DuMate callback for %s and authorizes each persisted URI', async (name, redirects) => {
+        const result = await register(name, [...redirects]);
+        expect(result.status).toBe(201);
+        expect(result.body.redirect_uris).toEqual(redirects);
+        for (const uri of redirects) expect((await authorize(result.body.client_id, uri)).status).toBe(302);
+    });
+    it('rejects widened DuMate schemes, mutated or duplicate oversized sets, and ordinary overflow', async () => {
+        for (const uri of ['otherapp://oauth/callback', 'dumate://oauth/other', 'dumate://other/callback',
+            'dumate://oauth/callback?extra=1', 'dumate://oauth/callback#', 'dumate://name:pass@oauth/callback',
+            'https://client.example/callback#fragment', 'https://name:pass@client.example/callback']) {
+            expect((await register('DuMate', [uri])).status).toBe(400);
+        }
+        const ordinary = Array.from({ length: 11 }, (_, i) => `https://client.example/callback/${i}`);
+        expect((await register('Ordinary', ordinary.slice(0, 10))).status).toBe(201);
+        expect((await register('Ordinary', dumateEnterprise)).status).toBe(400);
+        for (const redirects of [ordinary,
+            [...dumateEnterprise.slice(0, -1), 'https://shdq.vpcconsole.dumate.cn/not-a-callback'],
+            [...dumateEnterprise.slice(0, -1), dumateEnterprise[0]], [...dumateEnterprise, dumateEnterprise[0]]]) {
+            expect((await register('DuMateEnterprise', redirects)).status).toBe(400);
+        }
+    });
+    it('binds exact DuMate redirects, verifies resource and PKCE, and returns native callback after consent', async () => {
+        const reg = await register('DuMate', dumatePersonal);
+        expect(reg.status).toBe(201);
+        const { client_id } = reg.body;
+        expect((await authorize(client_id, dumateEnterprise[0])).status).toBe(400);
+        expect((await authorize(client_id, 'https://dumate.baidu.com/app/oauth/callback?unexpected=1')).status).toBe(400);
+        expect((await authorize(client_id, dumateNative, { resource: 'https://client.example/mcp' })).status).toBe(400);
+        expect((await authorize(client_id, dumateNative, { code_challenge_method: 'plain' })).status).toBe(400);
+        expect((await authorize(client_id, dumateNative, { code_challenge: 'invalid' })).status).toBe(400);
+        const started = await authorize(client_id, dumateNative, { state: 'native-state' });
+        expect(started.status).toBe(302);
+        const id = new URL(started.headers.location, 'https://synca.haerth.cn').searchParams.get('authorize');
+        const approved = await request(app).post(`/api/ai/authorization/${id}`).set('Authorization', `Bearer ${session}`).send({ approve: true });
+        expect(approved.status).toBe(200);
+        const callback = new URL(approved.body.redirectUrl);
+        expect(`${callback.protocol}//${callback.host}${callback.pathname}`).toBe(dumateNative);
+        expect(callback.searchParams.get('state')).toBe('native-state');
+        const code = callback.searchParams.get('code');
+        expect(code).toBeTruthy();
+        const exchange = (extra = {}) => request(app).post('/oauth/token').type('form').send({ client_id, grant_type: 'authorization_code',
+            code, redirect_uri: dumateNative, code_verifier: 'z'.repeat(43), ...extra });
+        expect((await exchange({ redirect_uri: dumatePersonal[0] })).status).toBe(400);
+        expect((await exchange({ code_verifier: 'y'.repeat(43) })).status).toBe(400);
+        expect((await exchange({ resource: 'https://client.example/mcp' })).status).toBe(400);
+        const token = await exchange();
+        expect(token.status).toBe(200);
+        expect((await call('get_usage', {}, token.body.access_token)).status).toBe(200);
+        expect((await exchange()).status).toBe(400);
+        const linked = await request(app).get('/api/ai/connections').set('Authorization', `Bearer ${session}`);
+        const conn = linked.body.connections.find((c: { name: string }) => c.name === 'DuMate');
+        await request(app).delete(`/api/ai/connections/${conn.id}`).set('Authorization', `Bearer ${session}`);
+    });
     it.each(['none', 'client_secret_post', 'client_secret_basic'])('negotiates refresh requests and completes PKCE with %s', async method => {
         const redirect = 'http://127.0.0.1:34567/callback';
         const registration = await request(app).post('/oauth/register').send({ client_name: 'Compatibility test', redirect_uris: [redirect],
