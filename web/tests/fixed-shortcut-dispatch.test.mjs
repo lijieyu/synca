@@ -5,14 +5,14 @@ import vm from 'node:vm';
 import ts from 'typescript';
 import * as policy from '../src/utils/appShortcuts.ts';
 
-function fixture(desktop) {
+function fixture(desktop, platform = 'MacIntel') {
   const listeners = new Map(), native = new Map(), effects = [];
   const window = {
     ...(desktop ? {syncaDesktop:{platform:'macOS',fixedAppShortcuts:true,subscribe:(name,fn)=>{native.set(name,fn);return()=>native.delete(name);}}}:{}),
     addEventListener:(name,fn)=>listeners.set(name,fn),removeEventListener:name=>listeners.delete(name),
   };
   const document = {activeElement:null,hasFocus:()=>true,visibilityState:'visible',querySelectorAll:()=>[],querySelector:()=>null};
-  const box = {exports:{},window,document,navigator:{platform:'MacIntel'},require:id=>id==='react'
+  const box = {exports:{},window,document,navigator:{platform},require:id=>id==='react'
     ? {useSyncExternalStore:(_subscribe,get)=>get(),useRef:value=>({current:value}),useEffect:fn=>effects.push(fn),useLayoutEffect:fn=>fn()}:policy};
   const source=fs.readFileSync(new URL('../src/hooks/useAppShortcuts.ts',import.meta.url),'utf8');
   vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,box);
@@ -28,6 +28,18 @@ function fixture(desktop) {
     },
   };
 }
+
+test('non-Mac Web handles partial keyboard events without swallowing AltGraph input', () => {
+  const h = fixture(false, 'Win32');
+  let searches = 0;
+  h.mount({search: () => { searches++; return true; }});
+  const ctrl = {metaKey:false, ctrlKey:true};
+  assert.equal(h.key('f', {...ctrl, getModifierState:undefined}), true);
+  assert.equal(h.key('f', {...ctrl, getModifierState:false, isComposing:true}), false);
+  assert.equal(h.key('f', {...ctrl, getModifierState:name => name === 'AltGraph'}), false);
+  assert.equal(searches, 1);
+  h.unmount();
+});
 
 test('Web modal and empty-scope guards still consume reload/clear chords; IME is left alone',()=>{
   const h=fixture(false),calls=[];
