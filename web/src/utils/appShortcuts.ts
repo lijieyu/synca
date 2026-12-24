@@ -87,7 +87,8 @@ export function normalizeShortcutInput(event: KeyboardEvent, mac: boolean): Shor
     code: event.code, key: event.key, control: event.ctrlKey, alt: event.altKey,
     shift: event.shiftKey, meta: event.metaKey, composing: event.isComposing || event.keyCode === 229,
     // Firefox reports the Mac Option key as both Alt and AltGraph.
-    altGraph: !mac && event.getModifierState('AltGraph'), repeat: event.repeat,
+    altGraph: !mac && typeof event.getModifierState === 'function' && event.getModifierState('AltGraph'),
+    repeat: event.repeat,
   };
 }
 
