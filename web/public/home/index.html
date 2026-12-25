@@ -62,7 +62,7 @@
 <link rel="icon" href="/home/assets/favicon.png">
 <link rel="apple-touch-icon" href="/home/assets/apple-touch-icon.png">
 <link rel="stylesheet" href="/home/style.css?v=20261201-platform-icons">
-<link rel="stylesheet" href="/home/stories.css?v=130">
+<link rel="stylesheet" href="/home/stories.css?v=131">
 </head>
 <body>
 <a class="skip" href="#main">跳到主要内容</a>
@@ -84,10 +84,10 @@
 </header>
 <main id="main">
 <section class="hero wrap">
-<h1>灵感记录，<br>
-<span>即刻同步。</span>
+<h1>随手记待办<br>
+<span>跨设备传图片和文件</span>
 </h1>
-<p class="intro">灵感、待办、图片和文件，都放进 Synca。<br>从手机到电脑，让记录跟着你走。</p>
+<p class="intro">手机上记下临时待办，电脑上接着做。<br>照片和文件也能直接传到另一台设备。</p>
 <div class="actions platform-actions">
 <a class="button primary" href="https://apps.apple.com/cn/app/id6761647007?platform=iphone" target="_blank" rel="noopener noreferrer">下载 iPhone / iPad 版 <svg class="platform-link-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 18 18 6M8 6h10v10"/></svg></a>
 <a class="button primary" href="https://apps.apple.com/cn/app/id6761647007?platform=mac" target="_blank" rel="noopener noreferrer">下载 Mac 版 <svg class="platform-link-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 18 18 6M8 6h10v10"/></svg></a>
@@ -99,22 +99,23 @@
 <section class="product wrap" id="product" aria-label="产品">
 <figure>
 <div class="device-stage">
+<img class="hero-transfer" src="/home/assets/v131/transfer.svg" width="260" height="168" alt="">
 <div class="desktop">
-<img class="" src="/home/assets/v130/mac-zh-Hans.webp" alt="Synca Mac 版，按分类整理灵感与日常记录" width="1880" height="1393" fetchpriority="high" decoding="async">
+<img class="" src="/home/assets/v131/mac-zh-Hans.webp" alt="Mac · 待办、截止时间和 PDF 文件" width="1880" height="1393" fetchpriority="high" decoding="async">
 </div>
 <div class="phone">
-<img class="" src="/home/assets/v130/ios-zh-Hans.webp" alt="Synca iPhone 版，随手记录灵感" width="640" height="1391" fetchpriority="high" decoding="async">
+<img class="" src="/home/assets/v131/ios-zh-Hans.webp" alt="iPhone · 待办、截止时间和 PDF 文件" width="640" height="1391" fetchpriority="high" decoding="async">
 </div>
 </div>
-<figcaption>在手机上随手记下，在电脑上接着整理。</figcaption>
+<figcaption>同一个账号，手机和电脑上的待办同步更新。</figcaption>
 </figure>
 </section>
 <div class="stories wrap" id="features">
 <section class="story-wide sync-story">
 <div class="story-copy">
   <p class="story-key">记录与同步</p>
-  <h2>手机上记下，<br>电脑上接着做</h2>
-  <p>随手记下待办，拍张照片，或放进一份文件。登录同一个账号，在电脑上就能打开。勾掉的待办也会同步。</p><p class="fine-print">免费版图片保留 30 天，Pro 图片和文件保留 365 天。到期前移入资料库，即可长期保留。</p>
+  <h2>同步待办、图片和文件</h2>
+  <p>登录同一个账号，手机拍的照片就能在电脑上打开。待办在一台设备上勾选完成，其他设备也会同步。Pro 还支持传文件。</p><p class="fine-print">免费版图片保留 30 天，Pro 图片和文件保留 365 天。到期前移入资料库，即可长期保留。</p>
 </div>
 <figure class="sync-pair">
   <div class="desktop"><img class="" src="/home/assets/mac-transfer-zh-Hans.webp" alt="Synca Mac 版中的活动 PDF 和图片" width="1200" height="760" loading="lazy" decoding="async"></div>
@@ -124,7 +125,7 @@
 <section class="story-wide agenda-story" id="schedule">
 <div class="story-copy">
   <p class="story-key">日程</p>
-  <h2>这周要做什么？</h2>
+  <h2>设置截止时间</h2>
   <p>给待办加上截止日期，按今天、本周或逾期查看。只选日期，就默认在当天结束时截止。</p>
   <blockquote>“明天下午三点开会”</blockquote>
   <p>开启 Pro 的 AI 识别后，Synca 会从这句话里读出日期和时间，自动设置日程。</p>
@@ -139,7 +140,7 @@
 <div class="story-copy">
   <p class="story-key">资料库</p>
   <h2>常用资料分类存放</h2>
-  <p>把花市的营业时间和照片的冲印尺寸收进资料库。下次打开对应分类，就能直接查看。</p>
+  <p>把经常要用的记录移入资料库，按分类查找。在「全部」里展开资料库，也能直接查看。</p>
 </div>
 <picture>
       <source media="(max-width: 760px)" srcset="/home/assets/v130/library-mobile-zh-Hans.webp" width="924" height="1470">
@@ -149,8 +150,8 @@
 <section class="note-story" id="scratchpad">
 <div class="story-copy">
   <p class="story-key">便笺</p>
-  <h2>出发前，核对一遍清单</h2>
-  <p>在便笺里列好拍摄计划，装好一件器材就勾掉一项。电脑上还可以统计字数、复制 Markdown。</p>
+  <h2>用便笺列清单</h2>
+  <p>把要做的事列在同一页，完成一项就勾掉一项。在电脑上还能统计字数、复制 Markdown。</p>
 </div>
 <picture>
       <source media="(max-width: 760px)" srcset="/home/assets/v130/note-mobile-zh-Hans.webp" width="924" height="1470">
@@ -161,8 +162,8 @@
 <section class="story-wide capture-story" id="capture">
 <div class="story-copy">
   <p class="story-key">桌面截图</p>
-  <h2>在截图上<span>标出见面地点</span></h2>
-  <p>在 Mac 或 Windows 上框选地图，画个箭头，写上“南门集合”。复制到聊天窗口，发给一起去的朋友。</p><p>字号、颜色和线宽都会保留到下次。</p>
+  <h2>截图加标注</h2>
+  <p>在 Mac 或 Windows 上框选截图，加上箭头、方框或文字，复制后就能直接粘贴到聊天窗口。</p><p>字号、颜色和线宽都会保留到下次。</p>
 </div>
 <img src="/home/assets/v130/capture-zh-Hans.webp" alt="Windows 截图工具在地图上标出见面地点" width="1442" height="1260" loading="lazy" decoding="async">
 </section>
@@ -170,7 +171,7 @@
 <section id="search">
 <div class="story-copy">
   <p class="story-key">搜索</p>
-  <h2>只记得几个字也能搜</h2>
+  <h2>按内容或文件名搜索</h2>
   <p>输入正文片段或文件名，找回那条记录。中文还支持拼音和首字母。</p>
 </div>
 <div class="story-example"><img src="/home/assets/mac-search-zh-Hans.webp" alt="Synca Mac · Search" width="1280" height="1120" loading="lazy" decoding="async"></div>
@@ -178,8 +179,8 @@
 <section id="ai">
 <div class="story-copy">
   <p class="story-key">连接 AI <span class="pro">PRO</span></p>
-  <h2>把面试笔记整理成提纲</h2>
-  <p>授权后，让你常用的 AI 从 Synca 查找笔记、整理要点，再把提纲存回来。</p><button class="text-link guide-trigger" type="button" aria-haspopup="dialog" aria-controls="connection-guide">了解如何连接 <span aria-hidden="true">→</span>
+  <h2>连接 AI 助手</h2>
+  <p>授权后，让常用的 AI 助手查找待办、整理记录，把结果存回 Synca。</p><button class="text-link guide-trigger" type="button" aria-haspopup="dialog" aria-controls="connection-guide">了解如何连接 <span aria-hidden="true">→</span>
 </button>
 </div>
 <div>

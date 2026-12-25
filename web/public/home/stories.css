@@ -112,3 +112,24 @@
   .story-example { align-self: start; }
 }
 .capture-story h2 span { display: inline-block; }
+
+.device-stage .hero-transfer {
+  position: absolute;
+  width: 17%;
+  top: 9%;
+  right: 1%;
+  height: auto;
+  filter: drop-shadow(0 6px 12px #281c4526);
+  pointer-events: none;
+}
+@media (max-width: 640px) {
+  .device-stage .hero-transfer {
+    width: 29%;
+    right: 0;
+    top: 73%;
+    z-index: 1;
+  }
+  .device-stage .phone { margin-right: 9%; }
+  .hero h1 { font-size: clamp(26px, 8vw, 40px); }
+  html[lang="en"] .hero h1 { font-size: clamp(23px, 7.2vw, 38px); }
+}
