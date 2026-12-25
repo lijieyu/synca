@@ -60,7 +60,7 @@
 </script>
 <link rel="icon" href="/home/assets/favicon.png">
 <link rel="apple-touch-icon" href="/home/assets/apple-touch-icon.png">
-<link rel="stylesheet" href="/home/style.css?v=20261201-platform-icons">
+<link rel="stylesheet" href="/home/style.css?v=131-language">
 <link rel="stylesheet" href="/home/stories.css?v=131b">
 </head>
 <body>
@@ -72,10 +72,15 @@
 <a href="#ai">連接 AI</a>
 <a href="#download">下載</a>
 </nav>
-<nav class="languages" aria-label="Language">
-<a href="/home/" lang="zh-Hans" hreflang="zh-Hans">简</a>
-<a href="/home/zh-Hant/" lang="zh-Hant" hreflang="zh-Hant" aria-current="page">繁</a>
-<a href="/home/en/" lang="en" hreflang="en">EN</a>
+<nav class="languages" aria-label="語言">
+<details>
+<summary>繁體中文</summary>
+<div class="language-options">
+<a href="/home/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a>
+<a href="/home/zh-Hant/" lang="zh-Hant" hreflang="zh-Hant" aria-current="page">繁體中文</a>
+<a href="/home/en/" lang="en" hreflang="en">English</a>
+</div>
+</details>
 </nav>
 <a class="button nav-button" href="https://synca.haerth.cn/" target="_blank" rel="noopener noreferrer">開啟網頁版 <span aria-hidden="true">↗</span>
 </a>
@@ -225,6 +230,7 @@
 <p class="guide-status" role="status" aria-live="polite" aria-atomic="true"></p>
 <details class="guide-details"><summary>查看指令</summary><p class="guide-prompt">請幫我連接 Synca，使用遠程 MCP 服務 https://synca.haerth.cn/mcp（Streamable HTTP），通過 OAuth 登入授權。請使用你所在應用提供的 MCP 安裝和連接能力；若已安裝請直接連接，不要重復添加。請引導我在當前軟體內完成 MCP 配置和 OAuth 授權：名稱 Synca，伺服器地址 https://synca.haerth.cn/mcp，傳輸方式 Streamable HTTP，身份驗證 OAuth。若無法直接添加，請明確說明，並根據當前軟體實際界面逐步告訴我在哪裡添加、每項填什麼、如何點擊連接，再引導我打開官方 Synca 登入授權頁，親自登入並確認所需權限。不要編造菜單路徑；不確定時請先詢問軟體版本或讓我提供當前界面。不要讓我把密碼、驗證碼或訪問令牌發到對話里。不要把提供配置說明當作安裝成功。連接成功後，讀取最近 5 條 Synca 記錄驗證連接，不要修改或刪除內容。</p></details>
 </dialog>
+<script src="/home/languages.js" defer></script>
 <script src="/home/guide.js" defer></script>
 </body>
 </html>

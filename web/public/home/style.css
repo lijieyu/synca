@@ -75,20 +75,64 @@
                                       display:flex;
                                       gap:26px;
                                       font-size:14px}
-                                      .languages{
-                                        display:flex;
-                                        align-items:center;
-                                        gap:2px;
-                                        font-size:12px}
-                                        .languages a{
-                                          display:grid;
-                                          place-items:center;
-                                          min-width:30px;
-                                          min-height:44px;
-                                          color:var(--muted)}
-                                          .languages a[aria-current]{
-                                            color:var(--accent);
-                                            font-weight:700}
+.languages { position: relative; font-size: 14px; white-space: nowrap; }
+.languages summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 44px;
+  min-width: 44px;
+  cursor: pointer;
+  list-style: none;
+}
+.languages summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+.languages summary::-webkit-details-marker { display: none; }
+.languages summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.languages details[open] summary::after { transform: translateY(2px) rotate(225deg); }
+.languages summary:hover, .languages details[open] summary { color: var(--accent); }
+.language-options {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 5;
+  min-width: 148px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: 0 8px 28px #24162e1c;
+}
+.language-options a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding-inline: 12px;
+  border-radius: 9px;
+}
+.language-options a:hover, .language-options a:focus-visible { background: var(--wash); }
+.language-options a:focus-visible { outline-offset: -2px; }
+.language-options [aria-current] { color: var(--accent); font-weight: 600; }
+.language-options [aria-current]::after {
+  content: "";
+  width: 5px;
+  height: 10px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+@media (max-width: 640px) {
+  .languages { font-size: 13px; }
+  .language-options { right: 50%; transform: translateX(50%); }
+}
                                             .button{
                                               display:inline-flex;
                                               align-items:center;
@@ -421,10 +465,6 @@
                                                                                                                                                                                                   height:31px}
                                                                                                                                                                                                   .sections{
                                                                                                                                                                                                     display:none}
-                                                                                                                                                                                                    .languages{
-                                                                                                                                                                                                      gap:0}
-                                                                                                                                                                                                      .languages a{
-                                                                                                                                                                                                        min-width:27px}
                                                                                                                                                                                                         .nav-button{
                                                                                                                                                                                                           padding:9px 10px;
                                                                                                                                                                                                           font-size:12px;
@@ -574,8 +614,6 @@
                                                                                                                                                                                                                                                                                                     padding:9px 7px}
                                                                                                                                                                                                                                                                                                     .nav-button span{
                                                                                                                                                                                                                                                                                                       display:none}
-                                                                                                                                                                                                                                                                                                      .languages a{
-                                                                                                                                                                                                                                                                                                        min-width:25px}
                                                                                                                                                                                                                                                                                                         .steps{
                                                                                                                                                                                                                                                                                                           gap:6px;
                                                                                                                                                                                                                                                                                                           font-size:11px}
