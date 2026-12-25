@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 168">
+<g transform="translate(67 4) rotate(6)">
+<rect width="186" height="128" rx="12" fill="white"/>
+<svg x="6" y="6" width="174" height="116" viewBox="0 0 480 320">
+<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#9ecded"/><stop offset=".6" stop-color="#fff0c1"/></linearGradient></defs>
+<rect width="480" height="320" fill="url(#sky)"/><circle cx="320" cy="116" r="50" fill="#fffde0"/>
+<path fill="#899db2" d="M0 64L118 152 195 123 330 184 480 100V320H0"/>
+<path fill="#517d80" d="M0 120L144 185 216 206 342 178 480 130V320H0"/>
+<path fill="#d6e8cb" d="M0 201H480V320H0"/>
+<path fill="#307066" d="M480 125Q405 145 361 206L215 225 480 245ZM0 153L210 224 0 258Z"/>
+<path fill="#174d51" d="M0 207Q128 267 480 283V320H0Z"/>
+<path fill="#e3a454" d="M480 211Q408 253 65 320H480Z"/>
+<path fill="#fff" d="M265 166V210H231ZM270 188L286 210H270Z"/><path fill="#2b425a" d="M226 213H292L280 221H236Z"/>
+</svg>
+</g>
+<g transform="translate(6 92) rotate(-5)">
+<rect width="105" height="65" rx="13" fill="white"/>
+<path fill="#d64a4b" d="M14 12h21l10 10v31H14z"/>
+<path fill="#faa" d="M35 12v10h10z"/>
+<text x="53" y="39" font-family="Arial, sans-serif" font-weight="bold" font-size="20" fill="#322e40">PDF</text>
+</g>
+</svg>
