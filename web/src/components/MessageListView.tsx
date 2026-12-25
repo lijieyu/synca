@@ -369,10 +369,21 @@ export const MessageListView: React.FC = () => {
     (showCollections ? collectionCategory : selectedCategoryId) === ALL_CATEGORY_ID ? undefined : (showCollections ? collectionCategory : selectedCategoryId)),
     [messages, showCollections, collectionCategory, selectedCategoryId,agenda,filter,dueRows]);
   const [collapsedSections, setCollapsedSections] = useState<ReadonlySet<string>>(() => new Set());
+  const allLibraryKey = userId ? `synca.allLibraryExpanded.${userId}` : null;
+  const [libraryChoice, setLibraryChoice] = useState<{ key: string | null; open: boolean }>();
+  const allLibraryOpen = useMemo(() => {
+    if (libraryChoice?.key === allLibraryKey) return libraryChoice.open;
+    return allLibraryKey !== null && localStorage.getItem(allLibraryKey) === '1';
+  }, [allLibraryKey, libraryChoice]);
   const inlineLibraryCategory = !showScratchpad && !showCollections ? selectedCategory?.id : undefined;
-  const inlineLibrary = useMemo(() => inlineLibraryCategory
-    ? recordsInArea(messages, true, inlineLibraryCategory) : [], [messages, inlineLibraryCategory]);
+  const inlineLibrary = useMemo(() => inlineLibraryCategory || (selectedScopeIsAll && allLibraryOpen)
+    ? recordsInArea(messages, true, inlineLibraryCategory) : [], [messages, inlineLibraryCategory, selectedScopeIsAll, allLibraryOpen]);
   const setExpanded = (category: string, section: FeedSection, expanded: boolean) => {
+    if (category === ALL_CATEGORY_ID && section === 'library') {
+      setLibraryChoice({ key: allLibraryKey, open: expanded });
+      if (allLibraryKey) localStorage.setItem(allLibraryKey, expanded ? '1' : '0');
+      return;
+    }
     const key = category + ':' + section;
     setCollapsedSections(previous => {
       if (previous.has(key) === !expanded) return previous;
@@ -710,13 +721,15 @@ export const MessageListView: React.FC = () => {
 
   const completed = filteredMessages.filter((message) => message.isCleared && !message.isDeleted);
   const pending = filteredMessages.filter((message) => !message.isCleared);
+  const inlineLibraryCount = selectedScopeIsAll ? collectionCounts.total : inlineLibrary.length;
   const sections = [
-    { id: 'library', label: t('collections.title'), Icon: LockKeyhole, records: inlineLibrary },
-    { id: 'completed', label: t('message_list.completed_section'), Icon: CircleCheck, records: completed },
-    { id: 'inbox', label: t('message_list.todo_section'), Icon: Inbox, records: pending },
+    { id: 'library', label: t('collections.title'), Icon: LockKeyhole, records: inlineLibrary, count: inlineLibraryCount },
+    { id: 'completed', label: t('message_list.completed_section'), Icon: CircleCheck, records: completed, count: completed.length },
+    { id: 'inbox', label: t('message_list.todo_section'), Icon: Inbox, records: pending, count: pending.length },
   ] as const;
-  const visibleSections = sections.filter(section => section.records.length);
-  const expanded = (id: FeedSection) => !collapsedSections.has(selectedCategoryId + ':' + id);
+  const visibleSections = sections.filter(section => section.count);
+  const expanded = (id: FeedSection) => selectedScopeIsAll && id === 'library'
+    ? allLibraryOpen : !collapsedSections.has(selectedCategoryId + ':' + id);
   const lastSection = visibleSections.at(-1);
   const lastMessageId = agenda || showCollections ? filteredMessages.at(-1)?.id
     : lastSection && expanded(lastSection.id) ? lastSection.records.at(-1)?.id : undefined;
@@ -916,26 +929,26 @@ export const MessageListView: React.FC = () => {
           <div className="message-list" ref={listRef} onScroll={recordScroll} tabIndex={-1} role="region" aria-label={heading}>
             {isLoading && messages.length === 0 && <AppLoading overlay />}
             <div className="message-list-content" ref={contentRef}>
-            {!isLoading && filteredMessages.length === 0 && inlineLibrary.length === 0 && (
+            {!isLoading && filteredMessages.length === 0 && inlineLibraryCount === 0 && (
               agenda?<div className="empty-state"><CalendarDays size={38}/><h2>{l("empty")}</h2></div>:showCollections ? <div className="empty-state"><LockKeyhole size={48} aria-hidden="true"/><h2>{t('collections.empty')}</h2><p>{t('collections.empty_detail')}</p></div> : <EmptyMessageState />
             )}
 
             {agenda || showCollections ? filteredMessages.map(renderMessage) : (
-              visibleSections.map(({ id, label, Icon, records }) => {
+              visibleSections.map(({ id, label, Icon, records, count }) => {
                 const open = expanded(id);
                 const target = 'inline-' + id + '-records';
                 return (
                   <section key={id} aria-label={label}>
                     <button type="button" className="inline-library-toggle" aria-expanded={open}
                       aria-controls={target}
-                      aria-label={id === 'library' ? label + ' · ' + t('collections.record_count', { count: records.length }) : undefined}
+                      aria-label={id === 'library' ? label + ' · ' + t('collections.record_count', { count }) : undefined}
                       onClick={() => {
                         stopFollowingBottom();
                         setExpanded(selectedCategoryId, id, !open);
                       }}>
                       <Icon size={16} aria-hidden="true" />
                       <span>{label}</span>
-                      <span className="inline-library-count">{records.length}</span>
+                      <span className="inline-library-count">{count}</span>
                       <ChevronDown size={14} className="inline-library-chevron" aria-hidden="true" />
                     </button>
                     <div id={target} hidden={!open}>{open && records.map(renderMessage)}</div>

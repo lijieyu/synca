@@ -22,7 +22,6 @@ try {
     await page.route('**/*', r => new URL(r.request().url()).origin === origin ? r.continue() : r.abort());
     await page.goto(origin + '/tests/acceptance-fixture.html?lng=zh-Hans&agenda=1&feedSections=1' + (mode === 'Dark' ? '&dark=1' : ''));
     const work = page.locator('[data-category-id=work]');
-    await work.click();
     const headers = page.locator('.message-list-content button[aria-expanded][aria-controls^="inline-"]');
     const section = id => page.locator('[aria-controls="inline-' + id + '-records"]');
     const shot = async state => {
@@ -31,6 +30,20 @@ try {
       await page.waitForTimeout(550);
       await page.screenshot({ path: process.env.SECTION_SHOTS + '/' + (platform === 'Web' ? 'Desktop' : platform) + state + mode + '.png' });
     };
+    await page.locator('.category-all').click();
+    const library = section('library');
+    const state = () => library.getAttribute('aria-expanded');
+    assert.equal(await state(), 'false');
+    assert.equal(await page.locator('[data-message-id=reference]').count(), 0);
+    await library.click();
+    await page.locator('#inline-library-records [data-message-id=reference]').waitFor();
+    await page.reload();
+    await page.locator('#inline-library-records [data-message-id=reference]').waitFor();
+    assert.equal(await state(), 'true');
+    await library.click();
+    await page.reload();
+    assert.equal(await state(), 'false');
+    await work.click();
     await section('library').waitFor();
     assert.deepEqual(await headers.evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-controls'))),
       ['inline-library-records', 'inline-completed-records', 'inline-inbox-records']);

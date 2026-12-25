@@ -48,7 +48,23 @@ final class LibraryCountsTests: XCTestCase {
         let drawer = app.buttons["phone-categories"]
         XCTAssertTrue(drawer.waitForExistence(timeout: 15))
         let toggle = app.buttons["inline-library-toggle"]
-        XCTAssertFalse(toggle.exists, "All is a tasks-only view")
+        func revealLibrary() {
+            for _ in 0..<6 where !toggle.isHittable {
+                app.scrollViews["record-feed"].swipeDown()
+            }
+            XCTAssertTrue(toggle.isHittable)
+        }
+        revealLibrary()
+        XCTAssertTrue((toggle.value as? String)?.contains("13 · 已收起") == true, "\(String(describing: toggle.value))")
+        toggle.tap()
+        XCTAssertTrue((toggle.value as? String)?.contains("已展开") == true)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(drawer.waitForExistence(timeout: 15))
+        revealLibrary()
+        XCTAssertTrue((toggle.value as? String)?.contains("已展开") == true)
+        toggle.tap()
+        XCTAssertTrue((toggle.value as? String)?.contains("已收起") == true)
         drawer.tap()
         app.buttons["drawer-category-0"].tap()
 
@@ -58,7 +74,7 @@ final class LibraryCountsTests: XCTestCase {
         XCTAssertTrue(saved.isHittable)
         XCTAssertTrue(task.isHittable)
         XCTAssertLessThan(saved.frame.minY, task.frame.minY)
-        XCTAssertTrue((toggle.value as? String)?.contains("1 条资料") == true)
+        XCTAssertTrue((toggle.value as? String)?.contains("1 · 已展开") == true)
         shot("inline-library-expanded")
 
         toggle.tap()
