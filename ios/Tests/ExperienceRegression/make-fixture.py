@@ -39,6 +39,24 @@ if '--menu-polish' in sys.argv[2:]:
  cats += [dict(cats[2],id=str(i),name=name,color=color) for i,(name,color) in enumerate([('久念','rose'),('小店','mint'),('TinyWorks','amber')],start=len(cats))]
  next(m for m in msgs if m['id']=='saved-9')['textContent']='## 项目配置\n\n行内示例：`demo-value`，保持清晰可读。\n\n```text\nSYNCA_ENV=demo\nSYNC_INTERVAL=60\n```\n\n| 项目 | 状态 |\n| --- | --- |\n| 多端同步 | 已启用 |\n| 本地缓存 | 已启用 |'
 seed='private init() { categories = try! JSONDecoder().decode([SyncaMessageCategory].self, from: Data(#"'+json.dumps(cats,ensure_ascii=False)+'"#.utf8)); messages = try! JSONDecoder().decode([SyncaMessage].self, from: Data(#"'+json.dumps(msgs,ensure_ascii=False).replace('#',r'\u0023')+'"#.utf8)); hasCompletedInitialLoad = true; unclearedCount = '+str(len(msgs))+'; selectedCategoryId = "__all__" }'
+if '--library-counts' in sys.argv[2:]:
+ completed = [dict(msgs[i % 3], id='done-'+str(i), textContent='已完成 '+str(i)+'。'+'任务详情。'*(i%8), isCleared=True) for i in range(60)]
+ pending = [dict(msgs[i % 3], id=f'pending-{i:02}', textContent='剩余待办 '+str(i)+'。'+'列表换行。'*(i%7)) for i in range(24)]
+ seed=seed[:-1]+'''
+ if ProcessInfo.processInfo.arguments.contains("-qa-bulk-clear") {
+     messages += try! JSONDecoder().decode([SyncaMessage].self, from: Data(#"'''+json.dumps(completed,ensure_ascii=False)+'''"#.utf8))
+     if ProcessInfo.processInfo.arguments.contains("-qa-many-pending") {
+         messages += try! JSONDecoder().decode([SyncaMessage].self, from: Data(#"'''+json.dumps(pending,ensure_ascii=False)+'''"#.utf8))
+     }
+     unclearedCount = messages.filter { !$0.isCleared && $0.collectedAt == nil }.count
+ } }'''
+ signature='func deleteCompletedMessages(categoryId: String? = nil) async throws -> Int {'
+ edit('Shared/Core/APIClient.swift',signature,signature+'''
+        if ProcessInfo.processInfo.arguments.contains("-qa-bulk-clear") {
+            if ProcessInfo.processInfo.arguments.contains("-qa-fail") { throw URLError(.notConnectedToInternet) }
+            if ProcessInfo.processInfo.arguments.contains("-qa-delay") { try await Task.sleep(nanoseconds: 5_000_000_000) }
+            return categoryId == nil ? 60 : 20
+        }''')
 if '--compact-images' in sys.argv[2:]:
  seed=seed[:-1]+'; if ProcessInfo.processInfo.arguments.contains("-qa-compact-images") { messages = try! JSONDecoder().decode([SyncaMessage].self, from: Data(#"'+json.dumps(compact_msgs,ensure_ascii=False)+'"#.utf8)); unclearedCount = 0; selectedCategoryId = "__collections__" } }'
 if '--feed-layout' in sys.argv[2:]:
