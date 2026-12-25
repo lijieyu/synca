@@ -41,6 +41,108 @@ final class LibraryCountsTests: XCTestCase {
     }
 
     @MainActor
+    func testClearCompletedKeepsPendingVisible() {
+        checkBulkClear(longFeed: true)
+    }
+
+    @MainActor
+    func testClearCompletedLeavesShortFeedAtTop() {
+        checkBulkClear(longFeed: false)
+    }
+
+    @MainActor
+    private func checkBulkClear(longFeed: Bool) {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-appLanguage", "zh-Hans", "-qa-bulk-clear"]
+        if longFeed { app.launchArguments.append("-qa-many-pending") }
+        app.launch()
+        defer { app.terminate() }
+        let clear = app.buttons["phone-clear"]
+        let last = app.buttons[longFeed ? "record-completion-pending-23" : "record-completion-2"]
+        let library = app.buttons["inline-library-toggle"]
+        func waitUntil(_ condition: @escaping () -> Bool) {
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in condition() }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 8), .completed)
+        }
+        XCTAssertTrue(clear.waitForExistence(timeout: 15))
+        waitUntil { last.isHittable && clear.isEnabled }
+        let feed = app.scrollViews["record-feed"]
+        if !longFeed { feed.swipeDown() }
+        shot("before-clear")
+        clear.tap()
+        app.alerts.buttons["删除"].tap()
+        waitUntil { !clear.isEnabled && last.isHittable }
+        shot("after-clear")
+        app.buttons["phone-sync"].tap()
+        waitUntil { last.isHittable && app.buttons["phone-sync"].isEnabled }
+        if longFeed {
+            for _ in 0..<8 where !library.isHittable { feed.swipeDown() }
+        }
+        XCTAssertTrue(library.isHittable)
+        XCTAssertTrue((library.value as? String)?.contains("13") == true)
+        XCTAssertTrue(app.buttons["record-completion-0"].isHittable)
+        XCTAssertFalse(app.buttons["inline-completed-toggle"].exists)
+    }
+
+    @MainActor
+    func testClearCompletedWhileReadingOlderTasks() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-appLanguage", "zh-Hans",
+                               "-qa-bulk-clear", "-qa-many-pending"]
+        app.launch()
+        defer { app.terminate() }
+        let feed = app.scrollViews["record-feed"]
+        let clear = app.buttons["phone-clear"]
+        let last = app.buttons["record-completion-pending-23"]
+        XCTAssertTrue(last.waitForExistence(timeout: 15))
+        feed.swipeDown()
+        let visible = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'record-completion-pending-'"))
+            .allElementsBoundByIndex.filter { $0.isHittable }.map(\.identifier)
+        guard !visible.isEmpty else { return XCTFail("No pending tasks visible before clear") }
+        let middle = app.buttons[visible[visible.count / 2]]
+        XCTAssertFalse(last.isHittable)
+        shot("reading-before")
+        clear.tap()
+        app.alerts.buttons["删除"].tap()
+        let restored = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            !clear.isEnabled && middle.exists && middle.isHittable
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 8), .completed)
+        shot("reading-after")
+    }
+
+    @MainActor
+    func testBulkClearFailureAndCategorySwitch() {
+        for flag in ["-qa-fail", "-qa-delay"] {
+            let app = XCUIApplication()
+            app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-appLanguage", "zh-Hans", "-qa-bulk-clear", flag]
+            app.launch()
+            defer { app.terminate() }
+            let clear = app.buttons["phone-clear"]
+            XCTAssertTrue(clear.waitForExistence(timeout: 15))
+            clear.tap()
+            app.alerts.buttons["删除"].tap()
+            if flag == "-qa-delay" {
+                app.buttons["phone-categories"].tap()
+                app.buttons["drawer-category-2"].tap()
+                // Wait for the delayed clear to remove the completed section in the new category.
+                let cleared = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                    !clear.isEnabled && app.buttons["record-completion-1"].isHittable
+                }, object: nil)
+                XCTAssertEqual(XCTWaiter.wait(for: [cleared], timeout: 12), .completed)
+                XCTAssertTrue(app.buttons["record-completion-1"].isHittable)
+                XCTAssertFalse(app.buttons["record-completion-0"].exists)
+                XCTAssertFalse(clear.isEnabled)
+            } else {
+                sleep(2)
+                XCTAssertTrue(clear.isEnabled)
+                XCTAssertTrue(app.buttons["record-completion-2"].isHittable)
+            }
+            shot(flag)
+        }
+    }
+
+    @MainActor
     func testLibraryAndTasksShareCategoryFeed() {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-appLanguage", "zh-Hans"]

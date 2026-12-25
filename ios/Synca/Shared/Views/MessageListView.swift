@@ -151,7 +151,7 @@ struct MessageListView: View {
     @State private var searchPresentationSuppressesScroll = false
     @State private var scrollTask: Task<Void, Never>?
     @State private var expandedTextIDs: Set<String> = []
-    @State private var textLayoutRevision = 0
+    @State private var feedLayoutRevision = 0
     @State private var collapsedRowTarget: (category: String?, row: String)?
     @State private var inputText = ""
     @State private var composerFocusRequest = 0
@@ -1907,6 +1907,19 @@ struct MessageListView: View {
                 .onPreferenceChange(SearchAnchorPosition.self) { searchAnchorY = $0 }
                 .onPreferenceChange(SearchRowHeight.self) { searchRowHeight = $0 }
                 #if os(iOS)
+                // @Published sends before mutation, while the current viewport still
+                // describes the old rows. Completed records sort first in a task feed.
+                .onReceive(syncManager.$messages) { incoming in
+                    guard messages.first?.isCleared == true,
+                          !syncManager.showingAgenda, !syncManager.showingCollections,
+                          !showSearch, searchTarget == nil else { return }
+                    let filter = selectedFilterCategoryId
+                    guard !incoming.contains(where: {
+                        $0.isCleared && !$0.isDeleted && $0.collectedAt == nil &&
+                        (filter == nil || $0.categoryId == filter)
+                    }) else { return }
+                    restoreFeedAfterSectionRemoval(incoming, filter: filter)
+                }
                 .onPreferenceChange(SearchRowFrame.self) { searchRowFrame = $0 }
                 .onPreferenceChange(RecordViewportFrames.self) { frames in
                     visibleRecordFrames = frames
@@ -2038,7 +2051,7 @@ struct MessageListView: View {
                     }
                 }
                 #if os(iOS)
-                .task(id: textLayoutRevision) {
+                .task(id: feedLayoutRevision) {
                     guard let target = collapsedRowTarget,
                           target.category == syncManager.selectedCategoryId else { return }
                     // The replacement reader owns this task, so disappearance of
@@ -2060,7 +2073,7 @@ struct MessageListView: View {
             // A filtered list must not inherit the previous category's lazy-row
             // estimates or scroll offset. Decoded thumbnails remain shared in
             // ImageCacheManager; only the feed's layout lifetime changes.
-            .id("\(agendaKey)-\(syncManager.collectionCategoryId ?? "all")-\(syncManager.selectedCategoryId ?? syncManager.allCategoryPseudoId)-\(textLayoutRevision)")
+            .id("\(agendaKey)-\(syncManager.collectionCategoryId ?? "all")-\(syncManager.selectedCategoryId ?? syncManager.allCategoryPseudoId)-\(feedLayoutRevision)")
         }
     }
 
@@ -2639,7 +2652,7 @@ struct MessageListView: View {
         // LazyVStack can retain the expanded row's estimated height after a large
         // shrink. Rebuild its geometry; expanded states live above this identity.
         collapsedRowTarget = (syncManager.selectedCategoryId, message.listRowID)
-        textLayoutRevision += 1
+        feedLayoutRevision += 1
         #else
         let categoryID = syncManager.selectedCategoryId
         let rowID = message.listRowID
@@ -2923,6 +2936,23 @@ struct MessageListView: View {
             }
         }
     }
+
+    #if os(iOS)
+    private func restoreFeedAfterSectionRemoval(_ incoming: [SyncaMessage], filter: String?) {
+        // Discard stale lazy-row estimates even if a clear finishes after navigation.
+        // Keep the nearest surviving record when reading away from the bottom.
+        collapsedRowTarget = nil
+        if !followsFeedBottom {
+            let visible = visibleRecordFrames.filter { $0.value.maxY > 0 && $0.value.minY < searchViewportHeight }
+            let ids = Set(incoming.lazy.filter {
+                !$0.isDeleted && (filter == nil || $0.categoryId == filter)
+            }.map(\.id))
+            let anchor = visible.filter { ids.contains($0.key) }.min { abs($0.value.minY) < abs($1.value.minY) }
+            if let anchor { collapsedRowTarget = (syncManager.selectedCategoryId, anchor.key) }
+        }
+        feedLayoutRevision += 1
+    }
+    #endif
 
     private func handleTopClearAction() async {
         if isTiledLayout {
