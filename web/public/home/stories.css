@@ -82,7 +82,20 @@
 .capture-story > img { width: 94%; justify-self: center; }
 .find-stories { margin-top: 56px; }
 .find-stories section { border-radius: 0; border-top: 1px solid var(--line); }
-.find-stories .story-copy { padding: 40px 5% 24px 0; }
+.find-stories .story-copy { padding: 40px 0 24px; }
+.find-stories .story-key {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  min-height: 32px;
+}
+.find-stories .guide-trigger {
+  margin: 0 0 0 auto;
+  padding-block: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  gap: 6px;
+}
 .story-example { border-radius: 16px; overflow: hidden; border: 1px solid var(--line); }
 @media (max-width: 760px) {
   .stories { margin-block: 36px 48px; --inset: 24px; }
@@ -107,9 +120,13 @@
   .find-stories .story-copy { padding: 30px 0 22px; }
 }
 @media (min-width: 761px) {
-  .find-stories { grid-template-rows: auto auto; row-gap: 0; }
-  .find-stories section { display: grid; grid-template-rows: subgrid; grid-row: span 2; }
-  .story-example { align-self: start; }
+  .find-stories { grid-template-rows: repeat(4, auto); row-gap: 0; }
+  .find-stories section { display: grid; grid-template-rows: subgrid; grid-row: span 4; }
+  .find-stories .story-copy { display: grid; grid-template-rows: subgrid; grid-row: span 3; }
+  .story-example { align-self: start; aspect-ratio: 4 / 3; background: white; }
+  .story-example img { height: 100%; object-fit: contain; }
+  /* Trim only the unused space below the last search result. */
+  #search .story-example img { object-fit: cover; object-position: top; }
 }
 .capture-story h2 span { display: inline-block; }
 
