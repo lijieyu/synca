@@ -60,7 +60,7 @@
 </script>
 <link rel="icon" href="/home/assets/favicon.png">
 <link rel="apple-touch-icon" href="/home/assets/apple-touch-icon.png">
-<link rel="stylesheet" href="/home/style.css?v=20261201-platform-icons">
+<link rel="stylesheet" href="/home/style.css?v=131-language">
 <link rel="stylesheet" href="/home/stories.css?v=131b">
 </head>
 <body>
@@ -73,9 +73,14 @@
 <a href="#download">Download</a>
 </nav>
 <nav class="languages" aria-label="Language">
-<a href="/home/" lang="zh-Hans" hreflang="zh-Hans">简</a>
-<a href="/home/zh-Hant/" lang="zh-Hant" hreflang="zh-Hant">繁</a>
-<a href="/home/en/" lang="en" hreflang="en" aria-current="page">EN</a>
+<details>
+<summary>English</summary>
+<div class="language-options">
+<a href="/home/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a>
+<a href="/home/zh-Hant/" lang="zh-Hant" hreflang="zh-Hant">繁體中文</a>
+<a href="/home/en/" lang="en" hreflang="en" aria-current="page">English</a>
+</div>
+</details>
 </nav>
 <a class="button nav-button" href="https://synca.haerth.cn/" target="_blank" rel="noopener noreferrer">Open web app <span aria-hidden="true">↗</span>
 </a>
@@ -225,6 +230,7 @@
 <p class="guide-status" role="status" aria-live="polite" aria-atomic="true"></p>
 <details class="guide-details"><summary>View instructions</summary><p class="guide-prompt">Please connect me to Synca using its remote MCP server https://synca.haerth.cn/mcp (Streamable HTTP) with OAuth authorization. Use this app&#x27;s supported MCP installation and connection capabilities; reuse an existing connection instead of adding a duplicate. Guide me through configuration and OAuth authorization inside the app I am currently using: name Synca, server URL https://synca.haerth.cn/mcp, transport Streamable HTTP, authentication OAuth. If you cannot add it directly, say so and guide me step by step through the actual app settings, what to enter, and how to connect, then open the official Synca sign-in and consent page for me to sign in and approve permissions. Do not invent menu paths; if unsure, ask for the app version or current screen. Never ask me to paste passwords, verification codes, or access tokens into chat. Providing instructions does not mean installation succeeded. After connecting, read my 5 most recent Synca records to verify the connection without changing or deleting anything.</p></details>
 </dialog>
+<script src="/home/languages.js" defer></script>
 <script src="/home/guide.js" defer></script>
 </body>
 </html>
