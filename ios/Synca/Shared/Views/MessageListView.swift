@@ -357,6 +357,7 @@ struct MessageListView: View {
         }
         .onChange(of: composerKey) { switchComposer(to: $0) }
         .onChange(of: api.currentUserId) { _ in
+            allLibraryChoice = nil
             composerSession = UUID(); composition = CompositionDraft(); composerDrafts = [:]
             inputText = ""; composerContext = composerKey; loadingPhotos = false; composerSubmitting = false; importDestination = nil
         }
@@ -1607,9 +1608,22 @@ struct MessageListView: View {
 
     @State private var collapsedSections: [String: Set<FeedSection>] = [:]
 
+    @State private var allLibraryChoice: Bool?
+
+    private var allLibraryKey: String? {
+        api.currentUserId.map { "synca.allLibraryExpanded." + $0 }
+    }
+
+    private func sectionExpanded(_ section: FeedSection, in category: String) -> Bool {
+        if section == .library, category == syncManager.allCategoryPseudoId {
+            return allLibraryChoice ?? allLibraryKey.map { UserDefaults.standard.bool(forKey: $0) } ?? false
+        }
+        return collapsedSections[category]?.contains(section) != true
+    }
+
     private func feedHeader(_ section: FeedSection, count: Int) -> some View {
         let category = syncManager.selectedCategoryId ?? syncManager.allCategoryPseudoId
-        let expanded = collapsedSections[category]?.contains(section) != true
+        let expanded = sectionExpanded(section, in: category)
         return Button {
             interruptSearchPositioning()
             scrollTask?.cancel()
@@ -1619,6 +1633,11 @@ struct MessageListView: View {
             followsFeedBottom = false
             feedViewport.stopFollowing()
             #endif
+            if section == .library, category == syncManager.allCategoryPseudoId {
+                allLibraryChoice = !expanded
+                if let key = allLibraryKey { UserDefaults.standard.set(!expanded, forKey: key) }
+                return
+            }
             if expanded { collapsedSections[category, default: []].insert(section) }
             else { collapsedSections[category]?.remove(section) }
         } label: {
@@ -1650,14 +1669,20 @@ struct MessageListView: View {
         guard !syncManager.showingAgenda, !syncManager.showingCollections else {
             return messages.map(FeedRow.record)
         }
-        let hidden = collapsedSections[syncManager.selectedCategoryId ?? syncManager.allCategoryPseudoId] ?? []
+        let category = syncManager.selectedCategoryId ?? syncManager.allCategoryPseudoId
         var rows: [FeedRow] = []
         func append(_ section: FeedSection, _ records: [SyncaMessage]) {
             guard !records.isEmpty else { return }
             rows.append(.header(section, records.count))
-            if !hidden.contains(section) { rows.append(contentsOf: records.lazy.map(FeedRow.record)) }
+            if sectionExpanded(section, in: category) { rows.append(contentsOf: records.lazy.map(FeedRow.record)) }
         }
-        if let category = selectedFilterCategoryId { append(.library, libraryMessages(in: category)) }
+        let libraryCount = syncManager.libraryCount(for: selectedFilterCategoryId)
+        if libraryCount > 0 {
+            rows.append(.header(.library, libraryCount))
+            if sectionExpanded(.library, in: category) {
+                rows.append(contentsOf: libraryMessages(in: selectedFilterCategoryId).lazy.map(FeedRow.record))
+            }
+        }
         append(.completed, messages.filter { $0.isCleared })
         append(.inbox, messages.filter { !$0.isCleared })
         return rows
