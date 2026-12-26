@@ -64,7 +64,7 @@ jobs:
       - name: Windows contract and security regression
         working-directory: desktop
         run: node --test update-policy.test.cjs updater.test.cjs windows-distribution.test.cjs store-manifest.test.cjs squirrel-release.test.cjs windows-compat.test.cjs capture.test.cjs windows-badge.test.cjs app-shortcuts.test.cjs
-      - name: Build website app and installer
+      - name: Build current desktop and temporary Setup for install smoke only
         working-directory: desktop
         run: |
           npm run build:windows
@@ -73,7 +73,6 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $version = (Get-Content app/package.json | ConvertFrom-Json).version
           "SYNCA_PACKAGE_VERSION=$version" >> $env:GITHUB_ENV
-          Compress-Archive -Path "dist/Synca Electron-win32-$env:SYNCA_WINDOWS_ARCH" -DestinationPath "dist/Synca-$version-Windows-$env:SYNCA_WINDOWS_ARCH.zip"
       - name: Build Store package (test identity by default, no submission)
         working-directory: desktop
         env:
@@ -112,7 +111,7 @@ jobs:
       - name: Native DPI-aware taskbar badge
         working-directory: desktop
         run: node windows-badge.smoke.mjs
-      - name: Real Windows migration and UI evidence
+      - name: Current Windows restart, installer, Store update and UI evidence
         working-directory: desktop
         run: node windows-acceptance.mjs
       - name: Upload compact acceptance evidence
@@ -135,7 +134,7 @@ jobs:
           retention-days: 30
           if-no-files-found: warn
           path: desktop/dist/evidence/wack*
-      - name: Upload packages
+      - name: Upload Store package and build evidence
         if: success()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -143,8 +142,6 @@ jobs:
           retention-days: 14
           if-no-files-found: error
           path: |
-            desktop/dist/*.zip
-            desktop/dist/updates/**
             desktop/dist/store/**/Synca*.msix
             desktop/dist/store/**/AppxManifest.xml
             desktop/dist/store/**/build-evidence.json

@@ -16,7 +16,6 @@
     "build:mac:preview": "node build-ui.mjs && node build.mjs darwin preview",
     "build:mac:local-preview": "node build-ui.mjs && node build.mjs darwin local-preview",
     "build:ui": "node build-ui.mjs",
-    "build:windows:installer": "node build-windows-installer.mjs",
     "build:windows:store": "node build.mjs win32 store",
     "build:windows:msix": "node build-windows-msix.mjs"
   }
