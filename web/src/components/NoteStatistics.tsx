@@ -20,7 +20,8 @@ export function NoteStatistics({editor}:{editor:Editor}){
    if(editor.isDestroyed)return;
    const {doc,selection}=editor.state;
    if(previousDoc!==doc){previousDoc=doc;total=countTextStatistics(editorStatisticsText(doc.toJSON() as EditorNode));}
-   const ownsFocus=editor.isFocused||root.current?.contains(document.activeElement);
+   const ownsFocus=editor.isFocused||root.current?.contains(document.activeElement)||
+    document.activeElement?.closest('.record-context-menu[data-scratchpad]');
    const selected=ownsFocus&&!selection.empty?countTextStatistics(editorStatisticsText({type:'doc',content:selection.content().content.toJSON()??[]})):null;
    setCounts(old=>JSON.stringify(old)===JSON.stringify({total,selected})?old:{total,selected});
   };

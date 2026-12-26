@@ -12,9 +12,9 @@ function fixture(platform = 'win32') {
   const box = {module:{exports:{}}, process:{platform},URL,require: id => id === 'electron' ? electron
     : id.startsWith('./') ? require(path.join(__dirname,'app',id)) : require(id)}
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'app/context-menu.cjs'),'utf8'),box)
-  box.module.exports.installContextMenus({webContents:page},{fetch:()=>{fetches++;throw Error('unexpected fetch')}},
+  box.module.exports.installContextMenus({webContents:page,isFocused:()=>true},{fetch:()=>{fetches++;throw Error('unexpected fetch')}},
     (name,fn)=>handlers.set(name,fn),()=>token,()=>'/downloads',{home:'https://synca.example'})
-  return {invoke:(...args)=>handlers.get('attachment-action')(...args),handlers,
+  return {invoke:(...args)=>handlers.get('attachment-action')(...args),handlers,page,
     logout:()=>{token=null},counts:()=>({saves,fetches})}
 }
 
@@ -24,6 +24,49 @@ test('frontend attachment action reaches native save dialog and removes native b
     assert.equal(h.handlers.has('record-menu'),false)
     await h.invoke('saveAs',{url:'/api/media/report.txt',name:'report.txt',kind:'file'})
     assert.deepEqual(h.counts(),{saves:1,fetches:0})
+  }
+})
+
+test('note paste requires the current trusted menu click, editor focus and an active account', async () => {
+  for (const platform of ['darwin','win32']) {
+    const h=fixture(platform)
+    let api, click, focused=true, pastes=0
+    class Element {
+      closest(selector){return this.menu && selector.includes('[data-action="paste"]')}
+      matches(selector){return focused && selector.includes('.scratch-editor')}
+    }
+    const target=Object.assign(new Element(),{menu:true})
+    const invokes=[]
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname,'app/preload.cjs'),'utf8'),{
+      Element, setTimeout, window:{addEventListener:(type,fn)=>{if(type==='click')click=fn}},
+      document:{activeElement:new Element()}, location:{origin:'https://synca.haerth.cn'},
+      process:{platform,argv:[],isMainFrame:true},
+      require:()=>({contextBridge:{exposeInMainWorld:(_,value)=>{api=value}},
+        ipcRenderer:{invoke:async(...args)=>{invokes.push(args)}}})
+    })
+    const trusted={isTrusted:true,eventPhase:1,target}
+    for(const event of [{...trusted,isTrusted:false},{...trusted,eventPhase:0},{...trusted,target:new Element()}]){
+      click(event)
+      await assert.rejects(api.pasteIntoNote(),/focused note/)
+    }
+    focused=false
+    click(trusted)
+    await assert.rejects(api.pasteIntoNote(),/focused note/)
+    focused=true
+    click(trusted)
+    await api.pasteIntoNote()
+    await assert.rejects(api.pasteIntoNote(),/focused note/)
+    assert.deepEqual(invokes,[['desktop:paste-into-note']])
+    h.page.paste=()=>{pastes++}
+    h.page.isFocused=()=>focused
+    const paste=h.handlers.get('paste-into-note')
+    focused=false
+    assert.throws(paste,/Inactive/)
+    focused=true
+    paste()
+    h.logout()
+    assert.throws(paste,/Inactive/)
+    assert.equal(pastes,1)
   }
 })
 

@@ -8,7 +8,12 @@ import { categoryStyle } from './CategoryPalette';
 import './FunctionMenu.css';
 import './RecordContextMenu.css';
 
-export interface RecordContextMenuState { options: RecordMenuOptions; trigger: HTMLElement }
+export interface RecordContextMenuState {
+  options: RecordMenuOptions;
+  trigger: HTMLElement;
+  scratchpad?: boolean;
+  anchorLine?: Pick<DOMRect, 'top' | 'bottom'>;
+}
 
 export function RecordContextMenu({ state, onClose, onAction }: {
   state: RecordContextMenuState;
@@ -16,7 +21,7 @@ export function RecordContextMenu({ state, onClose, onAction }: {
   onAction: (action: string, options: RecordMenuOptions) => void;
 }) {
   const { t } = useTranslation();
-  const { options, trigger } = state;
+  const { options, trigger, anchorLine } = state;
   const submenuId = useId();
   const layer = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -60,9 +65,17 @@ export function RecordContextMenu({ state, onClose, onAction }: {
     if (!menu.current) return;
     const bounds = menu.current.getBoundingClientRect();
     const margin = 8;
+    const maxTop = window.innerHeight - bounds.height - margin;
+    const gap = 5;
+    let top = options.y;
+    if (anchorLine) {
+      const above = anchorLine.top - gap - bounds.height;
+      const below = anchorLine.bottom + gap;
+      top = below > maxTop && above >= margin ? above : below;
+    }
     const next = {
       left: Math.max(margin, Math.min(options.x, window.innerWidth - bounds.width - margin)),
-      top: Math.max(margin, Math.min(options.y, window.innerHeight - bounds.height - margin)),
+      top: Math.max(margin, Math.min(top, maxTop)),
     };
     if (submenu && next.left < bounds.width + margin &&
         next.left + bounds.width * 2 > window.innerWidth - margin) {
@@ -82,7 +95,7 @@ export function RecordContextMenu({ state, onClose, onAction }: {
     }
   // subItems is derived from options; rerun only when layout inputs change.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [options, submenu]);
+  }, [options, submenu, anchorLine]);
 
   useLayoutEffect(() => {
     const dismiss = (event: PointerEvent) => {
@@ -96,13 +109,15 @@ export function RecordContextMenu({ state, onClose, onAction }: {
     document.addEventListener('pointerdown', dismiss);
     document.addEventListener('scroll', dismissForLayout, true);
     window.addEventListener('resize', dismissForLayout);
+    if (state.scratchpad) window.addEventListener('blur', onClose);
     return () => {
       cancelClose();
       document.removeEventListener('pointerdown', dismiss);
       document.removeEventListener('scroll', dismissForLayout, true);
       window.removeEventListener('resize', dismissForLayout);
+      window.removeEventListener('blur', onClose);
     };
-  }, [onClose, trigger]);
+  }, [onClose, trigger, state.scratchpad]);
 
   const activate = (action: string) => {
     if (action === 'category') openSubmenu(true);
@@ -126,7 +141,8 @@ export function RecordContextMenu({ state, onClose, onAction }: {
       }
     }}>
     <div ref={menu} className="function-menu-panel record-context-menu" data-cascade-open={submenu || undefined}
-      style={position} role="menu" aria-label={t('desktop_menu.record_actions')} tabIndex={-1}>
+      style={position} role="menu" data-scratchpad={state.scratchpad || undefined}
+      aria-label={t(state.scratchpad ? 'note_menu.actions' : 'desktop_menu.record_actions')} tabIndex={-1}>
       {options.items.map((item, index) => !item ? <div key={`separator-${index}`} role="separator" /> :
         <button type="button" key={item.id} data-action={item.id} tabIndex={-1} role="menuitem"
           ref={item.id === 'category' ? categoryButton : undefined}
@@ -146,7 +162,8 @@ export function RecordContextMenu({ state, onClose, onAction }: {
               }, 350);
             }
           }} onClick={() => activate(item.id)}>
-          <span>{item.label}</span>{item.id === 'category' && <ChevronRight size={15} aria-hidden="true" />}
+          <span>{item.label}</span>{item.shortcut && <kbd>{item.shortcut}</kbd>}
+          {item.id === 'category' && <ChevronRight size={15} aria-hidden="true" />}
         </button>)}
     </div>
     {submenu && <div ref={sub} id={submenuId} className="function-menu-panel record-context-menu record-context-submenu"

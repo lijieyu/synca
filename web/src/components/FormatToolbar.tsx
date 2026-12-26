@@ -1,4 +1,4 @@
-import {Fragment,useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {Fragment,useEffect,useImperativeHandle,useLayoutEffect,useRef,useState,type Ref} from 'react';
 import {TextSelection} from '@tiptap/pm/state';
 import {getMarkRange} from '@tiptap/core';
 import {useEditorState,type Editor} from '@tiptap/react';
@@ -34,7 +34,7 @@ function linkDraft(editor:Editor){
   editable:selection.$from.sameParent(selection.$to)&&!text.includes('\uFFFC')};
 }
 
-export function FormatToolbar({editor,disabled,host}:{editor:Editor;host?:HTMLElement;disabled?:boolean}){
+export function FormatToolbar({editor,disabled,host,linkDialog}:{editor:Editor;host?:HTMLElement;disabled?:boolean;linkDialog?:Ref<()=>void>}){
  const {t}=useTranslation();
  const [draft,setDraft]=useState<ReturnType<typeof linkDraft>|null>(null);
  const form=useRef<HTMLFormElement>(null);
@@ -43,6 +43,8 @@ export function FormatToolbar({editor,disabled,host}:{editor:Editor;host?:HTMLEl
  const [styles,setStyles]=useState(false);
  const styleTrigger=useRef<HTMLButtonElement>(null);
  const dismiss=()=>{setStyles(false);setMore(false);setFonts(false);setDraft(null);};
+ const openLink=()=>{dismiss();setDraft(linkDraft(editor));};
+ useImperativeHandle(linkDialog,()=>openLink);
  const [width,setWidth]=useState(0);
  const [more,setMore]=useState(false);
  const bar=useRef<HTMLDivElement>(null);
@@ -205,7 +207,7 @@ export function FormatToolbar({editor,disabled,host}:{editor:Editor;host?:HTMLEl
  const quote=button('quote',TextQuote,()=>chain().toggleBlockquote().run(),state.quote,state.cell);
  const code=button('code',Code,()=>chain().toggleCode().run(),state.code,state.block);
  const block=button('block',FileCode2,()=>chain().toggleCodeBlock().run(),state.block,state.cell);
- const link=button('link',Link2,()=>setDraft(linkDraft(editor)),state.link,state.block||state.code);
+ const link=button('link',Link2,openLink,state.link,state.block||state.code);
  const rule=button('rule',Minus,()=>chain().setHorizontalRule().run(),undefined,state.cell);
  const clear=button('clear',Eraser,()=>chain().unsetAllMarks().clearNodes().run());
  const variants=[italic,underline,strike];
