@@ -214,6 +214,19 @@ struct NoteEditorBridge: UIViewRepresentable {
             default: break
             }
         }
+
+        // Keep PNG encoding off the UI thread. A square fits the 760 pt column at 2x.
+        private nonisolated static func noteImageData(for url: URL, token: String?, single: Bool) async throws -> Data {
+            let thumb = try await ImageCache.thumbnail(
+                for: url, authorizationToken: token,
+                maximumPixelSize: single ? 4096 : 640,
+                maximumPixelCount: single ? 1536 * 1536 : nil
+            )
+            try Task.checkCancellation()
+            guard let encoded = UIImage(cgImage: thumb).pngData() else { throw URLError(.cannotDecodeContentData) }
+            return encoded
+        }
+
         func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
             let key = ObjectIdentifier(urlSchemeTask)
             tasks[key] = Task { @MainActor [weak self] in
@@ -231,9 +244,10 @@ struct NoteEditorBridge: UIViewRepresentable {
                         let id = url.lastPathComponent
                         guard url.host == "asset", UUID(uuidString: id) != nil,
                               url.path == "/"+id, let imageURL = parent.store.previewImageURL(id: id) else { throw URLError(.badURL) }
-                        let thumb = try await ImageCache.thumbnail(for: imageURL, authorizationToken: APIClient.shared.token, maximumPixelSize: 640)
-                        guard parent.store.currentAccount, let encoded = UIImage(cgImage: thumb).pngData() else { throw URLError(.cannotDecodeContentData) }
-                        data = encoded; mime = "image/png"
+                        let token = APIClient.shared.token
+                        data = try await Self.noteImageData(for: imageURL, token: token, single: url.query == "layout=single")
+                        guard parent.store.currentAccount, token == APIClient.shared.token else { throw CancellationError() }
+                        mime = "image/png"
                     }
                     guard !Task.isCancelled else { return }
                     urlSchemeTask.didReceive(URLResponse(url: url, mimeType: mime, expectedContentLength: data.count, textEncodingName: mime == "image/png" ? nil : "utf-8"))

@@ -37,7 +37,18 @@ window.startNote=({source,labels,session})=>{
   const dom=document.createElement('div');dom.className='image-tile';dom.contentEditable='false';
   const id=isOwnedImage(src)?src.slice(12):'';
   const img=document.createElement('img');img.alt=String(node.attrs.alt||labels.image);img.draggable=false;
-  if(id)img.src='synca-note://asset/'+id;
+  // The row is attached after this node view is created. Only a change in
+  // siblings (drag, delete, undo, sync) can change its reading resolution.
+  const syncSize=()=>{
+   const url='synca-note://asset/'+id+(dom.matches(':only-child')?'?layout=single':'');
+   if(img.getAttribute('src')!==url)img.src=url;
+  };
+  const siblings=new MutationObserver(syncSize);
+  if(id)queueMicrotask(()=>{
+   if(!dom.isConnected||!dom.parentElement)return;
+   syncSize();
+   siblings.observe(dom.parentElement,{childList:true});
+  });
   const preview=button('',labels.image,()=>send('preview',{id}));
   preview.className='picture';preview.append(img);
   dom.append(preview);
@@ -86,7 +97,7 @@ window.startNote=({source,labels,session})=>{
    button(labels.copy,labels.copy,()=>{menu.open=false;send('copy',{id});}),
    button(labels.remove,labels.remove,()=>{const pos=position();if(pos!==null)dispatch(deleteOwnedImage(closeHistory(editor.state.tr),pos));}));
   menu.append(controls);dom.append(handle,menu);
-  return {dom,stopEvent:event=>dom.contains(event.target as Node),ignoreMutation:()=>true,destroy:cancelDrag};
+  return {dom,stopEvent:event=>dom.contains(event.target as Node),ignoreMutation:()=>true,destroy:()=>{siblings.disconnect();cancelDrag();}};
  };}});
  const emitSearch=()=>{const state=noteSearchKey.getState(editor.state);send('hits',{index:state?.index??0,total:state?.matches.length??0});};
  const search=(query:string|undefined,delta=0)=>{

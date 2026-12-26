@@ -37,7 +37,11 @@ try{
  assert.match((await events()).filter(e=>e.type==='edit').at(-1).source,/- \[x\] todo/);
  await page.locator('summary').first().click();await page.getByRole('button',{name:'remove',exact:true}).click();
  assert.equal(await page.locator('.picture').count(),1);
+ // A surviving thumbnail must request the reading resolution immediately,
+ // and fall back to compact pixels when its sibling returns.
+ assert.equal(await page.locator('.picture img').getAttribute('src'),'synca-note://asset/'+ids[1]+'?layout=single');
  await action('undo');assert.equal(await page.locator('.picture').count(),2);
+ assert.deepEqual(await page.locator('.picture img').evaluateAll(imgs=>imgs.map(img=>img.getAttribute('src'))),ids.map(id=>'synca-note://asset/'+id));
  await page.getByText('End',{exact:true}).click();await page.keyboard.press('End');const marker='0e1934d2-ec04-4755-b39b-17a67fd8d060';
  const bookmark=await page.evaluate(marker=>window.captureNoteAnchor(marker),marker);
  assert.ok(bookmark.template.includes('![](synca-image:'+marker+')'));
@@ -47,6 +51,7 @@ try{
  assert.equal(await page.evaluate(()=>window.getSelection().anchorNode?.textContent),'End');
  await page.evaluate(([marker,id])=>window.insertNoteImages(marker,[id]),[marker,ids[0]]);
  assert.equal(await page.locator('[data-image-row]').count(),2);
+ assert.equal(await page.locator('[data-image-row]').last().locator('.picture img').getAttribute('src'),'synca-note://asset/'+ids[0]+'?layout=single');
  const drag=await page.locator('.handle').first().boundingBox();
  const second=await page.locator('.image-tile').nth(1).boundingBox();
  await page.mouse.move(drag.x+18,drag.y+18);
@@ -69,7 +74,7 @@ try{
  assert.ok(latest.includes('<script>window.injected=true</script>'));
  assert.equal(await page.evaluate(()=>window.injected),undefined);
  assert.equal((await events()).filter(e=>e.type==='error').length,0);assert.deepEqual(errors,[]);
- assert.ok(origins.every(url=>url.startsWith('https://note.test/')||ids.some(id=>url==='synca-note://asset/'+id)));
+ assert.ok(origins.every(url=>url.startsWith('https://note.test/')||ids.some(id=>url==='synca-note://asset/'+id||url==='synca-note://asset/'+id+'?layout=single')));
  await page.reload();
  const spacing='- one\n* two\n+ three\n\n\n\n- four';
  await page.evaluate(source=>window.startNote({source,session:'spacing',labels:{editor:'Note'}}),spacing);

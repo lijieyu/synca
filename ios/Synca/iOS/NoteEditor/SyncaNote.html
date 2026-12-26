@@ -14,8 +14,12 @@ code{background:var(--markdown-surface);border-radius:4px;padding:.08em .25em}pr
 pre{white-space:pre-wrap;background:var(--markdown-surface);padding:10px;border-radius:8px}
 blockquote{border-inline-start:3px solid GrayText;padding-inline-start:.8em;margin-inline:0}
 table{border-collapse:collapse;width:100%;table-layout:fixed}td,th{border:1px solid GrayText;padding:4px}td p,th p{margin:0}.task-list-item{display:flex;align-items:baseline;gap:.5em}.task-list-item input{font:inherit;flex-shrink:0;width:1.2em;height:1.2em}
-.markdown-image-row{display:flex;flex-wrap:wrap;align-items:start;gap:6px;margin:12px 0}.image-tile{position:relative;width:clamp(100px,31%,200px);min-width:0}.image-tile:only-child{width:min(72%,320px)}
+.markdown-image-row{display:flex;flex-wrap:wrap;align-items:start;gap:6px;margin:12px 0}.image-tile{position:relative;width:clamp(100px,31%,200px);min-width:0}
 .picture,.picture img{display:block;width:100%;border-radius:8px}.picture{padding:0;border:0;background:transparent}.picture img{max-height:280px;object-fit:contain;min-height:56px}
+/* Single photos follow the reading column. Reserve three 44 pt targets for preview, drag and menu even on tiny originals. */
+.image-tile:only-child{width:fit-content;max-width:min(100%,760px);min-width:min(100%,132px)}
+.image-tile:only-child .picture{min-height:56px}
+.image-tile:only-child .picture img{width:auto;max-width:100%;height:auto;min-height:0;max-height:none}
 /* Adjacent 44pt targets with smaller circular surfaces leave the photo visible. */
 .image-tile :is(.handle,summary){position:absolute;top:0;width:44px;height:44px;border:0;background:radial-gradient(circle closest-side,rgba(25,25,28,.60) 60%,transparent 65%);color:white;font:600 14px/44px -apple-system,sans-serif;text-align:center;padding:0;text-shadow:0 1px 2px #0005}
 .image-tile :is(.handle,summary):focus-visible{outline:2px solid var(--accent);outline-offset:-3px;border-radius:50%}
