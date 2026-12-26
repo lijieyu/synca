@@ -11,6 +11,8 @@ import app, { sendDeviceHint } from './app.js';
 import { runMigrations } from './migrate.js';
 import { finishBackground, releaseJobs } from './releaseJobs.js';
 import { sqlite } from './db.js';
+import { drainPaimon } from './paimonOutbox.js';
+import { paimonConfig } from './paimonConfig.js';
 
 const port = Number(process.env.PORT ?? 3000);
 const minute = 60_000;
@@ -45,6 +47,11 @@ if (releaseJobs) {
         auth: [minute, cleanupAIState],
         receipts: [60 * minute, async () => jobs.prune()],
     };
+    if (paimonConfig()) {
+        sqlite.prepare('SELECT event_id, due_at FROM paimon_outbox LIMIT 0').all();
+        tasks.paimon = [minute, drainPaimon];
+        jobs.wake('paimon');
+    }
     if (!process.env.APP_RELEASES_PATH) tasks.stores = [360 * minute, () => storeVersions.refresh()];
     every(250, () => jobs.tick(tasks, sendDeviceHint));
     // The old worker can update the cache while the new API is warming up.

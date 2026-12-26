@@ -1,3 +1,5 @@
+import { enqueueFeedback, enqueueTask } from './paimonOutbox.js';
+import { paimonConfig } from './paimonConfig.js';
 import { adminPlanPaymentLabel } from './adminPlanPayment.js';
 import { referencedImages, syncCompositionReferences } from './compositionReferences.js';
 import { categoryColorPatch } from './categoryPalette.js';
@@ -366,7 +368,7 @@ export async function createFeedback(input: {
     imagePaths: string[];
     now: string;
 }): Promise<void> {
-    await db.insertInto('feedbacks').values({
+    const values = {
         id: input.id,
         user_id: input.userId,
         content: input.content,
@@ -377,7 +379,15 @@ export async function createFeedback(input: {
         app_version: (input as any).appVersion ?? null,
         created_at: input.now,
         updated_at: input.now,
-    }).execute();
+    };
+    if (!paimonConfig()) {
+        await db.insertInto('feedbacks').values(values).execute();
+        return;
+    }
+    await db.transaction().execute(async trx => {
+        await trx.insertInto('feedbacks').values(values).execute();
+        await enqueueFeedback(trx, input.id);
+    });
 }
 
 export async function deleteAccount(input: {
@@ -756,6 +766,8 @@ export class MessageWriteError extends Error {
 }
 
 type NewMessage = {
+    // Only set at authenticated interactive routes. Internal and AI writes default to silent.
+    clientInitiated?: boolean;
     deadline?:string|null;
     id: string;
     userId: string;
@@ -860,6 +872,7 @@ export async function createMessage(message: NewMessage, transaction?: Transacti
             }).execute();
         }
         await message.beforeCommit?.(trx);
+        if (message.clientInitiated) await enqueueTask(trx, message.userId, message.id);
     };
     if (transaction) await insert(transaction);
     else await db.transaction().execute(insert);
@@ -883,6 +896,7 @@ export async function updateMessageText(input: {
             .where('updated_at', '=', input.expectedUpdatedAt).executeTakeFirst();
         if (updated.numUpdatedRows === 0n) return { error: 'message_edit_conflict' as const };
         await syncCompositionReferences(trx,input.userId,'record',input.id,input.textContent);
+        await enqueueTask(trx, input.userId, input.id, existing.text_content ?? '');
         const row = await trx.selectFrom('messages')
             .leftJoin('message_categories', 'message_categories.id', 'messages.category_id')
             .selectAll('messages').select(['message_categories.name as category_name',

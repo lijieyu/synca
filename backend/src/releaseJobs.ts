@@ -13,10 +13,24 @@ export class ReleaseJobs {
     private running = new Map<string, Promise<void>>();
     private lastSlot = new Map<string, number>();
     private stopping = false;
+
+    // Share the next wake time across slots. Old uploads can commit after the
+    // new process owns the scheduler. The actual work remains in the outbox.
+    wake(name: string, at = 0) {
+        if (!this.queue.open) return;
+        try {
+            this.queue.prepare(`INSERT INTO job_wakes VALUES (?,?)
+                ON CONFLICT(name) DO UPDATE SET due=excluded.due WHERE excluded.due<job_wakes.due`).run(name, at);
+        } catch {
+            // A lost hint is recoverable through the normal scheduled slot.
+            logEvent('warn', 'jobs.wake_failed', {name});
+        }
+    }
     constructor(dir: string, private active: () => boolean) {
         this.lock = new SQLite(path.join(dir, 'jobs-owner.sqlite'), { timeout: 0 });
         this.queue = new SQLite(path.join(dir, 'jobs.sqlite'));
         this.queue.exec(`
+            CREATE TABLE IF NOT EXISTS job_wakes(name TEXT PRIMARY KEY, due INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS runs(name TEXT PRIMARY KEY, slot INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS hints(account TEXT PRIMARY KEY, due INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS receipts(id TEXT PRIMARY KEY, expires INTEGER NOT NULL);
@@ -57,14 +71,20 @@ export class ReleaseJobs {
             const run = async (name: string, fn: () => Promise<void>) => {
                 try { await fn(); } catch { logEvent('error', 'jobs.failed', {name}); }
             };
+            // Read job hints alongside the existing push check. Never poll business tables.
+            const due = this.queue.prepare(`SELECT name FROM job_wakes WHERE due<=?
+                UNION ALL SELECT NULL WHERE EXISTS (SELECT 1 FROM hints WHERE due<=?)`)
+                .pluck().all(now, now);
             for (const [name, [interval, task]] of Object.entries(tasks)) {
                 const slot = Math.floor(now / interval);
-                if (this.running.has(name) || this.lastSlot.get(name) === slot) continue;
+                const requested = due.includes(name);
+                if (this.running.has(name) || (!requested && this.lastSlot.get(name) === slot)) continue;
                 const result = this.queue.prepare(`INSERT INTO runs VALUES (?,?)
                     ON CONFLICT(name) DO UPDATE SET slot=excluded.slot WHERE excluded.slot>runs.slot`).run(name, slot);
                 this.lastSlot.set(name, slot);
-                if (result.changes) {
-                    logEvent('info', 'jobs.claimed', {name, slot});
+                if (requested) this.queue.prepare('DELETE FROM job_wakes WHERE name=? AND due<=?').run(name, now);
+                if (result.changes || requested) {
+                    if (result.changes) logEvent('info', 'jobs.claimed', {name, slot});
                     // A remote store lookup must not stall the notification queue.
                     const job = run(name, task).finally(() => {
                         this.running.delete(name);
@@ -73,7 +93,7 @@ export class ReleaseJobs {
                     this.running.set(name, job);
                 }
             }
-            if (!this.queue.prepare('SELECT 1 FROM hints WHERE due<=? LIMIT 1').get(now)) return;
+            if (!due.includes(null)) return;
             const rows = this.queue.prepare(`DELETE FROM hints WHERE account IN
                 (SELECT account FROM hints WHERE due<=? ORDER BY due LIMIT 16) RETURNING account`).all(now) as {account:string}[];
             for (const {account} of rows) work.push(run('push', () => push(account)));

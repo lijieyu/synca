@@ -602,6 +602,7 @@ app.post('/messages', auth, async (req, res, next) => {
     }
 
     await createMessage({
+        clientInitiated: !res.locals.aiActor,
         id,
         userId,
         type: 'text',
@@ -638,7 +639,7 @@ app.post('/messages/composed', auth, prepareUpload('composition'), receiveCompos
         const content = caption.trim() ? caption + '\n\n' + row : row;
         if (!isRecordTextWithinLimit(content)) return res.status(400).json({error:'message_too_long'});
         const userId = getUserId(req);
-        await createMessage({id:upload.messageId,userId,type:'text',textContent:content,compositionImages:images,
+        await createMessage({clientInitiated: !res.locals.aiActor,id:upload.messageId,userId,type:'text',textContent:content,compositionImages:images,
             deadline:meta.data.deadline,categoryId:meta.data.categoryId,isCollected:meta.data.isCollected,sourceDevice:meta.data.sourceDevice,
             reservationId:upload.reservationId,now:new Date().toISOString()});
         const record = await getMessage(upload.messageId,getBaseUrl(req));
@@ -685,6 +686,7 @@ const imageUpload: express.RequestHandler = async (req, res, next) => {
 
     const expiresAt = new Date(Date.now() + res.locals.upload.retentionDays * 86400000).toISOString();
     await createMessage({
+        clientInitiated: !res.locals.aiActor,
         attachmentExpiresAt: expiresAt,
         deadline:metadata.data.deadline,isCollected: req.path === '/scratchpad/images' || metadata.data.isCollected,
         scratchpadAsset: req.path === '/scratchpad/images',
@@ -759,6 +761,7 @@ app.post('/messages/file', auth, prepareUpload('file'), receiveAttachment('file'
 
     const expiresAt = new Date(Date.now() + res.locals.upload.retentionDays * 86400000).toISOString();
     await createMessage({
+        clientInitiated: !res.locals.aiActor,
         attachmentExpiresAt: expiresAt,
         isCollected: metadata.data.isCollected,deadline:metadata.data.deadline,
         reservationId: res.locals.upload.reservationId,
@@ -792,7 +795,7 @@ app.post('/messages/file', auth, prepareUpload('file'), receiveAttachment('file'
     finally { await releaseUpload(res.locals.upload.reservationId).catch(console.error); }
 });
 
-app.post('/feedback', auth, feedbackUpload.array('images', 3), async (req, res) => {
+app.post('/feedback', auth, feedbackUpload.array('images', 3), async (req, res, next) => {
     const files = ((req as any).files as Express.Multer.File[] | undefined) ?? [];
     if (typeof req.body?.content === 'string' && req.body.content.trim().length > 2000) {
         cleanupUploadedFiles(files);
@@ -810,17 +813,22 @@ app.post('/feedback', auth, feedbackUpload.array('images', 3), async (req, res) 
     }
 
     const now = new Date().toISOString();
-    await createFeedback({
-        id: uuidv4(),
-        userId: getUserId(req),
-        content: parsed.data.content,
-        email: parsed.data.email,
-        imagePaths: files.map((file) => file.filename),
-        deviceModel: req.body.deviceModel,
-        osVersion: req.body.osVersion,
-        appVersion: req.body.appVersion,
-        now,
-    } as any);
+    try {
+        await createFeedback({
+            id: uuidv4(),
+            userId: getUserId(req),
+            content: parsed.data.content,
+            email: parsed.data.email,
+            imagePaths: files.map((file) => file.filename),
+            deviceModel: req.body.deviceModel,
+            osVersion: req.body.osVersion,
+            appVersion: req.body.appVersion,
+            now,
+        } as any);
+    } catch (error) {
+        cleanupUploadedFiles(files);
+        return next(error);
+    }
 
     res.status(201).json({ ok: true });
 });
