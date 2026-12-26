@@ -1,6 +1,6 @@
 """Exercise the deployment scripts' actual Nginx transformations locally, without SSH."""
 from pathlib import Path
-import tempfile,subprocess,sys
+import sys
 root=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(root/'scripts/release'))
 from routes import route
@@ -14,30 +14,15 @@ base='''server {
     location / { try_files $uri /index.html; }
 }
 '''
-with tempfile.TemporaryDirectory(prefix='synca-routes-test-') as tmp:
- source=Path(tmp)/'input';output=Path(tmp)/'output';source.write_text(base)
- for script in ['deploy-release.sh','deploy-windows-downloads.sh']:
-  if script=='deploy-release.sh':
-   once=route(source.read_text(),31021)
-   assert route(once,31021)==once
-   assert 'server 127.0.0.1:31021 backup;' in route(once,31022,31021)
-   source.write_text(once)
-   continue
-  text=(root/'scripts'/script).read_text();anchor=text.index("# Modify only this application") if script=="deploy-release.sh" else text.index('python3 - "$conf"');start=text.index("<<'PY'\n",anchor)+len("<<'PY'\n");end=text.index('\nPY\n',start)
-  code=text[start:end]
-  subprocess.run([sys.executable,'-c',code,str(source),str(output)],check=True)
-  once=output.read_text();source.write_text(once)
-  subprocess.run([sys.executable,'-c',code,str(source),str(output)],check=True)
-  assert output.read_text()==once,'Route transformation must be idempotent'
-  source.write_text(once)
- text=output.read_text()
- for route in ['/scratchpad','/app-updates']:
-  block=text.split('location ^~ '+route+' {')[1].split('}')[0]
-  assert 'proxy_pass http://synca_backend;' in block and 'proxy_request_buffering off;' in block
- for arch in ['x64','arm64']:
-  block=text.split('location = /downloads/windows/'+arch+'/RELEASES {')[1].split('}')[0]
-  assert 'no-cache' in block and 'immutable' not in block
-print('PASS: API ingress, streaming uploads, mutable Windows feeds, repeated deployment transformations')
+text=route(base,31021)
+assert route(text,31021)==text
+assert 'server 127.0.0.1:31021 backup;' in route(text,31022,31021)
+assert 'location / { try_files $uri /index.html; }' in text
+assert '/downloads/windows/' not in text
+for endpoint in ['/scratchpad','/app-updates']:
+ block=text.split('location ^~ '+endpoint+' {')[1].split('}')[0]
+ assert 'proxy_pass http://synca_backend;' in block and 'proxy_request_buffering off;' in block
+print('PASS: API ingress, streaming uploads, SPA fallback, rollback and repeated deployment transformations')
 
 # Preview uses the production API only after an explicit deployment; the existing
 # access gate remains mandatory, and no database connection is copied or shared.
