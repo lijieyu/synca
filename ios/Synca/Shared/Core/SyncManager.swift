@@ -318,7 +318,8 @@ final class SyncManager: ObservableObject {
         do {
             Task { await refreshSchedule() }
             let existingIDs = Set(messages.map(\.id))
-            let allMessages = try await api.listMessages()
+            let snapshot = try await api.messageSnapshot()
+            let allMessages = snapshot.messages
             let allCategories = try await api.listMessageCategories()
             guard syncState.accepts(ticket) else {
                 if ticket.generation == syncState.generation && manual { updateStatus(.idle) }
@@ -327,7 +328,9 @@ final class SyncManager: ObservableObject {
             if messages != allMessages { messages = allMessages; persistMessages() }
             if categories != allCategories { categories = allCategories; persistCategories() }
             unclearedCount = allMessages.filter { !$0.isCleared && $0.collectedAt == nil && !$0.isDeleted }.count
-            lastSyncTimestamp = allMessages.compactMap(\.updatedAt).max() ?? "1970-01-01T00:00:00.000Z"
+            lastSyncTimestamp = allMessages.reduce(snapshot.checkpoint ?? "1970-01-01T00:00:00.000Z") {
+                max($0, $1.updatedAt)
+            }
             lastRefreshDate = Date()
             normalizeCategorySelections()
             let appendedRemotely = hasCompletedInitialLoad && allMessages.contains { !existingIDs.contains($0.id) && !$0.isDeleted }
@@ -580,7 +583,13 @@ final class SyncManager: ObservableObject {
 
     // MARK: - Send Messages
 
-    func sendText(_ text: String, categoryId: String? = nil, isCollected: Bool? = nil) async -> SendResult {
+    private var textAttempts = TextSendAttempts()
+
+    func composerChanged(scope: String, text: String) {
+        textAttempts.discardEdited(scope: scope, text: text)
+    }
+
+    func sendText(_ text: String, categoryId: String? = nil, isCollected: Bool? = nil, composer: String? = nil) async -> SendResult {
         let scope = deadlineScope, due = draftDeadline
         let reportSent = agendaReceipt(for: scope)
         let targetIsCollected = isCollected ?? showingCollections
@@ -595,16 +604,23 @@ final class SyncManager: ObservableObject {
         let sendGeneration = beginSending()
         defer { endSending(sendGeneration) }
 
+        let origin = composer ?? scope
+        let recognize = !targetIsCollected && autoDeadline
+        let mutation = textAttempts.begin(scope: origin, text: trimmedText, category: targetCategory,
+                                          collected: targetIsCollected, deadline: due, recognize: recognize)
         do {
             let message = try await api.sendTextMessage(
-                text: trimmedText,
+                text: trimmedText, mutationId: mutation,
                 sourceDevice: currentDeviceName(),
                 categoryId: targetCategory,
-                isCollected: targetIsCollected, deadline: due, recognize: !targetIsCollected && autoDeadline
+                isCollected: targetIsCollected, deadline: due, recognize: recognize
             )
             guard operationGeneration == syncState.generation else { return .failed }
-            if !messages.contains(where: { $0.id == message.id }) { messages.append(message) }
-            reportSent(message.id)
+            textAttempts.finish(scope: origin, mutation: mutation)
+            if !message.isDeleted {
+                if !messages.contains(where: { $0.id == message.id }) { messages.append(message) }
+                reportSent(message.id)
+            }
             manualDates[scope] = nil
             unclearedCount = messageIndex.todoCount
             lastRefreshDate = Date()
@@ -930,17 +946,25 @@ final class SyncManager: ObservableObject {
         }
     }
 
-    func deleteMessage(_ id: String) async {
+    func deleteMessage(_ original: SyncaMessage) async {
+        guard original.userId == api.currentUserId, !original.updatedAt.isEmpty else { return }
+        let id = original.id
         let operationGeneration = syncState.generation
         do {
-            try await api.deleteMessage(id: id)
+            try await api.deleteMessage(id: id, expectedUpdatedAt: original.updatedAt)
             guard operationGeneration == syncState.generation else { return }
             messages.removeAll { $0.id == id }
             unclearedCount = messages.filter { !$0.isCleared && $0.collectedAt == nil && !$0.isDeleted }.count
             persistMessages()
         } catch {
             guard operationGeneration == syncState.generation else { return }
-            handleError(error, contextKey: "sync.error_context.delete")
+            if case APIError.textEditConflict = error {
+                _ = await incrementalSync()
+                guard operationGeneration == syncState.generation else { return }
+                showErrorFeedback(String(syncaLocalized: "markdown.task_conflict"))
+            } else {
+                handleError(error, contextKey: "sync.error_context.delete")
+            }
         }
     }
 
@@ -1135,6 +1159,7 @@ final class SyncManager: ObservableObject {
         changingSchedule = false
         schedule = nil
         agendaCategory = nil
+        textAttempts = TextSendAttempts()
         manualDates.removeAll()
         rebuildAgenda()
         fileUploadTask?.cancel()

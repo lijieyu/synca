@@ -1,14 +1,18 @@
 import Foundation
+import CryptoKit
 
 @MainActor
 final class PushTokenManager {
     static let shared = PushTokenManager()
 
     private let cachedTokenKey = "cachedPushDeviceToken"
-    private let uploadedAuthTokenKey = "uploadedPushAuthToken"
+    private let uploadedSessionKey = "uploadedPushSessionFingerprint"
     private let uploadedContextKey = "uploadedPushContext"
 
-    private init() {}
+    private init() {
+        // Previous versions stored a bearer credential here, even after relaunch.
+        UserDefaults.standard.removeObject(forKey: "uploadedPushAuthToken")
+    }
 
     func cacheDeviceToken(_ deviceToken: Data) {
         let token = deviceToken.map { String(format: "%02x", $0) }.joined()
@@ -37,7 +41,8 @@ final class PushTokenManager {
         let mode = APIClient.accountBadgeMode
         let context = "account|\(topic ?? "")|\(env)|\(mode)"
         // Re-register after an environment correction, including existing installations.
-        if UserDefaults.standard.string(forKey: uploadedAuthTokenKey) == authToken,
+        let session = Data(SHA256.hash(data: Data(authToken.utf8)))
+        if UserDefaults.standard.data(forKey: uploadedSessionKey) == session,
            UserDefaults.standard.string(forKey: uploadedContextKey) == context { return }
 
 
@@ -50,7 +55,7 @@ final class PushTokenManager {
             )
             guard APIClient.shared.token == authToken,
                   UserDefaults.standard.string(forKey: cachedTokenKey) == pushToken else { return }
-            UserDefaults.standard.set(authToken, forKey: uploadedAuthTokenKey)
+            UserDefaults.standard.set(session, forKey: uploadedSessionKey)
             UserDefaults.standard.set(context, forKey: uploadedContextKey)
             print("[apns] token uploaded (\(platform), \(env))")
         } catch {
@@ -59,7 +64,7 @@ final class PushTokenManager {
     }
 
     func clearUploadedSessionMarker() {
-        UserDefaults.standard.removeObject(forKey: uploadedAuthTokenKey)
+        UserDefaults.standard.removeObject(forKey: uploadedSessionKey)
         UserDefaults.standard.removeObject(forKey: uploadedContextKey)
     }
 

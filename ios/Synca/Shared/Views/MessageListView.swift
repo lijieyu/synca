@@ -473,7 +473,12 @@ struct MessageListView: View {
                 searchScrollSuppressed = false
             }
         }
-        .onChange(of: inputText) { _ in
+        .onChange(of: inputText) { value in
+            #if os(iOS)
+            if let context = composerContext {
+                syncManager.composerChanged(scope: context, text: value.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
+            #endif
             interruptSearchPositioning()
         }
         .onChange(of: syncManager.isSending) { sending in
@@ -2512,6 +2517,7 @@ struct MessageListView: View {
         let collected = syncManager.showingCollections
         let category = syncManager.compositionCategoryId(activeSendCategoryId)
         if !composition.items.isEmpty {
+            syncManager.composerChanged(scope: context, text: "")
             let attempt = composition.beginSend(text: inputText, categoryId: category, isCollected: collected)
             Task {
                 defer { if session == composerSession { composerSubmitting = false } }
@@ -2530,7 +2536,7 @@ struct MessageListView: View {
             Task {
                 defer { if session == composerSession { composerSubmitting = false } }
                 guard session == composerSession, owner == api.currentUserId, token == api.token else { return }
-                let result = await syncManager.sendText(text, categoryId: category, isCollected: collected)
+                let result = await syncManager.sendText(text, categoryId: category, isCollected: collected, composer: context)
                 guard session == composerSession, result == .sent else { return }
                 if context == composerContext, inputText.trimmingCharacters(in: .whitespacesAndNewlines) == text { inputText = "" }
                 else if var draft = composerDrafts[context], draft.text.trimmingCharacters(in: .whitespacesAndNewlines) == text {
@@ -2834,8 +2840,8 @@ struct MessageListView: View {
                 if let onCompletion { onCompletion() }
                 else { Task { await syncManager.clearMessage(message.id) } }
             },
-            onDelete: {
-                Task { await syncManager.deleteMessage(message.id) }
+            onDelete: { original in
+                Task { await syncManager.deleteMessage(original) }
             },
             onCategoryChange: { categoryId in
                 Task { await syncManager.updateMessageCategory(message.id, categoryId: categoryId) }
@@ -3083,8 +3089,8 @@ private struct TiledCategoryColumn: View {
                                 isUpdatingCompletion: syncManager.completionUpdates.contains(message.id),
                                 onEdit: { onEdit(message) },
                                 onClear: { Task { await syncManager.clearMessage(message.id) } },
-                                onDelete: {
-                                    Task { await syncManager.deleteMessage(message.id) }
+                                onDelete: { original in
+                                    Task { await syncManager.deleteMessage(original) }
                                 },
                                 onCategoryChange: { categoryId in
                                     Task { await syncManager.updateMessageCategory(message.id, categoryId: categoryId) }
@@ -3118,8 +3124,8 @@ private struct TiledCategoryColumn: View {
                                 onClear: {
                                     Task { await syncManager.clearMessage(message.id) }
                                 },
-                                onDelete: {
-                                    Task { await syncManager.deleteMessage(message.id) }
+                                onDelete: { original in
+                                    Task { await syncManager.deleteMessage(original) }
                                 },
                                 onCategoryChange: { categoryId in
                                     Task { await syncManager.updateMessageCategory(message.id, categoryId: categoryId) }
@@ -4393,8 +4399,8 @@ extension View {
         self.fullScreenCover(item: item) { msg in
             let allImages = syncManager.imageMessages
             let initialIndex = allImages.firstIndex(where: { $0.id == msg.id }) ?? 0
-            ImagePreviewView(messages: allImages, initialIndex: initialIndex) { deletedId in
-                Task { await syncManager.deleteMessage(deletedId) }
+            ImagePreviewView(messages: allImages, initialIndex: initialIndex) { original in
+                Task { await syncManager.deleteMessage(original) }
             }
             .syncaPreferences()
         }
@@ -4402,8 +4408,8 @@ extension View {
         self.sheet(item: item) { msg in
             let allImages = syncManager.imageMessages
             let initialIndex = allImages.firstIndex(where: { $0.id == msg.id }) ?? 0
-            ImagePreviewView(messages: allImages, initialIndex: initialIndex) { deletedId in
-                Task { await syncManager.deleteMessage(deletedId) }
+            ImagePreviewView(messages: allImages, initialIndex: initialIndex) { original in
+                Task { await syncManager.deleteMessage(original) }
             }
             .frame(minWidth: 800, minHeight: 600)
             .syncaPreferences()

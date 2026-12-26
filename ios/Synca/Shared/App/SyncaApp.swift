@@ -18,6 +18,10 @@ struct SyncaApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .onAppear { api.retrySignOuts() }
+                .onChange(of: scenePhase) { phase in
+                    if phase == .active { api.retrySignOuts() }
+                }
                 .environmentObject(api)
                 .environmentObject(syncManager)
                 .environmentObject(accessManager)

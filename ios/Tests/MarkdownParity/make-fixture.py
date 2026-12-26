@@ -65,7 +65,7 @@ struct MarkdownFixtureView: View {
             else {
                 ScrollView {
                     if let message = sync.messages.first {
-                        MessageBubbleView(message: message, categories: [], onEdit: { editing = true }, onClear: {}, onDelete: {}, onCategoryChange: nil, onImageTap: {}, onImageLoaded: {}, textExpansion: $expanded)
+                        MessageBubbleView(message: message, categories: [], onEdit: { editing = true }, onClear: {}, onDelete: { _ in }, onCategoryChange: nil, onImageTap: {}, onImageLoaded: {}, textExpansion: $expanded)
                     }
                 }
             }
