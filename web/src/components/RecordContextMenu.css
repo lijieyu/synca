@@ -19,6 +19,7 @@
 
 .record-context-menu button > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .record-context-menu button > svg { flex: none; }
+.record-context-menu kbd { color: var(--text-secondary); font: inherit; font-size: 12px; white-space: nowrap; }
 .record-context-menu button:disabled { opacity: .45; background: transparent; cursor: default; }
 .record-context-menu button:enabled:focus-visible {
   background: color-mix(in srgb, var(--text-main) 14%, transparent);

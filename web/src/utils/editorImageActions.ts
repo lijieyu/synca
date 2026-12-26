@@ -1,4 +1,12 @@
 import type {Transaction} from '@tiptap/pm/state';
+import type {EditorView} from '@tiptap/pm/view';
+import {closeHistory} from '@tiptap/pm/history';
+
+export function removeEditorImage(view:EditorView,position:number|undefined){
+ if(position===undefined||!view.editable)return;
+ const tr=deleteOwnedImage(closeHistory(view.state.tr),position);
+ if(tr){view.dispatch(tr);view.dispatch(closeHistory(view.state.tr));view.focus();}
+}
 
 /** Delete one image in one history step; empty table cells retain their required paragraph. */
 export function deleteOwnedImage(tr:Transaction,position:number):Transaction|null {

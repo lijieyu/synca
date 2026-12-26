@@ -62,38 +62,50 @@ enum ImageCache {
         return decoded.values.object(forKey: thumbnailKey(url, authorizationToken, maximumPixelSize, cache.generation))
     }
 
-    private static func thumbnailKey(_ url: URL, _ token: String?, _ size: Int, _ generation: UInt64) -> NSString {
-        "\(cacheKey(for: url, authorizationToken: token))-\(size)-\(generation)" as NSString
+    private static func thumbnailKey(_ url: URL, _ token: String?, _ size: Int, _ generation: UInt64, pixelCount: Int? = nil) -> NSString {
+        let budget = pixelCount.map { "-\($0)" } ?? ""
+        return "\(cacheKey(for: url, authorizationToken: token))-\(size)-\(generation)\(budget)" as NSString
     }
 
-    static func thumbnail(for url: URL, authorizationToken: String?, maximumPixelSize: Int) async throws -> CGImage {
+    static func thumbnail(for url: URL, authorizationToken: String?, maximumPixelSize: Int,
+                          maximumPixelCount: Int? = nil) async throws -> CGImage {
         let session = try await APIClient.shared.attachmentSession(for: url)
         guard authorizationToken == (await APIClient.shared.token) else { throw CancellationError() }
         try Task.checkCancellation()
-        if let image = cachedThumbnail(for: url, authorizationToken: authorizationToken, maximumPixelSize: maximumPixelSize) {
+        let generation = cache.generation
+        let key = thumbnailKey(url, authorizationToken, maximumPixelSize, generation, pixelCount: maximumPixelCount)
+        if let image = decoded.values.object(forKey: key) {
             guard await APIClient.shared.isCurrentSession(session) else { throw CancellationError() }
             return image
         }
-        let generation = cache.generation
         let data = try await loadData(for: url, authorizationToken: authorizationToken)
         try Task.checkCancellation()
-        let image = try thumbnail(from: data, maximumPixelSize: maximumPixelSize)
+        let image = try thumbnail(from: data, maximumPixelSize: maximumPixelSize, maximumPixelCount: maximumPixelCount)
         guard await APIClient.shared.isCurrentSession(session) else { throw CancellationError() }
         if generation == cache.generation {
-            decoded.values.setObject(image, forKey: thumbnailKey(url, authorizationToken, maximumPixelSize, generation),
-                                     cost: image.bytesPerRow * image.height)
+            decoded.values.setObject(image, forKey: key, cost: image.bytesPerRow * image.height)
         }
         return image
     }
 
-    static func thumbnail(from data: Data, maximumPixelSize: Int) throws -> CGImage {
-        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
-              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceShouldCacheImmediately: true,
-                kCGImageSourceThumbnailMaxPixelSize: maximumPixelSize,
-              ] as CFDictionary) else { throw URLError(.cannotDecodeContentData) }
+    static func thumbnail(from data: Data, maximumPixelSize: Int, maximumPixelCount: Int? = nil) throws -> CGImage {
+        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary)
+        else { throw URLError(.cannotDecodeContentData) }
+        var edge = maximumPixelSize
+        if let maximumPixelCount {
+            // Budget decoded pixels, so a tall screenshot can keep a readable width.
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+            let width = properties?[kCGImagePropertyPixelWidth] as? Int ?? 0
+            let height = properties?[kCGImagePropertyPixelHeight] as? Int ?? 0
+            let aspect = min(width, height) > 0 ? Double(max(width, height)) / Double(min(width, height)) : 1
+            edge = Int(min(Double(edge), sqrt(Double(max(1, maximumPixelCount)) * aspect)))
+        }
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: edge,
+        ] as CFDictionary) else { throw URLError(.cannotDecodeContentData) }
         return image
     }
 

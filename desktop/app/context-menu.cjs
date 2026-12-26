@@ -122,6 +122,10 @@ function installContextMenus(window, ses, handle, getSession, getDirectory, cfg,
   // The same trusted-main-frame guard as native menus applies to button copies.
   // Keep browser clipboard/read permissions denied; expose only this write action.
   handle('copy-record', copyRecord)
+  handle('paste-into-note', () => {
+    if (!getSession() || !window.isFocused() || !page.isFocused()) throw Error('Inactive note window')
+    page.paste()
+  })
   // Business menus render in React on every platform. Keep file-system actions behind
   // the same main-frame, signed-in, same-origin and current-session validation.
   handle('attachment-action', (action, attachment) => {

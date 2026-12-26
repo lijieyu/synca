@@ -1,5 +1,6 @@
 import {FormatToolbar} from './FormatToolbar';
 import {NoteStatistics} from './NoteStatistics';
+import {NoteContextMenu} from './NoteContextMenu';
 import {createPortal} from 'react-dom';
 import {imageRowDrop} from '../utils/imageDropTarget';
 import {forwardRef,useEffect,useLayoutEffect,useImperativeHandle,useRef,useState} from 'react';
@@ -17,7 +18,7 @@ import {imageInsertion} from '../utils/imageGeometry';
 import {searchOverlayTop} from '../utils/searchOverlayPlacement';
 import {useTranslation} from 'react-i18next';
 import {GripVertical,Trash2} from 'lucide-react';
-import {deleteOwnedImage} from '../utils/editorImageActions';
+import {removeEditorImage} from '../utils/editorImageActions';
 import {closeHistory} from '@tiptap/pm/history';
 import {NotePlaceholder,isBlankNote} from '../markdown/notePlaceholder';
 
@@ -74,6 +75,7 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
  const suppressImageClick=useRef(false);
  const uploads=useRef(new Set<{pos:number}>());
  const fileInput=useRef<HTMLInputElement>(null);
+ const linkDialog=useRef<()=>void>(null);
  const lastFocusRequest=useRef(0);
  const surface=useRef<HTMLDivElement>(null);
  const clearDrop=()=>{if(dropIndicator.current)dropIndicator.current.style.visibility='hidden';};
@@ -90,11 +92,7 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
   indicator.dataset.mode=target.mode;
  };
  function ImageView({node,getPos,editor}:NodeViewProps){
-  const remove=()=>{
-   const from=getPos();if(from===undefined||!editor.isEditable)return;
-   const tr=deleteOwnedImage(closeHistory(editor.state.tr),from);
-   if(tr){editor.view.dispatch(tr);editor.view.dispatch(closeHistory(editor.state.tr));editor.view.focus();}
-  };
+  const remove=()=>removeEditorImage(editor.view,getPos());
   const dragHandle=<button type="button" className="image-drag-handle" draggable={false} disabled={!editor.isEditable} aria-label={t('scratch.image_drag')} title={t('scratch.image_drag')} onKeyDown={event=>{
    if(!event.altKey||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))return;
    event.preventDefault();event.stopPropagation();const from=getPos();if(from===undefined)return;
@@ -103,7 +101,7 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
   }}><GripVertical size={16}/></button>;
   const deleteButton=<button type="button" className="image-delete-button" disabled={!editor.isEditable} aria-label={t('scratch.image_delete')} title={t('scratch.image_delete')} onPointerDown={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation();remove();}}><Trash2 size={16}/></button>;
   return <NodeViewWrapper as="div" data-scratch-image="" draggable={false} onDragStartCapture={(event:React.DragEvent)=>event.preventDefault()} onPointerDownCapture={(event:React.PointerEvent)=>{
-   if(event.button!==0||event.pointerType==='touch'||!editor.isEditable||!(event.target instanceof Element)||!event.target.closest('.image-drag-handle,.markdown-owned-image'))return;
+   if(event.button!==0||event.ctrlKey||event.pointerType==='touch'||!editor.isEditable||!(event.target instanceof Element)||!event.target.closest('.image-drag-handle,.markdown-owned-image'))return;
    const from=getPos();if(from===undefined)return;
    const image=event.currentTarget.querySelector('img');if(!image)return;
    event.preventDefault();event.stopPropagation();finishDrag(false);dragged.current=from;
@@ -332,9 +330,10 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
  },[editor]);
  return <div ref={surface} className={`scratch-editor-surface${props.showStatistics?' scratch-editor-with-statistics':''}`}>
   {createPortal(<div ref={dropIndicator} className="scratch-image-drop-indicator" aria-hidden="true"/>,document.body)}
-  {props.formatHost&&editor&&createPortal(<FormatToolbar host={props.formatHost} editor={editor} disabled={props.disabled}/>,props.formatHost)}
+  {props.formatHost&&editor&&createPortal(<FormatToolbar host={props.formatHost} editor={editor} disabled={props.disabled} linkDialog={linkDialog}/>,props.formatHost)}
   {props.showFormats&&editor&&<FormatToolbar editor={editor} disabled={props.disabled}/>}
   <EditorContent editor={editor}/>
+  {!props.record&&!props.disabled&&editor&&<NoteContextMenu editor={editor} surface={surface} chooseImage={()=>fileInput.current?.click()} linkDialog={linkDialog}/>}
   {props.showStatistics&&!props.disabled&&editor&&<NoteStatistics editor={editor}/>}
   {!props.record&&<input ref={fileInput} type="file" accept="image/*" multiple hidden onChange={event=>{void upload([...event.target.files??[]]);event.target.value='';}}/>}
  </div>;

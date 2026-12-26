@@ -31,6 +31,7 @@ type Preferences = { scheduleBadge?:boolean; ask: boolean; directory: string };
 export interface RecordMenuItem {
   id: string;
   label: string;
+  shortcut?: string;
   enabled?: boolean;
   disabledReason?: string;
   options?: {id: string; label: string; checked: boolean; color?: import('../api/client').MessageCategoryColor; colorHex?: string | null}[];
@@ -57,6 +58,7 @@ declare global {
       updateState?: () => Promise<import('./UpdateNotice').UpdateState>;
       updateAction?: (action: 'check' | 'download' | 'install') => Promise<import('./UpdateNotice').UpdateState>;
       nativeAttachmentSave?: boolean;
+      pasteIntoNote?: () => Promise<void>;
       readCachedImage?: (url:string, expiresAt?:string|null) => Promise<{bytes:Uint8Array;type:string}>;
       invalidateCachedImage?: (url:string) => Promise<void>;
       attachmentAction?: (action: 'save' | 'preview' | 'saveAs' | 'reveal', attachment: NonNullable<RecordMenuOptions['attachment']>) => Promise<void>;
