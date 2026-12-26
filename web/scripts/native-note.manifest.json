@@ -10,7 +10,7 @@
     "web/src/markdown/listIndent.ts": "e11953c684b8a4f5c8338940b622312c5c3ec650828ef3184dd7003a33f8ef0f",
     "web/src/markdown/parse.ts": "affce85295ff2927c7837b4919597a2f88b02c9f8df30af46106dab4d5599fb7",
     "web/src/native-note/editor.ts": "517d17de404d0944e0c285906dcba001bb41fa6ac8f72ccaabd8e7a48b588fa4",
-    "web/src/utils/editorImageActions.ts": "d22f82a535be66cc77a28fa062e9fc84f67d083305d5799e4de495675455124a",
+    "web/src/utils/editorImageActions.ts": "d0fd00f3248262f06b6cabe11f2cd172c295cc2627c30f41585db2e03c1d67bc",
     "web/src/utils/imageDropTarget.ts": "56943fa30569237bbc53e12f3ace64d316fc5f3b5ad3117b643c92f81696c213",
     "web/src/utils/imageGeometry.ts": "4c555430d876e99e956561ab1af3f55300a59454fd2c6bceab1eb6487ebfbd44",
     "web/src/utils/messageSearch.ts": "d0048966bae746d587587106dc54f990c772cbfcfbd248797301ab76e627bffb",
