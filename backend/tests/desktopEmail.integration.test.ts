@@ -73,7 +73,7 @@ it.skipIf(!enabled || !process.env.SYNCA_ELECTRON_BINARY)('packaged Electron use
    const ses=session.defaultSession,original=ses.fetch.bind(ses);
    ses.fetch=async(input:any,options:any)=>{
     const url=new URL(typeof input==='string'?input:input.url);
-    if(url.origin===config.home && /^\/(auth|me|messages|message-categories)(\/|$)/.test(url.pathname)){
+    if(url.origin===config.home && /^\/(auth|me|messages|message-categories|sync)(\/|$)/.test(url.pathname)){
      const init=typeof input==='string'?options:{method:input.method,headers:input.headers,body:['GET','HEAD'].includes(input.method)?undefined:await input.arrayBuffer()};
      // Only the smoke harness forwards to a private fixture. Browser network allowlists remain active.
      return await fetch(config.local+url.pathname+url.search,{...init,redirect:'error'});
@@ -84,7 +84,7 @@ it.skipIf(!enabled || !process.env.SYNCA_ELECTRON_BINARY)('packaged Electron use
   await page.context().route('**/*',async(route:any)=>{
    const url=new URL(route.request().url());
    if(url.origin!==expectedHome)return route.abort();
-   if(/^\/(auth|me|messages|message-categories)(\/|$)/.test(url.pathname))return route.fulfill({response:await route.fetch({url:origin+url.pathname+url.search,maxRedirects:0})});
+   if(/^\/(auth|me|messages|message-categories|sync)(\/|$)/.test(url.pathname))return route.fulfill({response:await route.fetch({url:origin+url.pathname+url.search,maxRedirects:0})});
    return route.continue();
   });
   await page.reload();
@@ -106,5 +106,12 @@ it.skipIf(!enabled || !process.env.SYNCA_ELECTRON_BINARY)('packaged Electron use
   await fs.mkdir('/tmp/synca-email-real-api',{recursive:true});await page.screenshot({path:'/tmp/synca-email-real-api/electron-help.png'});
   await page.locator('input.auth-code').fill(vi.mocked(sendVerificationEmail).mock.calls.at(-1)![0].code);await page.locator('.email-verification form button').click();await page.locator('.account-entry').waitFor();
   const token=await page.evaluate(()=>localStorage.getItem('authToken'));expect(await db.selectFrom('sessions').select('user_id').where('token','=',token!).executeTakeFirst()).toBeTruthy();
+  await page.locator('.account-entry').click();
+  await page.getByRole('menuitem',{name:/退出登录|登出|Sign Out|Log Out/i}).click();
+  await page.locator('.logout-confirm-modal .modal-btn-destructive').click();
+  await vi.waitFor(async()=>{
+   expect(await page.evaluate(()=>localStorage.getItem('authToken'))).toBeNull();
+   expect(await db.selectFrom('sessions').select('user_id').where('token','=',token!).executeTakeFirst()).toBeUndefined();
+  },{timeout:8000});
  }finally{await desktop.close();await fs.rm(profile,{recursive:true,force:true});if(previewProfile&&path.basename(previewProfile)==='Synca Electron Preview-smoke-'+profileTag)await fs.rm(previewProfile,{recursive:true,force:true});}
 },60_000);

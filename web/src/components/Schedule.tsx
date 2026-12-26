@@ -1,3 +1,4 @@
+import { scheduleWrites } from '../utils/scheduleWrites';
 import { SettingsSelect } from './SettingsSelect';
 import { DeadlineCalendar } from './DeadlineCalendar';
 import { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
@@ -106,6 +107,8 @@ export function agendaRows(rows: SyncaMessage[], c: Schedule, now: string) {
 }
 export function useSchedule(token: string | null | undefined, account?: string | null) {
   const cache = account ? 'synca.calendar.' + account : null;
+  const [c, set] = useState<Schedule>();
+  const [now, tick] = useState('');
   const remember = useCallback(
     (data: Schedule) => {
       if (cache)
@@ -119,12 +122,12 @@ export function useSchedule(token: string | null | undefined, account?: string |
     },
     [cache],
   );
-  const [c, set] = useState<Schedule>();
-  const [now, tick] = useState('');
-  const seq = useRef(0),
-    saving = useRef(false);
+  const seq = useRef(0);
+  const writes = useRef<ReturnType<typeof scheduleWrites<Prefs, Schedule>> | null>(null);
+  const [pending, setPending] = useState<Partial<Prefs>>({});
+  const [error, setError] = useState(false);
   const refresh = useCallback(async () => {
-    if (!token || saving.current) return;
+    if (!token || writes.current?.busy) return;
     const id = ++seq.current;
     try {
       let data = await api.schedule();
@@ -149,9 +152,14 @@ export function useSchedule(token: string | null | undefined, account?: string |
   }, [token, remember, cache]);
   useEffect(() => {
     set(undefined);
-    saving.current = false;
+    setPending({});
     setError(false);
     if (!token) return;
+    writes.current = scheduleWrites<Prefs, Schedule>(
+      patch => api.schedule(patch),
+      remember,
+      (patch, failed) => { setPending(patch); setError(failed); },
+    );
     try {
       const data = cache && JSON.parse(localStorage.getItem(cache) ?? 'null');
       if (
@@ -169,6 +177,8 @@ export function useSchedule(token: string | null | undefined, account?: string |
     window.addEventListener('focus', refresh);
     return () => {
       seq.current++;
+      writes.current?.cancel();
+      writes.current = null;
       window.removeEventListener('focus', refresh);
     };
   }, [refresh, token, cache, remember]);
@@ -185,25 +195,12 @@ export function useSchedule(token: string | null | undefined, account?: string |
     }, 15000);
     return () => clearInterval(id);
   }, [c, refresh, token]);
-  const [error, setError] = useState(false);
-  async function change(patch: Partial<Prefs>) {
-    if (saving.current) return;
-    const id = ++seq.current;
-    saving.current = true;
-    setError(false);
-    try {
-      const next = await api.schedule(patch);
-      if (id === seq.current) {
-        remember(next);
-        setError(false);
-      }
-    } catch {
-      if (id === seq.current) setError(true);
-    } finally {
-      if (id === seq.current) saving.current = false;
-    }
+  function change(patch: Partial<Prefs>) {
+    seq.current++;
+    return writes.current?.change(patch);
   }
-  return { c, now, refresh, change, error };
+  const visible = c && Object.keys(pending).length ? { ...c, ...pending } : c;
+  return { c: visible, now, refresh, change, error };
 }
 export const ScheduleContext = createContext<ReturnType<typeof useSchedule> | null>(null);
 export function ScheduleSettings({ pro, onUpgrade }: { onUpgrade: () => void; pro?: boolean }) {

@@ -1,12 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {ScratchSyncCoordinator, ScratchFailureWindow, editedScratchDraft, type ScratchSyncState} from '../src/utils/scratchSync.ts';
-import {acceptedDraft,remoteDraft,type ScratchDraft} from '../src/utils/scratchpad.ts';
+import {acceptedDraft,remoteDraft,mergedConflictDraft,type ScratchDraft,type ScratchDocument} from '../src/utils/scratchpad.ts';
 
 function fixture() {
  const state:ScratchSyncState={draft:{content:'base',revision:1,dirty:false,updatedAt:'2026-11-29T01:00:00Z'},active:true,visible:true,composing:false,blocked:false,valid:true,localSaved:true};
  let revision=1,body='base',versionCalls=0,bodyCalls=0;const saves:string[]=[],feedback:string[]=[];
- const io={state:()=>state,version:async()=>{versionCalls++;return{revision,updatedAt:'2026-11-29T01:00:00Z'};},read:async()=>{bodyCalls++;return{content:body,revision};},save:async(draft:ScratchDraft)=>{saves.push(draft.content);body=draft.content;return{content:body,revision:++revision,updatedAt:'2026-11-29T02:00:00Z'};},accept:(sent:string,remote:ScratchDraft)=>{state.draft=acceptedDraft(state.draft,sent,remote);},receive:(remote:ScratchDraft)=>{state.draft=remoteDraft(state.draft,remote);},failure:()=>false,success:()=>{},feedback:(result:string)=>{feedback.push(result);}};
+ const io={state:()=>state,reconcile:(remote:ScratchDocument)=>{const result=mergedConflictDraft(state.draft,remote);if(result)state.draft=result;return !!result;},persist:(draft:ScratchDraft)=>{state.draft=draft;},version:async()=>{versionCalls++;return{revision,updatedAt:'2026-11-29T01:00:00Z'};},read:async()=>{bodyCalls++;return{content:body,revision};},save:async(draft:ScratchDraft)=>{saves.push(draft.content);body=draft.content;return{content:body,revision:++revision,updatedAt:'2026-11-29T02:00:00Z'};},accept:(sent:string,remote:ScratchDraft)=>{state.draft=acceptedDraft(state.draft,sent,remote);},receive:(remote:ScratchDraft)=>{state.draft=remoteDraft(state.draft,remote);},failure:()=>false,success:()=>{},feedback:(result:string)=>{feedback.push(result);}};
  const sync=new ScratchSyncCoordinator(io);
  return {state,io,sync,saves,feedback,remote:(content:string)=>{body=content;revision++;},counts:()=>({versionCalls,bodyCalls})};
 }
@@ -66,4 +66,38 @@ test('account replacement during upload cannot apply old response or show succes
  const f=fixture();f.state.draft={...f.state.draft,content:'private draft',dirty:true};const save=f.io.save;
  f.io.save=async draft=>{const remote=await save(draft);f.state.valid=false;return remote;};await f.sync.request(true);
  assert.equal(f.state.draft.revision,1);assert.equal(f.state.draft.dirty,true);assert.deepEqual(f.feedback,[]);
+});
+
+test('a lost save response cannot erase a later undo, including after a restart',async()=>{
+ const f=fixture();
+ f.state.draft=editedScratchDraft(f.state.draft,'baseX');
+ f.io.save=async()=>{
+  f.state.draft=editedScratchDraft(f.state.draft,'base');
+  throw new Error('lost acknowledgement');
+ };
+ await f.sync.request();
+ const recovered=JSON.parse(JSON.stringify(f.state.draft));
+ assert.equal(recovered.dirty,true);
+ assert.equal(recovered.uncertainWrite?.content,'baseX');
+ assert.ok(recovered.uncertainWrite?.mutationId);
+ const merged=mergedConflictDraft(recovered,{revision:2,content:'baseX'});
+ assert.equal(merged?.content,'base');
+ assert.equal(merged?.baseContent,'baseX');
+ assert.equal(merged?.dirty,true);
+ assert.equal(merged?.uncertainWrite,undefined);
+ assert.equal(mergedConflictDraft(recovered,{revision:3,content:'other device'}),null);
+});
+test('an unchanged retry reuses the mutation ID, successful save clears it',async()=>{
+ const f=fixture(), attempts:ScratchDraft[]=[];
+ f.state.draft=editedScratchDraft(f.state.draft,'new');
+ f.io.save=async draft=>{
+  attempts.push(draft);
+  if(attempts.length===1)throw Error('lost');
+  return {content:draft.content,revision:2};
+ };
+ await f.sync.request();await f.sync.request();
+ assert.ok(attempts[0].uncertainWrite?.mutationId);
+ assert.equal(attempts[0].uncertainWrite?.mutationId,attempts[1].uncertainWrite?.mutationId);
+ assert.equal(f.state.draft.uncertainWrite,undefined);
+ assert.equal(f.state.draft.dirty,false);
 });

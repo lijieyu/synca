@@ -67,9 +67,9 @@
 @@ -300,13 +304,13 @@
    }
 
-   async listMessages(_allowOffline = false): Promise<{ messages: SyncaMessage[] }> {
--    const value=await this.fetch<{ messages: SyncaMessage[] }>('/messages');
-+    const value=await cachedList('messages', () => this.fetch<{ messages: SyncaMessage[] }>('/messages'), _allowOffline);
+   async listMessages(_allowOffline = false): Promise<MessageSnapshot> {
+-    const value=await this.messageSnapshot();
++    const value=await cachedList('messages', () => this.messageSnapshot(), _allowOffline);
      if (value.messages.some(record => record.composedImageIds?.length)) this.markdownImageIndex=null;
      return value;
    }

@@ -5,7 +5,9 @@ export type ScratchCopySummary = Omit<ScratchCopy,'content'>;
 export interface UnusedScratchImage {id:string;createdAt:string;size:number|null;cleanupAfter:string|null}
 import type {Schedule,Prefs} from '../components/Schedule';
 export interface SyncState { messages: string; categories: string; access: string; latestMessage: string | null; count: number }
-import { saveDownload } from '../utils/downloads';
+import { mergeMessageChanges, nextMessageCheckpoint } from '../utils/messageSync.ts';
+import { imageDownloadPool } from './imageDownloads.ts';
+import { saveDownload } from '../utils/downloads.ts';
 export class SessionExpiredError extends Error {}
 export class AuthError extends Error {
   readonly code: string;
@@ -22,6 +24,9 @@ export class MessageEditError extends Error {
 
 const BASE_URL = '';
 const ATTACHMENT_CACHE_NAME = 'synca-attachment-cache-v1';
+
+type MessageSnapshot = { messages: SyncaMessage[]; checkpoint?: string };
+type MessagePage = MessageSnapshot & { nextCursor?: string };
 
 export interface SyncaMessage {
   deadline?:string|null;
@@ -157,7 +162,8 @@ class APIClient {
     };
   }
 
-  private readonly imageDownloads = new Map<string,{controller:AbortController;promise:Promise<Blob>;users:number}>();
+  private readonly acquireImageSlot = imageDownloadPool();
+  private readonly imageDownloads = new Map<string,{url:string;controller:AbortController;promise:Promise<Blob>;users:number}>();
   private readonly imageCache = new Map<string, { blob: Blob; expiresAt: number; objectURL?: string }>();
   private uploadedImage: { url: string; blob: Blob; expiresAt: number; objectURL?: string } | null = null;
   private sessionVersion = 0;
@@ -305,8 +311,40 @@ class APIClient {
     }, true);
   }
 
-  async listMessages(_allowOffline = false): Promise<{ messages: SyncaMessage[] }> {
-    const value=await this.fetch<{ messages: SyncaMessage[] }>('/messages');
+  // Never publish or persist a partial feed. A final delta includes deletions and
+  // edits that happened while the initial pages were in flight.
+  private async messageSnapshot(): Promise<MessageSnapshot> {
+    const token = this.token, version = this.sessionVersion;
+    const load = async (query: string) => {
+      if (this.sessionVersion !== version) throw new DOMException('Session changed','AbortError');
+      return this.fetch<MessagePage>('/messages?' + query, {cache:'no-store'}, false, token);
+    };
+    const page = 'pageSize=500';
+    const first = await load(page);
+    if (first.nextCursor === undefined) return first;
+    const { checkpoint } = first;
+    if (!checkpoint || !Number.isFinite(Date.parse(checkpoint))) throw new Error('Invalid message checkpoint');
+    const messages = first.messages;
+    let cursor: string | undefined = first.nextCursor;
+    const seen = new Set<string>();
+    while (cursor !== undefined) {
+      if (!cursor || seen.has(cursor)) throw new Error('Invalid message cursor');
+      seen.add(cursor);
+      const next = await load(page + '&cursor=' + encodeURIComponent(cursor));
+      if (next.checkpoint === undefined && next.nextCursor === undefined) return next; // Rolled back to a legacy server.
+      if (next.checkpoint !== checkpoint) throw new Error('Message checkpoint changed');
+      messages.push(...next.messages);
+      cursor = next.nextCursor;
+    }
+    const changes = await load('since=' + encodeURIComponent(checkpoint));
+    return {
+      messages: mergeMessageChanges(messages, changes.messages),
+      checkpoint: nextMessageCheckpoint(checkpoint, changes.messages),
+    };
+  }
+
+  async listMessages(_allowOffline = false): Promise<MessageSnapshot> {
+    const value=await this.messageSnapshot();
     if (value.messages.some(record => record.composedImageIds?.length)) this.markdownImageIndex=null;
     return value;
   }
@@ -347,7 +385,7 @@ class APIClient {
   setDeadline(m:SyncaMessage,deadline:string|null){
     return this.fetch<SyncaMessage>('/messages/'+m.id+'/deadline',{method:'PATCH',body:JSON.stringify({expectedUpdatedAt:m.updatedAt,deadline})});
   }
-  async sendTextMessage(text: string, categoryId?: string | null, isCollected = false, ownerToken?: string | null, due?:Pick<UploadOptions,"deadline"|"recognizeDeadline">): Promise<SyncaMessage> {
+  async sendTextMessage(text: string, categoryId?: string | null, isCollected = false, ownerToken?: string | null, due?:Pick<UploadOptions,"deadline"|"recognizeDeadline"> & {mutationId:string}): Promise<SyncaMessage> {
     return this.fetch<SyncaMessage>('/messages', {
       method: 'POST',
       body: JSON.stringify({ ...due,textContent: text, sourceDevice: this.sourceDevice, categoryId: categoryId ?? null, isCollected }),
@@ -377,12 +415,33 @@ class APIClient {
     return this.fetch(`/scratchpad/unused-images/${encodeURIComponent(id)}`,{method:'PUT',headers:this.scratchHeaders(account),body:JSON.stringify({scheduled})});
   }
   deleteScratchCopy(account:string,id:string):Promise<unknown> {return this.fetch(`/scratchpad/conflicts/${id}`,{method:'DELETE',headers:this.scratchHeaders(account)});}
-  private markdownImageIndex: {account:string;token:string;version:number;expiresAt:number;images?:SyncaMessage[];pending:Promise<{images:SyncaMessage[]}>} | null = null;
+  // Follow the accepted account snapshot, never a category/filter or a lone delta.
+  private recordImages = new Map<string, string | undefined>();
+  syncRecordImages(token: string, records: SyncaMessage[]) {
+    if (!token || token !== this.token) return;
+    this.ensureImageCacheSession(token);
+    const next = new Map<string, string | undefined>();
+    const index = this.markdownImageIndex;
+    const images = index?.token === token && index.account === localStorage.getItem('userId') ? index.images : undefined;
+    for (const row of records) {
+      if (row.isDeleted || row.attachmentExpired) continue;
+      if (row.imageUrl) next.set(row.id.toLowerCase(), row.imageUrl);
+      for (const id of row.composedImageIds ?? []) {
+        const key = id.toLowerCase();
+        next.set(key, this.recordImages.get(key) ?? images?.get(key)?.imageUrl ?? undefined);
+      }
+    }
+    for (const [id, url] of this.recordImages) {
+      if (url && next.get(id) !== url) this.invalidateImageSource(url);
+    }
+    this.recordImages = next;
+  }
+  private markdownImageIndex: {account:string;token:string;version:number;expiresAt:number;images?:Map<string,SyncaMessage>;pending:Promise<Map<string,SyncaMessage>>} | null = null;
   invalidateMarkdownImageIndex(account:string){if(account===localStorage.getItem('userId'))this.markdownImageIndex=null;}
   cachedMarkdownImageAsset(account:string,id:string):SyncaMessage|undefined {
     const entry=this.markdownImageIndex;
     if(!entry||entry.account!==account||account!==localStorage.getItem('userId')||entry.token!==this.token||entry.version!==this.sessionVersion)return undefined;
-    return entry.images?.find(asset=>asset.id.toLowerCase()===id.toLowerCase());
+    return entry.images?.get(id.toLowerCase());
   }
   /** A single session-scoped index serves all Markdown rows; arbitrary source URLs are never fetched. */
   async markdownImageAsset(account:string,id:string):Promise<SyncaMessage|null> {
@@ -391,18 +450,27 @@ class APIClient {
     let entry=this.markdownImageIndex;
     if(!entry||entry.account!==account||entry.token!==token||entry.version!==version||entry.expiresAt<=Date.now()){
       const previous = entry?.account===account && entry.token===token && entry.version===version ? entry.images : undefined;
-      entry={account,token,version,images:previous,expiresAt:Date.now()+30_000,pending:this.getScratchImages(account)};
+      entry={account,token,version,images:previous,expiresAt:Date.now()+30_000,pending:this.getScratchImages(account).then(({images})=>
+        new Map(images.map(image=>[image.id.toLowerCase(),image])))};
       this.markdownImageIndex=entry;
     }
     try {
-      const {images}=await entry.pending;
+      const images=await entry.pending;
       if(token!==this.token||version!==this.sessionVersion||account!==localStorage.getItem('userId'))throw new DOMException('Session changed','AbortError');
       entry.images=images;
-      return images.find(asset=>asset.id.toLowerCase()===id.toLowerCase())??null;
+      const key=id.toLowerCase(), asset=images.get(key);
+      if (asset?.imageUrl && this.recordImages.has(key)) this.recordImages.set(key,asset.imageUrl);
+      return asset??null;
     }catch(error){if(this.markdownImageIndex===entry)this.markdownImageIndex=null;throw error;}
   }
   getScratchImages(account:string):Promise<{images:SyncaMessage[]}> {return this.fetch('/scratchpad/images',{headers:this.scratchHeaders(account)});}
-  deleteScratchImage(account:string,id:string):Promise<unknown> {this.markdownImageIndex=null;return this.fetch(`/scratchpad/images/${id}`,{method:'DELETE',headers:this.scratchHeaders(account)});}
+  async deleteScratchImage(account:string,id:string):Promise<unknown> {
+    const asset=this.cachedMarkdownImageAsset(account,id);
+    const result=await this.fetch(`/scratchpad/images/${id}`,{method:'DELETE',headers:this.scratchHeaders(account)});
+    if (asset?.imageUrl) this.invalidateImageSource(asset.imageUrl);
+    this.markdownImageIndex=null;
+    return result;
+  }
   async uploadScratchImage(account:string,file:File):Promise<SyncaMessage> {
     this.markdownImageIndex=null;
     const data=new FormData();data.append('image',file);
@@ -461,6 +529,7 @@ class APIClient {
   }
 
   private clearImageSources() {
+    this.recordImages.clear();
     for (const key of this.imageCache.keys()) this.evictImage(key);
     if (this.uploadedImage?.objectURL) URL.revokeObjectURL(this.uploadedImage.objectURL);
     this.uploadedImage = null;
@@ -489,6 +558,11 @@ class APIClient {
     if(!this.token)return;this.ensureImageCacheSession(this.token);
     let target:URL;try{target=new URL(url,window.location.href);}catch{return;}
     if(target.origin!==window.location.origin||!target.pathname.startsWith('/api/media/'))return;
+    for (const [key, entry] of this.imageDownloads) {
+      if (entry.url !== target.href) continue;
+      entry.controller.abort();
+      this.imageDownloads.delete(key);
+    }
     this.evictImage(target.href);
     void window.syncaDesktop?.invalidateCachedImage?.(target.href).catch(()=>{});
     if(this.uploadedImage?.url===target.href){if(this.uploadedImage.objectURL)URL.revokeObjectURL(this.uploadedImage.objectURL);this.uploadedImage=null;}
@@ -555,7 +629,7 @@ class APIClient {
     let entry=this.imageDownloads.get(key);
     if(!entry){
       const controller=new AbortController();
-      entry={controller,users:0,promise:this.loadProtectedFileBlob(url,{...options,signal:controller.signal})};
+      entry={url:new URL(url,window.location.href).href,controller,users:0,promise:this.loadProtectedFileBlob(url,{...options,signal:controller.signal})};
       this.imageDownloads.set(key,entry);
       const current=entry,cleanup=()=>{if(this.imageDownloads.get(key)===current)this.imageDownloads.delete(key);};
       void entry.promise.then(cleanup,cleanup);
@@ -598,7 +672,16 @@ class APIClient {
     const abort = () => controller.abort();
     options.signal?.addEventListener('abort', abort, { once: true });
     this.attachmentRequests.add(controller);
+    let release: (() => void) | undefined;
     try {
+      if (options.cacheImage) {
+        const slot = this.acquireImageSlot(controller.signal);
+        release = typeof slot === 'function' ? slot : await slot;
+        if (controller.signal.aborted || requestToken !== this.token || requestVersion !== this.sessionVersion) {
+          throw new DOMException('Session changed', 'AbortError');
+        }
+        if (!(expiresAt > Date.now())) throw new StorageError('attachment_expired');
+      }
       let blob: Blob;
       if (options.cacheImage && window.syncaDesktop?.readCachedImage) {
         const cached = await window.syncaDesktop.readCachedImage(target.href, options.expiresAt);
@@ -626,6 +709,7 @@ class APIClient {
       }
       return blob;
     } finally {
+      release?.();
       this.attachmentRequests.delete(controller);
       options.signal?.removeEventListener('abort', abort);
     }
@@ -689,8 +773,9 @@ class APIClient {
     });
   }
 
-  async deleteMessage(id: string, expectedUpdatedAt?:string, ownerToken?:string|null): Promise<void> {
-    await this.fetch(`/messages/${id}`, { method: 'DELETE', ...(expectedUpdatedAt?{body:JSON.stringify({expectedUpdatedAt})}:{}) },false,ownerToken);
+  async deleteMessage(id: string, expectedUpdatedAt:string, ownerToken?:string|null): Promise<void> {
+    if (!expectedUpdatedAt) throw new MessageEditError('message_edit_conflict');
+    await this.fetch(`/messages/${id}`, { method: 'DELETE', body:JSON.stringify({expectedUpdatedAt}) },false,ownerToken);
   }
 
   async deleteCompletedMessages(categoryId?: string | null): Promise<void> {

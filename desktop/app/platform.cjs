@@ -69,15 +69,13 @@ function installPlatform(window, ses, restore, settings, cfg) {
   require('./context-menu.cjs').installContextMenus(window, ses, handle, () => token,
     getDirectory, cfg, () => prefs.ask, {directoryAccess,chooseDirectory})
   const imageCache=require('./image-cache.cjs').createImageCache({
-    directory:path.join(app.getPath('userData'),'protected-image-cache'),home:HOME,getToken:()=>token,
+    directory:path.join(app.getPath('userData'),'protected-image-cache'),autoPrune:true,home:HOME,getToken:()=>token,
     fetcher:(url,options)=>ses.fetch(url,{...options,bypassCustomProtocolHandlers:!cfg.local})
   })
   handle('image-read',(url,expiresAt)=>imageCache.read(url,expiresAt))
   handle('image-invalidate',url=>imageCache.invalidate(url))
-  void imageCache.prune().catch(()=>{})
-  const imageCacheCleanup=setInterval(()=>{void imageCache.prune().catch(()=>{})},60000)
-  imageCacheCleanup.unref()
-  app.once('will-quit',()=>{clearInterval(imageCacheCleanup);imageCache.reset()})
+  let cacheSessionKnown=false
+  app.once('will-quit',()=>imageCache.reset())
   handle('preferences',()=>prefs)
   handle('change',(key,value)=>{
     if(!['ask','scheduleBadge'].includes(key)||typeof value!=='boolean') throw Error('Invalid preference')
@@ -126,9 +124,12 @@ function installPlatform(window, ses, restore, settings, cfg) {
     }catch{registration=null;console.warn('APNs unavailable for this installation')}
   }
   function setSession(next){
-    if(next===token)return
+    if(next===token && cacheSessionKnown)return
+    cacheSessionKnown=true
     changes?.stop();changes=null
     imageCache.reset();generation++;token=next;hasServerCount=false;badge(0)
+    // Don't evict warm media until the renderer has restored its actual login.
+    void imageCache.prune().catch(()=>{})
     captureAccess.reset();window.emit?.('capture:session-changed')
     if(next)void captureAccess()
     const epoch=generation
@@ -144,7 +145,7 @@ function installPlatform(window, ses, restore, settings, cfg) {
   }
   ipcMain.on('desktop:session',(e,next)=>{if(trusted(e)&&(next===null||(typeof next==='string'&&next.length<=8192)))setSession(next)})
   if(cfg.push&&process.platform==='darwin')pushNotifications.on('received-apns-notification',()=>{changes?.hint()})
-  powerMonitor.on('resume',()=>{changes?.hint()})
+  powerMonitor.on('resume',()=>{changes?.hint();if(cacheSessionKnown)void imageCache.prune().catch(()=>{})})
   // Activation after replacing the app must restore the icon immediately,
   // even if the next sync request is delayed or the machine is offline.
   window.on('focus',()=>badge(count))

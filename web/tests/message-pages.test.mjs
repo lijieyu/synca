@@ -1,0 +1,43 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createServer} from 'vite';
+
+test('initial sync is atomic across pages, edits, tombstones, rollout and account switches',async t=>{
+  const server=await createServer({configFile:false,root:new URL('..',import.meta.url).pathname,server:{middlewareMode:true,hmr:false,ws:false},appType:'custom',optimizeDeps:{noDiscovery:true,include:[]}});
+  const saved=globalThis.fetch;
+  let token='one';
+  globalThis.localStorage={getItem:key=>key==='authToken'?token:null};
+  t.after(async()=>{globalThis.fetch=saved;delete globalThis.localStorage;await server.close();});
+  const {api}=await server.ssrLoadModule('/src/api/client.ts');
+  const checkpoint='2026-12-05T12:34:56.789Z',later='2026-12-05T12:35:00.000Z';
+  const initial={messages:[{id:'b',updatedAt:checkpoint},{id:'c',updatedAt:checkpoint}],checkpoint,nextCursor:'abc'};
+  const last={messages:[{id:'d',updatedAt:checkpoint}],checkpoint};
+  const changes={messages:[{id:'b',updatedAt:later,isDeleted:true},{id:'c',updatedAt:later,textContent:'edited'},{id:'a',updatedAt:later}]};
+  const paths=[];
+  const feed=(...items)=>{ globalThis.fetch=async (path,opts)=>{
+    paths.push(new URL(path,'https://local.invalid').searchParams);
+    assert.equal(opts.headers.Authorization,'Bearer one');
+    const item=items.shift();
+    if(item instanceof Error) throw item;
+    return Response.json(typeof item==='function'?item():item);
+  };};
+  feed(initial,last,changes);
+  const result=await api.listMessages();
+  assert.equal(paths[0].get('pageSize'),'500');
+  assert.equal(paths[1].get('cursor'),'abc');
+  assert.equal(paths[2].get('since'),checkpoint);
+  assert.deepEqual(result.messages.map(m=>m.id).sort(),['a','c','d']);
+  assert.equal(result.messages.find(m=>m.id==='c').textContent,'edited');
+  assert.equal(result.checkpoint,later);
+  feed(initial,new TypeError('offline'));
+  await assert.rejects(api.listMessages(), /offline/);
+  feed(initial,initial);
+  await assert.rejects(api.listMessages(), /cursor/);
+  feed(initial,{...last,checkpoint:later});
+  await assert.rejects(api.listMessages(), /checkpoint/);
+  const oldServer={messages:[{id:'legacy',updatedAt:checkpoint}]};
+  feed(oldServer); assert.deepEqual(await api.listMessages(),oldServer);
+  feed(initial,oldServer); assert.deepEqual(await api.listMessages(),oldServer);
+  feed(initial,()=>{token='two';return last;});
+  await assert.rejects(api.listMessages(),{name:'AbortError'});
+});

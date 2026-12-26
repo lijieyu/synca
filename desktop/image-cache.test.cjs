@@ -65,3 +65,56 @@ test('expiry or account change during metadata commit cannot return cached or do
   if(mode==='expiry-new')await h.cache.read('/api/media/existing')
  }
 }))
+
+test('logout, a different account at startup and an interrupted cleanup reclaim private cache only',()=>fixture(async h=>{
+ const keep=path.join(h.directory,'saved.png')
+ await fs.writeFile(keep,'user file')
+ h.fetch(async()=>new Response('one',{headers:{'content-type':'image/png'}}))
+ await h.cache.read('/api/media/a')
+ h.token(null);await h.cache.prune()
+ assert.deepEqual(await fs.readdir(h.directory),['saved.png'])
+ h.token('A');await h.cache.read('/api/media/same')
+ h.token('B');const fresh=h.restart()
+ await fresh.prune()
+ await fresh.read('/api/media/same')
+ const names=await fs.readdir(h.directory)
+ assert.equal(names.filter(n=>n.endsWith('.image')).length,1)
+ assert.equal(await fs.readFile(keep,'utf8'),'user file')
+ await fresh.invalidate('/api/media/same')
+ assert.deepEqual(await fs.readdir(h.directory),['saved.png'])
+}))
+test('idle cleanup does no directory work, expiry removes only due entries and the daily audit still reclaims orphans',()=>fixture(async h=>{
+ h.fetch(async()=>new Response('one',{headers:{'content-type':'image/png'}}))
+ await h.cache.read('/api/media/forever')
+ await h.cache.read('/api/media/early',h.deadline(90000))
+ await h.cache.read('/api/media/late',h.deadline(180000))
+ await h.cache.prune()
+ const read=fs.readFile, list=fs.readdir
+ let reads=0,lists=0
+ fs.readFile=async(...args)=>{reads++;return read(...args)}
+ fs.readdir=async(...args)=>{lists++;return list(...args)}
+ try{
+   h.advance(60000);await h.cache.prune()
+   assert.equal(reads,0);assert.equal(lists,0)
+   h.advance(30000);await h.cache.prune()
+   assert.equal(reads,0);assert.equal(lists,0)
+   assert.equal((await list(h.directory)).length,4)
+   await fs.writeFile(path.join(h.directory,'a'.repeat(64)+'.image'),'orphan')
+   h.advance(86400000);await h.cache.prune()
+   assert.equal((await list(h.directory)).length,2)
+   assert.equal(lists,1)
+ }finally{fs.readFile=read;fs.readdir=list}
+}))
+test('a stale read cannot undo invalidation or delete a replacement written while the old download ends',()=>fixture(async h=>{
+ let finish
+ h.fetch(()=>new Promise(resolve=>{finish=resolve}))
+ const pending=h.cache.read('/api/media/one')
+ while(!finish)await new Promise(resolve=>setImmediate(resolve))
+ await h.cache.invalidate('/api/media/one')
+ h.fetch(async()=>new Response('replacement',{headers:{'content-type':'image/png'}}))
+ await h.cache.read('/api/media/one')
+ finish(new Response('stale',{headers:{'content-type':'image/png'}}))
+ await assert.rejects(pending,/Session changed/)
+ assert.equal((await h.restart().read('/api/media/one')).bytes.toString(),'replacement')
+ assert.equal(h.requests(),2)
+}))

@@ -14,7 +14,9 @@ interface ScratchSyncIO {
  state:()=>ScratchSyncState;
  version:()=>Promise<{revision:number;updatedAt:string|null}>;
  read:()=>Promise<ScratchDocument>;
- save:(draft:ScratchDraft)=>Promise<ScratchDocument>;
+ persist:(draft:ScratchDraft)=>void;
+ reconcile:(remote:ScratchDocument)=>boolean;
+ save:(draft:ScratchDraft,mutationId:string)=>Promise<ScratchDocument>;
  accept:(sent:string,remote:ScratchDocument)=>void;
  receive:(remote:ScratchDocument)=>void;
  /** True means a conflict was merged locally and can be retried. */
@@ -50,7 +52,25 @@ export class ScratchSyncCoordinator {
     try {
      if(snapshot.dirty){
       this.saving=true;
-      const result=await this.io.save(snapshot);
+      const pending=snapshot.uncertainWrite;
+      if(pending&&pending.content!==snapshot.content){
+       // The previous upload may have committed. Resolve its baseline before
+       // assigning a new mutation ID, including after a crash or tab reload.
+       const remote=await this.io.read();
+       const latest=this.io.state();
+       if(!latest.valid||latest.composing||latest.draft.content!==snapshot.content)return;
+       if(remote.revision!==snapshot.revision){
+        if(!this.io.reconcile(remote)){this.finish('conflict');return;}
+        this.io.success();
+        if(this.manual&&++merges<3)continue;
+        this.finish(this.io.state().draft.dirty?'failed':'saved');return;
+       }
+      }
+      if(!pending||pending.content!==snapshot.content){
+       snapshot.uncertainWrite={content:snapshot.content,mutationId:crypto.randomUUID()};
+       this.io.persist(snapshot);
+      }
+      const result=await this.io.save(snapshot,snapshot.uncertainWrite!.mutationId);
       if(!this.io.state().valid){this.manual=false;this.changed=false;return;}
       this.io.accept(snapshot.content,result);this.changed ||= this.manual;
      }else{
@@ -101,6 +121,6 @@ export class ScratchFailureWindow {
 export function editedScratchDraft(current:ScratchDraft,content:string):ScratchDraft {
  if(content===current.content)return current;
  const baseContent=current.dirty?current.baseContent:current.content;
- const dirty=baseContent===undefined||content!==baseContent;
+ const dirty=!!current.uncertainWrite||baseContent===undefined||content!==baseContent;
  return {...current,baseContent,content,dirty,...(!dirty&&current.preserveCurrent?{preserveCurrent:false}:{})};
 }
