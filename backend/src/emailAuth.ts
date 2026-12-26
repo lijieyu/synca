@@ -1,8 +1,9 @@
 import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { sql, type Kysely } from 'kysely';
 import { db } from './db.js';
+import { activeSession, sessionRef } from './sessions.js';
 import type { Database } from './db_types.js';
-import { getUser } from './store.js';
+import { ensureDefaultCategory, getUser } from './store.js';
 import { buildAccessStatus } from './access.js';
 import { verifyAppleToken } from './auth.js';
 import { isEmailDeliveryConfigured, sendVerificationEmail } from './emailDelivery.js';
@@ -66,7 +67,7 @@ export async function requestEmailCode(input: { email: string; locale?: string; 
         await rateLimit(trx, 'email-send-global-hour', 'global', 200, HOUR, now);
         await rateLimit(trx, 'email-send-global-day', 'global', 1000, 24 * HOUR, now);
         if (input.actor) {
-            const session = await trx.selectFrom('sessions').select('user_id').where('token','=',input.actor.sessionToken).executeTakeFirst();
+            const session = await activeSession(trx,input.actor.sessionToken);
             if (session?.user_id !== userId) throw new LoginError('unauthorized',401);
             const methods = await getLoginMethods(userId!, trx);
             if (methods.email) throw new LoginError('email_already_bound', 409);
@@ -97,7 +98,7 @@ export async function verifyEmailCode(input: { challengeId: string; code: string
     const result = await db.transaction().execute(async trx => {
         await rateLimit(trx, 'email-verify-ip', input.ip, 60, HOUR, now);
         if (input.actor) {
-            const session = await trx.selectFrom('sessions').select('user_id').where('token','=',input.actor.sessionToken).executeTakeFirst();
+            const session = await activeSession(trx,input.actor.sessionToken);
             if (session?.user_id !== input.actor.userId) return new LoginError('unauthorized',401);
         }
         const proof = (await sql<EmailChallenge>`SELECT * FROM email_auth_challenges WHERE id=${input.challengeId} AND purpose=${purpose}
@@ -123,10 +124,11 @@ export async function verifyEmailCode(input: { challengeId: string; code: string
             await trx.insertInto('users').values({id:userId,apple_user_id:null,email:proof.email,nickname:'Synca 用户',
                 trial_started_at:null,trial_ends_at:null,purchase_date:null,subscription_expires_at:null,lifetime_purchased_at:null,
                 store_product_id:null,is_admin:0,created_at:time,updated_at:time}).execute();
+            await ensureDefaultCategory(userId, time, trx);
             await sql`INSERT INTO email_identities(email,user_id,created_at) VALUES(${proof.email},${userId},${time})`.execute(trx);
         }
         const token = randomUUID();
-        await trx.insertInto('sessions').values({token,user_id:userId,device_id:input.deviceId ?? null,created_at:time}).execute();
+        await trx.insertInto('sessions').values({token,revocation_hash:sessionRef(token),user_id:userId,device_id:input.deviceId ?? null,created_at:time}).execute();
         return { token, userId };
     });
     // Return errors rather than throwing inside the transaction so failed attempts
@@ -165,7 +167,7 @@ export async function bindAppleIdentity(actor: BindingActor, input: { challengeI
         const consumed = await sql`UPDATE apple_binding_challenges SET consumed=1 WHERE id=${input.challengeId} AND consumed=0
             AND expires_at>${Date.now()} RETURNING id`.execute(trx);
         if (!consumed.rows.length) return new LoginError('invalid_code');
-        const session=await trx.selectFrom('sessions').select('user_id').where('token','=',actor.sessionToken).executeTakeFirst();
+        const session=await activeSession(trx,actor.sessionToken);
         if (session?.user_id !== actor.userId) return new LoginError('unauthorized',401);
         const methods=await getLoginMethods(actor.userId,trx);
         if (methods.apple) return new LoginError('apple_already_bound',409);

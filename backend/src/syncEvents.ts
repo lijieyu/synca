@@ -5,12 +5,19 @@ import { sql } from 'kysely';
 import { db } from './db.js';
 import { buildAccessStatus } from './access.js';
 import { listMessageCategories } from './store.js';
+import { sessionRef } from './sessions.js';
 import { getUserIdFromToken } from './auth.js';
 
 const HEARTBEAT_MS = 25_000;
 const MAX_ACCOUNT_STREAMS = 12;
 const MAX_STREAMS = 1000;
 const streams = new Map<string, Set<Response>>();
+const streamRefs = new Map<Response, string>();
+export function closeSessionStreams(ref: string) {
+    for (const [res, key] of streamRefs) {
+        if (key === ref) { cleanup.get(res)?.(); res.end(); }
+    }
+}
 const pending = new Map<string, NodeJS.Timeout>();
 const cleanup = new Map<Response, () => void>();
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 24);
@@ -19,9 +26,14 @@ const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(valu
 // detect maintenance writes and time-dependent entitlement changes without a broker.
 export async function syncState(userId: string) {
     const [record, categories, access] = await Promise.all([
-        sql<{ latest: string | null; total: number; count: number }>`SELECT MAX(updated_at) AS latest, COUNT(*) AS total,
-          COALESCE(SUM(CASE WHEN is_deleted=0 AND is_cleared=0 AND collected_at IS NULL THEN 1 ELSE 0 END),0) AS count
-          FROM messages WHERE user_id=${userId} AND scratchpad_asset=0`.execute(db),
+        // The revision includes tombstones. Counts use the same live partial indexes
+        // as the feed and badge, without walking old tombstones on every heartbeat.
+        sql<{ latest: string | null; live: number; count: number }>`SELECT
+          (SELECT updated_at FROM messages WHERE user_id=${userId} AND scratchpad_asset=0
+             ORDER BY updated_at DESC LIMIT 1) AS latest,
+          (SELECT COUNT(*) FROM messages WHERE user_id=${userId} AND scratchpad_asset=0 AND is_deleted=0) AS live,
+          (SELECT COUNT(*) FROM messages WHERE user_id=${userId} AND scratchpad_asset=0 AND is_deleted=0
+             AND is_cleared=0 AND collected_at IS NULL) AS count`.execute(db),
         listMessageCategories(userId), buildAccessStatus(userId),
     ]);
     const row = record.rows[0];
@@ -52,6 +64,7 @@ export function openSyncStream(req: Request, res: Response, userId: string) {
     }
     res.status(200).set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
     res.flushHeaders();
+    streamRefs.set(res, sessionRef((req.header('Authorization') ?? '').slice('Bearer '.length).trim()));
     account.add(res); streams.set(userId, account);
     let checking = false;
     const timer = setInterval(async () => {
@@ -66,7 +79,7 @@ export function openSyncStream(req: Request, res: Response, userId: string) {
     }, HEARTBEAT_MS);
     timer.unref();
     const close = () => {
-        clearInterval(timer); account.delete(res); cleanup.delete(res);
+        clearInterval(timer); streamRefs.delete(res); account.delete(res); cleanup.delete(res);
         if (!account.size) { streams.delete(userId); clearTimeout(pending.get(userId)); pending.delete(userId); }
     };
     cleanup.set(res, close); res.once('close', close);

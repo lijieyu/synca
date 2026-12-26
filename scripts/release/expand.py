@@ -24,7 +24,19 @@ def expand(database, folder):
             if not (re.fullmatch(r'ALTER TABLE \w+ ADD COLUMN \w+ (?:TEXT|INTEGER|REAL|BLOB)(?: NOT NULL DEFAULT (?:-?\d+|\'\'))?;?', statement, re.I)
                     or re.fullmatch(r'CREATE (?:TABLE (?:IF NOT EXISTS )?\w+|INDEX (?:IF NOT EXISTS )?\w+ ON \w+)\s*\([^;]+\);?', statement, re.I | re.S)):
                 raise ValueError('Online migration is not backward compatible: ' + file.name)
-            db.execute(statement)
+            # A new installation can be bootstrapped by the app before its
+            # first release. Only accept an identical, plain nullable column.
+            addition = re.fullmatch(r'ALTER TABLE (\w+) ADD COLUMN (\w+) (TEXT|INTEGER|REAL|BLOB);?', statement, re.I)
+            existing = None
+            if addition:
+                table, column, kind = addition.groups()
+                existing = db.execute(
+                    'SELECT type, "notnull", dflt_value, pk, hidden FROM pragma_table_xinfo(?) WHERE name=?',
+                    (table, column)).fetchone()
+                if existing and existing != (kind.upper(), 0, None, 0, 0):
+                    raise ValueError('Existing column has incompatible definition: ' + file.name)
+            if not existing:
+                db.execute(statement)
             db.execute('INSERT INTO synca_expansions VALUES (?,?)', (file.name, digest))
 
 

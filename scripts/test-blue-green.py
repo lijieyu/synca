@@ -133,7 +133,8 @@ import {createUser,createSession,upsertDevicePushToken} from './dist/src/store.j
 const id='018ec452-5393-4788-8603-b965ee8bdaf4',now=new Date().toISOString();
 await createUser({id,appleUserId:'fixture',nickname:'demo',now});
 await createSession('fixture',id);
-await upsertDevicePushToken({id,userId:id,platform:'ios',token:'a'.repeat(64),apnsEnvironment:'sandbox',now});
+const bound = await upsertDevicePushToken({id,userId:id,sessionToken:'fixture',platform:'ios',token:'a'.repeat(64),apnsEnvironment:'sandbox',now});
+if (bound === false) throw new Error('fixture push registration was rejected');
 """)
     run('pm2','start',backend/'dist/src/server.js','--name','test-api','--cwd',backend,
         env={**os.environ,'PORT':'32120'})

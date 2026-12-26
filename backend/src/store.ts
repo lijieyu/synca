@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { enqueueDeadline } from './deadlineRecognition.js';
 import { enqueueFeedback, enqueueTask } from './paimonOutbox.js';
 import { paimonConfig } from './paimonConfig.js';
 import { adminPlanPaymentLabel } from './adminPlanPayment.js';
@@ -5,6 +7,7 @@ import { referencedImages, syncCompositionReferences } from './compositionRefere
 import { categoryColorPatch } from './categoryPalette.js';
 import { nextMessageTimestamp } from './messageRevision.js';
 import { db } from './db.js';
+import { activeSession, sessionRef, sessionCutoff } from './sessions.js';
 import { sql, type Transaction, type Selectable } from 'kysely';
 import type { Database } from './db_types.js';
 import { v4 as uuidv4 } from 'uuid';
@@ -123,21 +126,24 @@ export async function createUser(user: {
     trialStartedAt?: string | null;
     trialEndsAt?: string | null;
 }): Promise<SyncaUser> {
-    await db.insertInto('users').values({
-        id: user.id,
-        apple_user_id: user.appleUserId,
-        email: user.email ?? null,
-        nickname: user.nickname,
-        trial_started_at: user.trialStartedAt ?? null,
-        trial_ends_at: user.trialEndsAt ?? null,
-        purchase_date: null,
-        subscription_expires_at: null,
-        lifetime_purchased_at: null,
-        store_product_id: null,
-        is_admin: 0,
-        created_at: user.now,
-        updated_at: user.now,
-    }).execute();
+    await db.transaction().execute(async trx => {
+        await trx.insertInto('users').values({
+            id: user.id,
+            apple_user_id: user.appleUserId,
+            email: user.email ?? null,
+            nickname: user.nickname,
+            trial_started_at: user.trialStartedAt ?? null,
+            trial_ends_at: user.trialEndsAt ?? null,
+            purchase_date: null,
+            subscription_expires_at: null,
+            lifetime_purchased_at: null,
+            store_product_id: null,
+            is_admin: 0,
+            created_at: user.now,
+            updated_at: user.now,
+        }).execute();
+        await ensureDefaultCategory(user.id, user.now, trx);
+    });
     return (await getUser(user.id))!;
 }
 
@@ -462,7 +468,7 @@ export async function deleteAccount(input: {
 
 // ── Message Category DAO ──
 
-async function ensureDefaultCategory(userId: string, now = new Date().toISOString(), executor: typeof db = db): Promise<Selectable<MessageCategoriesTable>> {
+export async function ensureDefaultCategory(userId: string, now = new Date().toISOString(), executor: typeof db = db): Promise<Selectable<MessageCategoriesTable>> {
     const existing = await executor.selectFrom('message_categories')
         .selectAll()
         .where('user_id', '=', userId)
@@ -483,12 +489,13 @@ async function ensureDefaultCategory(userId: string, now = new Date().toISOStrin
         sort_order: 0,
         created_at: now,
         updated_at: now,
-    }).execute();
+    }).onConflict(oc => oc.columns(['user_id', 'name']).doNothing()).execute();
 
     return (await executor.selectFrom('message_categories')
         .selectAll()
-        .where('id', '=', id)
-        .executeTakeFirst())!;
+        .where('user_id', '=', userId)
+        .where('is_default', '=', 1)
+        .executeTakeFirstOrThrow());
 }
 
 export async function listMessageCategories(userId: string): Promise<SyncaMessageCategory[]> {
@@ -699,10 +706,20 @@ export async function updateMessageCategoryAssignment(input: {
 
 // ── Message DAO ──
 
+export type MessageCursor = {createdAt: string; id: string; checkpoint: string};
+
+export async function messageCheckpoint(userId: string) {
+    const row = await db.selectFrom('messages').select('updated_at')
+        .where('user_id', '=', userId).where('scratchpad_asset', '=', 0)
+        .orderBy('updated_at', 'desc').limit(1).executeTakeFirst();
+    return row?.updated_at ?? '1970-01-01T00:00:00.000Z';
+}
+
 export async function listMessages(params: {
     userId: string;
     since?: string;
     scratchpadAssets?: boolean;
+    page?: { after?: MessageCursor };
     limit?: number;
     baseUrl?: string;
 }): Promise<SyncaMessage[]> {
@@ -725,7 +742,15 @@ export async function listMessages(params: {
         query = query.where('messages.is_deleted', '=', 0);
     }
 
+    const after = params.page?.after;
+    if (after) {
+        // The ID disambiguates imports sharing a timestamp. Re-read changes since the
+        // first page's checkpoint after the final page to include moves and deletes.
+        query = query.where(sql<boolean>`(messages.created_at, messages.id) > (${after.createdAt}, ${after.id})`)
+            .where('messages.updated_at', '<=', after.checkpoint);
+    }
     query = query.orderBy('messages.created_at', 'asc');
+    if (params.page) query = query.orderBy('messages.id', 'asc');
 
     if (params.limit) {
         query = query.limit(params.limit);
@@ -760,7 +785,7 @@ export async function getMessage(id: string, baseUrl?: string): Promise<SyncaMes
 }
 
 export class MessageWriteError extends Error {
-    constructor(public readonly code: 'unauthorized' | 'daily_limit_reached' | 'file_upload_requires_paid' | 'upload_cancelled' | 'storage_limit_reached' | 'category_changed') {
+    constructor(public readonly code: 'unauthorized' | 'daily_limit_reached' | 'file_upload_requires_paid' | 'upload_cancelled' | 'storage_limit_reached' | 'category_changed' | 'mutation_conflict') {
         super(code);
     }
 }
@@ -768,6 +793,7 @@ export class MessageWriteError extends Error {
 type NewMessage = {
     // Only set at authenticated interactive routes. Internal and AI writes default to silent.
     clientInitiated?: boolean;
+    recognizeDeadline?: boolean;
     deadline?:string|null;
     id: string;
     userId: string;
@@ -790,6 +816,40 @@ type NewMessage = {
     compositionImages?: { id: string; filename: string; size: number; mimeType: string }[];
     beforeCommit?: (trx: Transaction<Database>) => Promise<void>;
 };
+
+// Use the durable usage receipt, not the (mutable) current body, to recognize
+// a lost acknowledgement. Replays don't spend quota, resurrect records or push.
+export async function createTextOnce(userId: string, input: {
+    textContent: string; mutationId?: string; deadline?: string | null; recognizeDeadline?: boolean;
+    categoryId?: string | null; isCollected?: boolean; sourceDevice?: string;
+}) {
+    const mutationId = input.mutationId?.toLowerCase();
+    const textMutation = mutationId ? {
+        id: mutationId,
+        hash: createHash('sha256').update(JSON.stringify([userId, mutationId, input.textContent, input.categoryId ?? null,
+            !!input.isCollected, input.deadline ?? null, !!input.recognizeDeadline])).digest('hex'),
+    } : undefined;
+    return db.transaction().execute(async trx => {
+        if (textMutation) {
+            const receipt = await trx.selectFrom('text_send_receipts').select(['message_id', 'mutation_hash'])
+                .where('user_id','=',userId).where('mutation_id','=',textMutation.id).executeTakeFirst();
+            if (receipt) {
+                if (receipt.mutation_hash !== textMutation.hash) throw new MessageWriteError('mutation_conflict');
+                return {id:receipt.message_id, created:false};
+            }
+        }
+        const id = uuidv4();
+        await createMessage({ id, userId, type:'text', clientInitiated:true, now:new Date().toISOString(),
+            textContent:input.textContent, categoryId:input.categoryId, sourceDevice:input.sourceDevice,
+            deadline:input.deadline, isCollected:input.isCollected, recognizeDeadline:input.recognizeDeadline }, trx);
+        if (textMutation) {
+            await trx.insertInto('text_send_receipts').values({
+                user_id: userId, message_id: id, mutation_id: textMutation.id, mutation_hash: textMutation.hash,
+            }).execute();
+        }
+        return {id, created:true};
+    });
+}
 
 export async function createMessage(message: NewMessage, transaction?: Transaction<Database>): Promise<void> {
     const insert = async (trx: Transaction<Database>) => {
@@ -870,6 +930,9 @@ export async function createMessage(message: NewMessage, transaction?: Transacti
                 created_at: message.now,
                 recorded_at: message.now,
             }).execute();
+        }
+        if (message.recognizeDeadline && message.clientInitiated && isPaid && !message.isCollected && message.type === 'text') {
+            await enqueueDeadline(trx, message.userId, message.id);
         }
         await message.beforeCommit?.(trx);
         if (message.clientInitiated) await enqueueTask(trx, message.userId, message.id);
@@ -1040,7 +1103,7 @@ export async function deleteCompletedMessages(userId: string, uploadsDir: string
 
 export async function getUnclearedCount(userId: string): Promise<number> {
     const row = await db.selectFrom('messages')
-        .select((eb) => eb.fn.count<string>('id').as('count'))
+        .select((eb) => eb.fn.countAll<string>().as('count'))
         .where('scratchpad_asset', '=', 0).where('user_id', '=', userId)
         .where('collected_at', 'is', null)
         .where('is_cleared', '=', 0)
@@ -1064,7 +1127,7 @@ export async function countMessagesCreatedBetween(userId: string, startInclusive
 export async function createSession(token: string, userId: string, deviceId?: string): Promise<void> {
     const now = new Date().toISOString();
     await db.insertInto('sessions').values({
-        token,
+        token, revocation_hash: sessionRef(token),
         user_id: userId,
         device_id: deviceId ?? null,
         created_at: now,
@@ -1072,10 +1135,13 @@ export async function createSession(token: string, userId: string, deviceId?: st
 }
 
 export async function getSession(token: string): Promise<string | undefined> {
-    const row = await db.selectFrom('sessions')
-        .select('user_id')
-        .where('token', '=', token)
-        .executeTakeFirst();
+    const row = await activeSession(db, token);
+    // A draining old server may still have issued a session during deployment.
+    if (row && !row.revocation_hash) {
+        const result = await db.updateTable('sessions').set({revocation_hash:sessionRef(token)})
+            .where('token','=',token).executeTakeFirst();
+        if (!result.numUpdatedRows) return undefined;
+    }
     return row?.user_id;
 }
 
@@ -1097,6 +1163,7 @@ export type DevicePushTokenRecord = {
 };
 
 export async function upsertDevicePushToken(input: {
+    sessionToken: string;
     badgeMode?:string;
     id: string;
     userId: string;
@@ -1105,33 +1172,40 @@ export async function upsertDevicePushToken(input: {
     apnsEnvironment: 'production' | 'sandbox';
     topic?: string;
     now: string;
-}): Promise<void> {
-    await db.insertInto('device_push_tokens')
-        .values({
-            badge_mode:input.badgeMode??'all',
-            id: input.id,
-            user_id: input.userId,
-            platform: input.platform,
-            token: input.token,
-            apns_environment: input.apnsEnvironment,
-            topic: input.topic ?? null,
-            is_active: 1,
-            last_error: null,
-            last_sent_at: null,
-            created_at: input.now,
-            updated_at: input.now,
-        })
-        .onConflict((oc) => oc.column('token').doUpdateSet({
-            badge_mode:input.badgeMode??'all',
-            user_id: input.userId,
-            platform: input.platform,
-            apns_environment: input.apnsEnvironment,
-            topic: input.topic ?? null,
-            is_active: 1,
-            last_error: null,
-            updated_at: input.now,
-        }))
-        .execute();
+}): Promise<boolean> {
+    return db.transaction().execute(async trx => {
+        const active = await activeSession(trx,input.sessionToken);
+        if (!active || active.user_id !== input.userId || !active.revocation_hash) return false;
+        await trx.insertInto('device_push_tokens')
+            .values({
+                session_ref: active.revocation_hash,
+                badge_mode:input.badgeMode??'all',
+                id: input.id,
+                user_id: input.userId,
+                platform: input.platform,
+                token: input.token,
+                apns_environment: input.apnsEnvironment,
+                topic: input.topic ?? null,
+                is_active: 1,
+                last_error: null,
+                last_sent_at: null,
+                created_at: input.now,
+                updated_at: input.now,
+            })
+            .onConflict((oc) => oc.column('token').doUpdateSet({
+                session_ref: active.revocation_hash,
+                badge_mode:input.badgeMode??'all',
+                user_id: input.userId,
+                platform: input.platform,
+                apns_environment: input.apnsEnvironment,
+                topic: input.topic ?? null,
+                is_active: 1,
+                last_error: null,
+                updated_at: input.now,
+            }))
+            .execute();
+        return true;
+    });
 }
 
 export async function listActiveDevicePushTokens(userId: string): Promise<DevicePushTokenRecord[]> {
@@ -1139,6 +1213,12 @@ export async function listActiveDevicePushTokens(userId: string): Promise<Device
         .selectAll()
         .where('user_id', '=', userId)
         .where('is_active', '=', 1)
+        .where(eb => eb.or([
+            eb('session_ref','is',null), // previous clients until their next registration
+            eb.exists(eb.selectFrom('sessions').select('user_id')
+                .whereRef('revocation_hash','=','device_push_tokens.session_ref')
+                .where('sessions.user_id','=',userId).where('sessions.created_at','>',sessionCutoff())),
+        ]))
         .execute();
 
     return rows.map((row) => ({
