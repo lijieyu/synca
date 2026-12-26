@@ -338,6 +338,9 @@ try {
   assert.equal(await list.getByText('筛选范围以外').count(), 0);
   await feed.locator('.category-all').click();
   await feed.locator('.message-metadata > .message-created').first().waitFor();
+  const frames = await feed.evaluate(async () =>
+    (await import('/tests/schedule-session.ts')).firstScheduleFrames());
+  assert.deepEqual(frames, [['alpha', 'week'], ['beta', 'month'], ['stale', null], [null, null]]);
   await feed.close();
   console.log('Agenda passed in light and dark, including legacy desktop badge migration');
 } finally {
