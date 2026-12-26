@@ -275,6 +275,7 @@ test('Windows reset reuses the existing Control alias of its CommandOrControl de
 test('trusted preload resetShortcuts uses only the coordinated native reset IPC',async()=>{
  let exposed;const invoked=[];
  require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname,'app/preload.cjs'),'utf8'),{
+  window:{addEventListener(){}},
   require:()=>({contextBridge:{exposeInMainWorld:(_name,value)=>{exposed=value}},ipcRenderer:{invoke:async(...args)=>{invoked.push(args);return{error:'capture'}}}}),
   process:{argv:[],platform:'darwin',isMainFrame:true},location:{origin:'https://synca.haerth.cn'},
  });

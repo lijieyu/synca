@@ -16,6 +16,7 @@ test('runtime identity reads the packaged build and safely handles development o
 test('preload exposes packaged identity instead of a literal version',()=>{
  const vm=require('node:vm');let exposed;
  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'app/preload.cjs'),'utf8'),{
+  window:{addEventListener(){}},
   require:()=>({contextBridge:{exposeInMainWorld:(_name,value)=>{exposed=value;}},ipcRenderer:{}}),
   process:{argv:['--synca-version=1.3.0','--synca-build=104'],platform:'darwin',isMainFrame:true},
   location:{origin:'https://synca.haerth.cn'},
@@ -52,6 +53,7 @@ test('Mac runtime uses the distributed plist after Apple renumbers a stamped arc
   // The real preload must preserve the resolved value through its renderer bridge.
   const vm=require('node:vm');let exposed;
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'app/preload.cjs'),'utf8'),{
+   window:{addEventListener(){}},
    require:()=>({contextBridge:{exposeInMainWorld:(_name,value)=>{exposed=value;}},ipcRenderer:{}}),
    process:{argv:['--synca-version='+identity.version,'--synca-build='+identity.build],platform:'darwin',isMainFrame:true},
    location:{origin:'https://synca.haerth.cn'},

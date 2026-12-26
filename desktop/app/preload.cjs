@@ -4,6 +4,22 @@ const localPreview = process.argv.includes('--synca-local-preview')
 const preview = masPreflight || localPreview || process.argv.includes('--synca-internal-preview')
 const origin = masPreflight ? 'https://synca-testflight.invalid' : localPreview ? 'https://synca-preview.localhost' : preview ? 'https://synca-preview.haerth.cn' : 'https://synca.haerth.cn'
 if (process.isMainFrame && location.origin === origin) {
+  // A native paste must be consumed during the trusted click itself, including
+  // keyboard activation. Never hand the renderer a general clipboard read API.
+  let pasteClick
+  window.addEventListener('click', event => {
+    pasteClick = event.isTrusted && event.target instanceof Element &&
+      event.target.closest('.record-context-menu[data-scratchpad] button[data-action="paste"]:enabled') ? event : undefined
+    if (pasteClick) setTimeout(() => { if (pasteClick === event) pasteClick = undefined }, 0)
+  }, true)
+  const pasteIntoNote = async () => {
+    const click = pasteClick
+    pasteClick = undefined
+    if (!click?.eventPhase || !document.activeElement?.matches('.scratchpad .scratch-editor[contenteditable="true"]')) {
+      throw Error('Paste requires a focused note and a menu gesture')
+    }
+    await ipcRenderer.invoke('desktop:paste-into-note')
+  }
   if (process.platform === 'win32') {
     window.addEventListener('DOMContentLoaded', () => {
       const system = window.matchMedia('(prefers-color-scheme: dark)')
@@ -24,6 +40,7 @@ if (process.isMainFrame && location.origin === origin) {
     captureShortcut:value=>ipcRenderer.invoke('desktop:capture-shortcut',value),
     captureStart:()=>ipcRenderer.invoke('desktop:capture-start'),
     nativeAttachmentSave:true,
+    pasteIntoNote,
     readCachedImage:(url,expiresAt)=>ipcRenderer.invoke('desktop:image-read',url,expiresAt),
     invalidateCachedImage:url=>ipcRenderer.invoke('desktop:image-invalidate',url),
     attachmentAction:(action,attachment)=>ipcRenderer.invoke('desktop:attachment-action',action,attachment),
