@@ -47,3 +47,52 @@ it('fences competing workers, drains before transfer and persists claims through
         rmSync(dir,{recursive:true,force:true});
     }
 });
+
+it('wakes durable work between scheduled sweeps, coalesces hints and does not bypass ownership or drain', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'synca-wake-'));
+    let active = true, runs = 0;
+    const blue = new ReleaseJobs(dir, () => active);
+    const green = new ReleaseJobs(dir, () => !active);
+    let unblock!: () => void;
+    const barrier = new Promise<void>(resolve => { unblock = resolve; });
+    const tasks: Record<string,[number,()=>Promise<void>]> = {
+        paimon: [60_000, async () => { if (++runs === 2) await barrier; }],
+    };
+    const tick = async (jobs: ReleaseJobs, now: number) => {
+        await jobs.tick(tasks, async () => {}, now);
+        await new Promise(resolve=>setImmediate(resolve));
+    };
+    try {
+        await tick(blue,1000);
+        await tick(blue,1250);
+        expect(runs).toBe(1);
+        blue.wake('paimon',3000);
+        blue.wake('paimon',4000);
+        await tick(blue,2500);
+        expect(runs).toBe(1);
+        await tick(blue,3000);
+        expect(runs).toBe(2);
+        blue.wake('paimon');
+        await tick(blue,3250);
+        active = false;
+        green.wake('paimon'); green.wake('paimon');
+        await tick(green,3500);
+        expect(runs).toBe(2);
+        unblock();
+        await new Promise(resolve=>setImmediate(resolve));
+        await tick(green,3750);
+        await tick(green,4000);
+        expect(runs).toBe(3);
+        // A request can still finish on blue after green owns the job lock.
+        blue.wake('paimon');
+        blue.wake('paimon');
+        await blue.close();
+        await tick(green,4250);
+        await tick(green,4500);
+        expect(runs).toBe(4);
+    } finally {
+        unblock();
+        await blue.close(); await green.close();
+        rmSync(dir,{recursive:true,force:true});
+    }
+});

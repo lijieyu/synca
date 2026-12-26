@@ -1,3 +1,5 @@
+import { eventSchema, type Signal } from './paimonProtocol.js';
+import { paimonConfig } from './paimonConfig.js';
 import { createHmac, randomUUID } from 'node:crypto';
 
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -75,6 +77,28 @@ export async function sendVerificationEmail({ email, code, locale }: Verificatio
         throw new Error('email_delivery_failed');
     }
 
+    return submitEmail(config, email, emailContent(code, locale));
+}
+
+// The destination comes only from verified server configuration. Never forward provider text, arbitrary
+// JSON fields or business identifiers to the mail service.
+export async function sendPaimonSignal(signal: Signal) {
+    const route = paimonConfig();
+    const config = getConfiguration();
+    const envelope = eventSchema.safeParse(signal);
+    if (!route || !config || config.accountName !== route.from || !isSingleMailbox(route.to) ||
+        !envelope.success || envelope.data.project !== 'synca' || envelope.data.severity !== 'info' ||
+        !['task.created','task.updated','feedback.created'].includes(envelope.data.eventType)) {
+        throw new Error('email_delivery_failed');
+    }
+    return submitEmail(config, route.to, {
+        Subject: '[Paimon-Event-v1]',
+        TextBody: JSON.stringify(envelope.data),
+    });
+}
+
+async function submitEmail(config: NonNullable<ReturnType<typeof getConfiguration>>, email: string,
+    content: { Subject: string; TextBody: string }): Promise<void> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     timeout.unref();
@@ -85,7 +109,7 @@ export async function sendVerificationEmail({ email, code, locale }: Verificatio
             SignatureMethod: 'HMAC-SHA1', SignatureVersion: '1.0',
             SignatureNonce: randomUUID(), Timestamp: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
             AccountName: config.accountName, AddressType: '1', ReplyToAddress: 'false',
-            FromAlias: 'Synca', ToAddress: email, ...emailContent(code, locale),
+            FromAlias: 'Synca', ToAddress: email, ...content,
         };
         if (config.securityToken) parameters.SecurityToken = config.securityToken;
         parameters.Signature = signDirectMailRequest(parameters, config.accessKeySecret);
@@ -120,7 +144,7 @@ export async function sendVerificationEmail({ email, code, locale }: Verificatio
     } catch {
         // Provider/network errors can contain the address, message or signed
         // request. Keep both message and cause free of provider-controlled data.
-        // Do not retry: a timeout may still have resulted in an accepted email.
+        // No transport retries. Only durable signals can retry with a stable ID.
         throw new Error('email_delivery_failed');
     } finally {
         clearTimeout(timeout);

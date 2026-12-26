@@ -1,3 +1,4 @@
+import { enqueueTask } from './paimonOutbox.js';
 import { createHash } from 'node:crypto';
 import type { RequestHandler } from 'express';
 import { sql } from 'kysely';
@@ -79,6 +80,7 @@ export async function editComposition(input:{id:string;userId:string;caption:str
         await trx.updateTable('messages').set({...(input.deadline!==undefined?{deadline:input.deadline}:{}),text_content:content,composition_image_ids:input.ids.length?JSON.stringify(input.ids):null,updated_at:nextMessageTimestamp(new Date(Math.max(Date.now(),Date.parse(existing.updated_at)+1)).toISOString(),input.userId)})
             .where('id','=',input.id).where('user_id','=',input.userId).execute();
         await syncCompositionReferences(trx,input.userId,'record',input.id,content);
+        await enqueueTask(trx, input.userId, input.id, existing.text_content ?? '');
         return {status:200};
     });
     // Unconsumed reservations are failed/replayed uploads, never committed image files.
