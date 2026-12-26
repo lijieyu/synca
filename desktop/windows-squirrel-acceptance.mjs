@@ -6,7 +6,7 @@ export async function verifySquirrel({stage,appData,out,instrument,launch,close,
  // Disposable GitHub-hosted runner only. Never install over a developer's app.
  if(process.env.GITHUB_ACTIONS!=='true')throw Error('Squirrel install smoke requires disposable CI runner');
  await assert.rejects(fs.access(installed),'Runner unexpectedly has a Synca installation');
- execFileSync(path.resolve(`dist/updates/${arch}/Synca-${version}-${arch}-Setup.exe`),['--silent'],{timeout:180000});
+ execFileSync(path.join(process.env.RUNNER_TEMP,"synca-install-smoke",arch,`Synca-${version}-${arch}-Setup.exe`),['--silent'],{timeout:180000});
  const installedApp=path.join(installed,'app-'+version);await fs.access(path.join(installed,'Update.exe'));await fs.access(path.join(installedApp,'Synca Electron.exe'));
  // Instrument the installed test instance; immutable release artifacts stay untouched.
  const exe=await instrument(installedApp,'installed-source',true);

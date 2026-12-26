@@ -11,7 +11,7 @@ User changed the first Store release to the mature website version on 2026-11-27
 - Package version 1.2.0.0. `runFullTrust` supports the existing Electron desktop runtime, tray, clipboard and user-selected file dialogs; no new screenshot permission/feature.
 
 ## Build and evidence
-Workflow `.github/workflows/windows-store-stable.yml` runs native x64/ARM64 packaging and stable UI/profile checks without building current Web/UI code. Default is explicit CI identity. Real identity JSON is held in repository variable `SYNCA_STORE_IDENTITY_JSON`; set `SYNCA_STABLE_STORE_FORMAL=true` only after assigning the verified Partner Center identity, then a scoped dev push builds formal-identity packages. This avoids depending on a new workflow already existing on main. Alternatively use manual formal_identity once dispatch is available. No build submits or publishes automatically.
+Historical workflow retired. Use the current [Windows distribution guide](../../windows-distribution-maintenance.md) for new packages.
 
 The Windows fixture uses instrumented copies, synthetic accounts and a local backend. Source preservation is checked on the uninstrumented package. Formal Microsoft-signed installation, production login and Store update behavior require separate evidence.
 

@@ -7,7 +7,7 @@ export async function verifyWindowsInstall({instrument,launch,close,evidence,ope
  if(process.env.GITHUB_ACTIONS!=='true')throw Error('Install smoke requires a disposable CI runner');
  const installed=path.join(process.env.LOCALAPPDATA,'Synca'),version=JSON.parse(await fs.readFile('app/package.json','utf8')).version;
  await assert.rejects(fs.access(installed),'Runner unexpectedly has an existing installation');
- execFileSync(path.resolve(`dist/updates/${process.arch}/Synca-${version}-${process.arch}-Setup.exe`),['--silent'],{timeout:180000});
+ execFileSync(path.join(process.env.RUNNER_TEMP,'synca-install-smoke',process.arch,`Synca-${version}-${process.arch}-Setup.exe`),['--silent'],{timeout:180000});
  await fs.access(path.join(installed,'Update.exe'));
  const exe=await instrument(path.join(installed,'app-'+version),'installed-source',true);
  try {
