@@ -2,6 +2,11 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 test('stable release rejects unknown architecture, hash and non-1.2.0 metadata',async()=>{
  const {stableSource,verifyStableArchive,validateStableMetadata}=await import('./store/stable-1.2.0.mjs');
  assert.throws(()=>stableSource('ia32'));assert.throws(()=>verifyStableArchive(Buffer.from('wrong'),'x64'));
+ for(const arch of ['x64','arm64']){
+  const source=stableSource(arch);
+  assert.equal(source.filename,`Synca-1.2.0-Windows-${arch}.zip`);
+  assert.equal('url' in source,false);
+ }
  assert.equal(stableSource('x64').sha256,'988ad348b73e2690b0f8ce2807bf370c669c42060e44d08ab21aba0db8f2711e');
  const metadata={name:'synca-electron',productName:'Synca Electron',version:'1.2.0',main:'main.cjs'};
  validateStableMetadata(metadata,{version:'1.2.0',build:'89'});

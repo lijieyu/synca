@@ -7,7 +7,7 @@ const hashes=Object.freeze({x64:'988ad348b73e2690b0f8ce2807bf370c669c42060e44d08
 export const stableVersion='1.2.0',stableBuild='89';
 export function stableSource(arch){
  if(!Object.hasOwn(hashes,arch))throw Error('Unsupported stable architecture');
- return {version:stableVersion,build:stableBuild,arch,sha256:hashes[arch],url:`https://synca.haerth.cn/downloads/windows/1.2.0-20261125-r3/Synca-1.2.0-Windows-${arch}.zip`};
+ return {version:stableVersion,build:stableBuild,arch,sha256:hashes[arch],filename:`Synca-1.2.0-Windows-${arch}.zip`};
 }
 export function verifyStableArchive(bytes,arch){if(createHash('sha256').update(bytes).digest('hex')!==stableSource(arch).sha256)throw Error('Stable archive checksum mismatch');}
 export function validateStableMetadata(metadata,build){

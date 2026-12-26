@@ -7,13 +7,17 @@ import {storeManifest} from './store/manifest.mjs';
 if(process.platform!=='win32')throw Error('Run stable MSIX packaging on a Windows runner');
 const arch=process.argv[2]??process.arch,ci=process.argv.includes('--ci'),source=stableSource(arch);
 const identity=process.env.SYNCA_STORE_IDENTITY?JSON.parse(await fs.readFile(process.env.SYNCA_STORE_IDENTITY,'utf8')):{};
-const manifest=storeManifest(identity,source.version,arch,{ci}); // Fail before downloading if formal identity is missing.
+const manifest=storeManifest(identity,source.version,arch,{ci}); // Fail before staging if formal identity is missing.
 const root=path.resolve('dist/stable',arch);await fs.mkdir(root,{recursive:true});
-const zip=path.join(root,'website-1.2.0.zip'),response=await fetch(source.url,{redirect:'error',signal:AbortSignal.timeout(180000)});
-if(!response.ok||!response.body)throw Error('Stable archive download failed');
-const handle=await fs.open(zip,'w');let size=0;
-try{for await(const chunk of response.body){size+=chunk.length;if(size>256*1024*1024)throw Error('Oversized stable archive');await handle.writeFile(chunk);}}finally{await handle.close();}
-verifyStableArchive(await fs.readFile(zip),arch);
+// Retired release maintenance only. No network fallback or CI dependency.
+const dir=process.env.SYNCA_WINDOWS_FIXTURE_DIR;
+if(!dir||!path.isAbsolute(dir))throw Error('Set SYNCA_WINDOWS_FIXTURE_DIR to the local 1.2.0 archive directory');
+const original=path.join(dir,source.filename);
+if((await fs.stat(original)).size>256*1024*1024)throw Error('Oversized stable archive');
+const bytes=await fs.readFile(original);
+verifyStableArchive(bytes,arch);
+const zip=path.join(root,source.filename);
+await fs.writeFile(zip,bytes);
 const input=path.join(root,'source');await fs.rm(input,{recursive:true,force:true});
 const quote=value=>"'"+value.replaceAll("'","''")+"'";
 execFileSync('pwsh.exe',['-NoProfile','-NonInteractive','-Command',`$ErrorActionPreference='Stop';Expand-Archive -LiteralPath ${quote(zip)} -DestinationPath ${quote(input)}`],{stdio:'inherit',timeout:180000});
