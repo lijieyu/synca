@@ -22,6 +22,7 @@ xcrun swiftc -swift-version 6 -module-cache-path "$test_directory/module-cache" 
   "$project_root/ios/Synca/Shared/Models/Scratchpad.swift" \
   "$project_root/ios/Synca/Shared/Core/EmailAuthModel.swift" \
   "$project_root/ios/Synca/Shared/Core/AppUpdate.swift" \
+  "$project_root/ios/Synca/Shared/Core/SessionRevocations.swift" \
   "$project_root/ios/Synca/Shared/Core/APIClient.swift" \
   "$project_root/ios/Synca/Shared/Core/ImageCacheManager.swift" \
   "$project_root/ios/Tests/NativeTransferTests.swift" \

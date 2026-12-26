@@ -1,3 +1,4 @@
+import { FeedRecords } from './FeedRecords';
 import { SettingsSelect } from './SettingsSelect';
 import {CalendarDays, CircleCheck, Inbox} from 'lucide-react';
 import {ScheduleContext,useLabels,agendaRows,deadlineDay,ranges,late} from './Schedule';
@@ -191,6 +192,9 @@ export const MessageListView: React.FC = () => {
   useEffect(() => { categoryWritePending.current = categorySaving; }, [categorySaving]);
 
   const { userId, token, logout, email, plan, accessStatus, refreshAccessStatus } = useAuth();
+  useEffect(() => {
+    if (token && messageCheckpoint.current) api.syncRecordImages(token, messages);
+  }, [token, messages]);
   const { t, i18n } = useTranslation();
   useEffect(() => {
     if (!window.syncaDesktop?.downloadFeedback) return;
@@ -233,7 +237,8 @@ export const MessageListView: React.FC = () => {
       ]);
 
       if (revision !== fetchRevision.current || token !== localStorage.getItem('authToken') || categoryDragPending.current) return false;
-      const nextCheckpoint = nextMessageCheckpoint(reset ? null : checkpoint, messagesRes.messages);
+      const snapshot = 'checkpoint' in messagesRes && typeof messagesRes.checkpoint === 'string' ? messagesRes.checkpoint : null;
+      const nextCheckpoint = nextMessageCheckpoint(incremental ? checkpoint : snapshot, messagesRes.messages);
       setMessages(current => {
         const merged = mergeMessageChanges(incremental ? current : [], messagesRes.messages);
         return incremental && merged === current ? current : sortMessages(merged);
@@ -933,7 +938,10 @@ export const MessageListView: React.FC = () => {
               agenda?<div className="empty-state"><CalendarDays size={38}/><h2>{l("empty")}</h2></div>:showCollections ? <div className="empty-state"><LockKeyhole size={48} aria-hidden="true"/><h2>{t('collections.empty')}</h2><p>{t('collections.empty_detail')}</p></div> : <EmptyMessageState />
             )}
 
-            {agenda || showCollections ? filteredMessages.map(renderMessage) : (
+            {agenda || showCollections ? (
+              <FeedRecords key={composerScope} records={filteredMessages} render={renderMessage}
+                fromTop={agenda} target={searchTarget?.id ?? sentTarget?.id}/>
+            ) : (
               visibleSections.map(({ id, label, Icon, records, count }) => {
                 const open = expanded(id);
                 const target = 'inline-' + id + '-records';
@@ -951,7 +959,10 @@ export const MessageListView: React.FC = () => {
                       <span className="inline-library-count">{count}</span>
                       <ChevronDown size={14} className="inline-library-chevron" aria-hidden="true" />
                     </button>
-                    <div id={target} hidden={!open}>{open && records.map(renderMessage)}</div>
+                    <div id={target} hidden={!open}>{open && (
+                      <FeedRecords key={composerScope} records={records} render={renderMessage}
+                        fromTop={false} target={searchTarget?.id}/>
+                    )}</div>
                   </section>
                 );
               })

@@ -1,4 +1,5 @@
 import { db } from './db.js';
+import { backfillSessionReferences } from './sessions.js';
 import { sql } from 'kysely';
 import { migrateLoginIdentities } from './authMigrations.js';
 
@@ -217,6 +218,12 @@ export async function runMigrations() {
             recorded_at TEXT NOT NULL
         )
     `.execute(db);
+    await sql`CREATE TABLE IF NOT EXISTS text_send_receipts (
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        mutation_id TEXT NOT NULL, mutation_hash TEXT NOT NULL,
+        message_id TEXT NOT NULL UNIQUE REFERENCES messages(id) ON DELETE CASCADE,
+        PRIMARY KEY(user_id,mutation_id)
+    )`.execute(db);
     await sql`CREATE INDEX IF NOT EXISTS idx_message_usage_events_user_created ON message_usage_events(user_id, created_at)`.execute(db);
     await sql`CREATE INDEX IF NOT EXISTS idx_message_usage_events_created_at ON message_usage_events(created_at)`.execute(db);
     const messageColumns = await sql<{ name: string }>`PRAGMA table_info(messages)`.execute(db);
@@ -420,8 +427,34 @@ export async function runMigrations() {
     await sql`INSERT OR IGNORE INTO activity_coverage(version, started_at)
         VALUES (1, strftime('%Y-%m-%dT%H:%M:%fZ','now'))`.execute(db);
     await sql`CREATE TABLE IF NOT EXISTS schedule_settings (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, config TEXT NOT NULL)`.execute(db);
+    await sql`CREATE TABLE IF NOT EXISTS deadline_jobs (
+        message_id TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        revision TEXT NOT NULL, queued_at INTEGER NOT NULL, due_at INTEGER NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0, lease TEXT
+    )`.execute(db);
+    await sql`CREATE INDEX IF NOT EXISTS idx_deadline_jobs_due ON deadline_jobs(due_at)`.execute(db);
+    await sql`CREATE INDEX IF NOT EXISTS idx_deadline_jobs_user ON deadline_jobs(user_id)`.execute(db);
+    await sql`CREATE TABLE IF NOT EXISTS deadline_model_slots (
+        user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, next_at INTEGER NOT NULL
+    )`.execute(db);
+    await sql`CREATE INDEX IF NOT EXISTS idx_feed_active ON messages(user_id,created_at,id)
+        WHERE (scratchpad_asset=0 AND is_deleted=0)`.execute(db);
+    await sql`CREATE INDEX IF NOT EXISTS idx_storage_active ON messages(user_id,file_size)
+        WHERE (is_deleted=0 AND attachment_purged!=1 AND type IN ('image','file'))`.execute(db);
     await sql`CREATE INDEX IF NOT EXISTS idx_schedule ON messages(user_id,deadline) WHERE is_deleted=0 AND is_cleared=0 AND collected_at IS NULL AND scratchpad_asset=0`.execute(db);
+    const sessionColumns = await sql<{ name:string }>`PRAGMA table_info(sessions)`.execute(db);
+    if (!sessionColumns.rows.some(row => row.name === 'revocation_hash'))
+        await sql`ALTER TABLE sessions ADD COLUMN revocation_hash TEXT`.execute(db);
+    await sql`CREATE INDEX IF NOT EXISTS sessions_revocation ON sessions(revocation_hash)`.execute(db);
+    await sql`CREATE INDEX IF NOT EXISTS sessions_age ON sessions(created_at)`.execute(db);
+    // Release workers perform this online in bounded batches after the traffic switch.
+    while (await backfillSessionReferences()) { /* migrate the next batch */ }
+
     const pushColumns=await sql<{name:string}>`PRAGMA table_info(device_push_tokens)`.execute(db);
+    if (!pushColumns.rows.some(row => row.name === 'session_ref'))
+        await sql`ALTER TABLE device_push_tokens ADD COLUMN session_ref TEXT`.execute(db);
+    await sql`CREATE INDEX IF NOT EXISTS push_session ON device_push_tokens(session_ref)`.execute(db);
     if(!pushColumns.rows.some(row=>row.name==='badge_mode'))await sql`ALTER TABLE device_push_tokens ADD COLUMN badge_mode TEXT NOT NULL DEFAULT 'all'`.execute(db);
     await migrateLoginIdentities();
     await sql`CREATE INDEX IF NOT EXISTS idx_users_registered ON users(created_at DESC, id DESC)`.execute(db);

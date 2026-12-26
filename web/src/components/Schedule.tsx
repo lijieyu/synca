@@ -1,3 +1,4 @@
+import { scheduleWrites } from '../utils/scheduleWrites';
 import { SettingsSelect } from './SettingsSelect';
 import { DeadlineCalendar } from './DeadlineCalendar';
 import { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
@@ -104,8 +105,40 @@ export function agendaRows(rows: SyncaMessage[], c: Schedule, now: string) {
     )
     .sort((a, b) => key(a.deadline!).localeCompare(key(b.deadline!)));
 }
+function cachedSchedule(cache: string | null): Schedule | undefined {
+  if (!cache) return;
+  try {
+    const data: Schedule | null = JSON.parse(localStorage.getItem(cache) ?? 'null');
+    if (
+      data &&
+      ranges.includes(data.range) &&
+      data.bounds?.[data.range]?.length === 2 &&
+      quickRanges.every((key) => data.bounds[key]?.[1]) &&
+      minute(data.zone).startsWith(data.today)
+    ) return data;
+  } catch {
+    /* Ignore unreadable or stale calendar snapshots. */
+  }
+}
+
 export function useSchedule(token: string | null | undefined, account?: string | null) {
-  const cache = account ? 'synca.calendar.' + account : null;
+  const cache = token && account ? 'synca.calendar.' + account : null;
+  const [source, setSource] = useState({token, cache});
+  const [c, set] = useState(() => cachedSchedule(cache));
+  const [now, tick] = useState(() => c ? minute(c.zone) : '');
+  const [pending, setPending] = useState<Partial<Prefs>>({});
+  const [error, setError] = useState(false);
+  // Reset before any child commits. A passive effect would first render the
+  // previous account's range and optimistic changes under the new login.
+  if (source.token !== token || source.cache !== cache) {
+    const restored = cachedSchedule(cache);
+    setSource({token, cache});
+    set(restored);
+    tick(restored ? minute(restored.zone) : '');
+    setPending({});
+    setError(false);
+  }
+
   const remember = useCallback(
     (data: Schedule) => {
       if (cache)
@@ -119,59 +152,52 @@ export function useSchedule(token: string | null | undefined, account?: string |
     },
     [cache],
   );
-  const [c, set] = useState<Schedule>();
-  const [now, tick] = useState('');
-  const seq = useRef(0),
-    saving = useRef(false);
+  const activeRead = useRef<symbol | null>(null);
+  const writes = useRef<ReturnType<typeof scheduleWrites<Prefs, Schedule>> | null>(null);
   const refresh = useCallback(async () => {
-    if (!token || saving.current) return;
-    const id = ++seq.current;
+    if (!token || writes.current?.busy) return;
+    const id = Symbol();
+    activeRead.current = id;
     try {
       let data = await api.schedule();
       const desktop = window.syncaDesktop;
-      if (desktop && cache && id === seq.current) {
+      if (desktop && cache && id === activeRead.current) {
         try {
           const legacy = await desktop.preferences();
-          if (legacy.scheduleBadge && id === seq.current) {
+          if (legacy.scheduleBadge && id === activeRead.current) {
             if (data.scheduleBadge == null && localStorage.getItem(cache)) {
               data = await api.schedule({ inheritScheduleBadge: true });
             }
-            if (id === seq.current) await desktop.change('scheduleBadge', false);
+            if (id === activeRead.current) await desktop.change('scheduleBadge', false);
           }
         } catch {
           // Offline migration must not block loading the calendar.
         }
       }
-      if (id === seq.current) remember(data);
+      if (id === activeRead.current) remember(data);
     } catch {
       /* Old servers and offline launches keep the ordinary inbox available. */
     }
   }, [token, remember, cache]);
   useEffect(() => {
-    set(undefined);
-    saving.current = false;
-    setError(false);
     if (!token) return;
-    try {
-      const data = cache && JSON.parse(localStorage.getItem(cache) ?? 'null');
-      if (
-        data &&
-        ranges.includes(data.range) &&
-        data.bounds?.[data.range]?.length === 2 &&
-        quickRanges.every((key) => data.bounds[key]?.[1]) &&
-        minute(data.zone).startsWith(data.today)
-      )
-        remember(data);
-    } catch {
-      /* Ignore unreadable or stale calendar snapshots. */
-    }
-    void refresh();
+    const queue = scheduleWrites<Prefs, Schedule>(
+      patch => api.schedule(patch),
+      remember,
+      (patch, failed) => { setPending(patch); setError(failed); },
+    );
+    writes.current = queue;
+    // A remount or a login change in the same turn cancels the stale read
+    // before it can issue a request with a different session.
+    queueMicrotask(() => { if (writes.current === queue) void refresh(); });
     window.addEventListener('focus', refresh);
     return () => {
-      seq.current++;
+      activeRead.current = null;
+      queue.cancel();
+      writes.current = null;
       window.removeEventListener('focus', refresh);
     };
-  }, [refresh, token, cache, remember]);
+  }, [refresh, token, remember]);
   useEffect(() => {
     if (!token) return;
     const id = setInterval(() => {
@@ -185,25 +211,12 @@ export function useSchedule(token: string | null | undefined, account?: string |
     }, 15000);
     return () => clearInterval(id);
   }, [c, refresh, token]);
-  const [error, setError] = useState(false);
-  async function change(patch: Partial<Prefs>) {
-    if (saving.current) return;
-    const id = ++seq.current;
-    saving.current = true;
-    setError(false);
-    try {
-      const next = await api.schedule(patch);
-      if (id === seq.current) {
-        remember(next);
-        setError(false);
-      }
-    } catch {
-      if (id === seq.current) setError(true);
-    } finally {
-      if (id === seq.current) saving.current = false;
-    }
+  function change(patch: Partial<Prefs>) {
+    activeRead.current = null;
+    return writes.current?.change(patch);
   }
-  return { c, now, refresh, change, error };
+  const visible = c && Object.keys(pending).length ? { ...c, ...pending } : c;
+  return { c: visible, now, refresh, change, error };
 }
 export const ScheduleContext = createContext<ReturnType<typeof useSchedule> | null>(null);
 export function ScheduleSettings({ pro, onUpgrade }: { onUpgrade: () => void; pro?: boolean }) {

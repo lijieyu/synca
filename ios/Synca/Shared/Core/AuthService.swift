@@ -87,7 +87,7 @@ final class AuthService: NSObject, ObservableObject {
     }
 
     func signOut() {
-        APIClient.shared.clearToken()
+        APIClient.shared.signOut()
         PushTokenManager.shared.clearUploadedSessionMarker()
         AccessManager.shared.clear()
     }

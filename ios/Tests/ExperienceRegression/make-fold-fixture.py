@@ -17,7 +17,7 @@ struct FoldFixture: View {
     Text("记录折叠验收").font(.title2.bold())
     ForEach(records.filter { mode ? ["moderate", "images"].contains($0.id) : ["text", "mixed"].contains($0.id) }) { message in
      Text(message.id == "text" ? "长文字 · 六行预览" : message.id == "mixed" ? "图文混排 · 同样高度" : message.id == "images" ? "纯图片 · 不折叠" : "中等长度 · 直接读完").font(.headline)
-     MessageBubbleView(message:message,categories:[],onClear:{},onDelete:{},onCategoryChange:nil,onImageTap:{},onImageLoaded:{})
+     MessageBubbleView(message:message,categories:[],onClear:{},onDelete:{ _ in },onCategoryChange:nil,onImageTap:{},onImageLoaded:{})
     }
    }.padding(20)
   }

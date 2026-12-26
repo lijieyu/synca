@@ -37,13 +37,19 @@ async function context(){
 }
 async function cycle(p){const count=stateChecks;await p.clock.fastForward(300000);for(let n=0;n<100&&stateChecks===count;n++)await new Promise(r=>setTimeout(r,20));assert(stateChecks>count,'fallback checks state');await p.waitForTimeout(200);}
 try{
- const {ctx,p}=await context();await p.locator('[data-message-id=r0]').waitFor();await p.waitForTimeout(150);
+ const {ctx,p}=await context();await p.locator('[data-message-id=r179]').waitFor();await p.waitForTimeout(150);
  const initialBytes=requests[0].bytes;assert.equal(requests.length,1);assert.equal(requests[0].since,null);
  const composer=p.locator('.input-bar textarea');await composer.fill('输入中的草稿');
  await cycle(p);const settled=requests.length;
  for(let i=0;i<3;i++)await cycle(p);
  assert.equal(requests.length,settled,'unchanged state never downloads records');
- assert.equal(await p.locator('[data-message-id]').count(),180);
+ assert.equal(requests[0].ids.length,180);
+ assert.equal(await p.locator('[aria-controls=inline-inbox-records] .inline-library-count').textContent(),'180');
+ assert.ok(await p.locator('[data-message-id]').count()<96, 'long feeds should mount only nearby rows');
+ const scrollToFirst=()=>p.locator('.message-list').evaluate(list=>{
+  list.dispatchEvent(new WheelEvent('wheel',{deltaY:-100}));
+  list.scrollTop=0;
+ });
  const idleBytes=requests.slice(settled).reduce((sum,r)=>sum+r.bytes,0);
  assert(idleBytes<initialBytes/20,'idle response body must drop by more than 95% for this fixture');
  // A second device commits a different row with exactly the latest timestamp.
@@ -53,7 +59,7 @@ try{
  records[0]={...records[0],textContent:'远端已编辑',updatedAt:revision};
  records[1]={...records[1],isDeleted:true,updatedAt:revision};
  records[2]={...records[2],isCleared:true,updatedAt:revision};
- await cycle(p);await p.locator('[data-message-id=r0]').getByText('远端已编辑',{exact:true}).waitFor();assert.equal(await p.locator('[data-message-id=r1]').count(),0);
+ await cycle(p);await scrollToFirst();await p.locator('[data-message-id=r0]').getByText('远端已编辑',{exact:true}).waitFor();assert.equal(await p.locator('[data-message-id=r1]').count(),0);
  await p.getByRole('button',{name:'清除已完成',exact:true}).waitFor();assert(await p.getByRole('button',{name:'清除已完成',exact:true}).isEnabled());
  // Real category writes also revise affected messages; preserve the authoritative list.
  categories=[categories[0],{...categories[1],name:'重命名分类',color:'mint'}];
@@ -70,16 +76,17 @@ try{
  assert.deepEqual(await composer.evaluate(el=>[el.selectionStart,el.selectionEnd]),[2,4]);
  assert.equal(await p.evaluate(()=>localStorage.getItem('synca.defaultSendCategory.synthetic@example.invalid')),'default');
  await p.locator('[data-category-id=__all__]').click();assert.equal(await composer.inputValue(),'输入中的草稿');
+ await scrollToFirst();await p.locator('[data-message-id=r0]').waitFor();
  // Failed category fetch must not advance the accepted record checkpoint or consume cached deltas.
  categories=[{...categories[0],sortOrder:2}];records.push({...records[0],id:'retry',textContent:'失败后补齐',updatedAt:'2026-11-24T03:00:05.000Z'});failCategory=true;
  await cycle(p);assert.equal(await p.locator('[data-message-id=retry]').count(),0);const failedSince=requests.at(-1).since;
- await cycle(p);assert.equal(requests.at(-1).since,failedSince);await p.locator('[data-message-id=retry]').waitFor();
- records[0]={...records[0],updatedAt:'2026-11-24T03:00:06.000Z'};failMessages=true;await cycle(p);const retrySince=requests.at(-1).since;await cycle(p);assert.equal(requests.at(-1).since,retrySince);
- const prior=requests.length;await p.keyboard.press('Control+r');await p.getByText('同步成功',{exact:true}).waitFor();assert(requests.length>prior);assert(requests.at(-1).since);assert.equal(await composer.inputValue(),'输入中的草稿');
+ const categoryRetry=requests.length;await cycle(p);assert.equal(requests[categoryRetry]?.since,failedSince);await p.locator('[data-message-id=retry]').waitFor();
+ records[0]={...records[0],updatedAt:'2026-11-24T03:00:06.000Z'};failMessages=true;await cycle(p);const retrySince=requests.at(-1).since;const messageRetry=requests.length;await cycle(p);assert.equal(requests[messageRetry]?.since,retrySince);
+ const prior=requests.length;await p.keyboard.press(await p.evaluate(()=>/Mac/.test(navigator.platform))?'Meta+r':'Control+r');await p.getByText('同步成功',{exact:true}).waitFor();assert(requests.length>prior);assert(requests.at(-1).since);assert.equal(await composer.inputValue(),'输入中的草稿');
  assert.equal(requests.filter(r=>r.since===null).length,1,'full list is only loaded once');assert.deepEqual(errors,[]);
  await p.screenshot({path:out+'/incremental-home.png'});await ctx.close();
  // An initially empty account must still discover its first record incrementally.
  const seed={...records[0],id:'first',textContent:'第一条记录'};records=[];const start=requests.length;const empty=await context();await empty.p.locator('.input-bar textarea').waitFor();await empty.p.waitForTimeout(150);records=[seed];await cycle(empty.p);await empty.p.locator('[data-message-id=first]').waitFor();assert.equal(requests[start].since,null);assert.equal(requests[start+1].since,'1970-01-01T00:00:00.000Z');await empty.ctx.close();
- const report={initialBytes,idleBytes,baselineThreePollBytes:3*initialBytes,reductionPercent:100*(1-idleBytes/(3*initialBytes)),checks:['idle state only','same timestamp','edit/delete/complete','category rename/delete and both drafts','failed category retry','failed message retry','Ctrl+R preserves draft','empty initial account'],requests};
+ const report={initialBytes,idleBytes,baselineThreePollBytes:3*initialBytes,reductionPercent:100*(1-idleBytes/(3*initialBytes)),checks:['idle state only','same timestamp','edit/delete/complete','category rename/delete and both drafts','failed category retry','failed message retry','platform refresh shortcut preserves draft','empty initial account'],requests};
  await fs.writeFile(out+'/network-verification.json',JSON.stringify(report,null,2));console.log(JSON.stringify({...report,requests:requests.length},null,2));
 }finally{await browser.close();await new Promise(resolve=>server.httpServer.close(resolve));}

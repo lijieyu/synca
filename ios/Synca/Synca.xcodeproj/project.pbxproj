@@ -24,6 +24,7 @@
 		1757B485F5383E25C955DFD5 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 70DE0078AC87764CD2422D4D /* Localizable.strings */; };
 		1A6A29714500F0C89262C1FF /* AppleSignInButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E6DFB39806FCF535EC272BB /* AppleSignInButton.swift */; };
 		1F55C1860A50C27B34C64B73 /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56C5DCEF981E4EB4CB624A02 /* APIClient.swift */; };
+		AC0000FDE1C4A091B4B06712 /* SessionRevocations.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0000FDE1C4A091B4B06711 /* SessionRevocations.swift */; };
 		2271BAC5F9BEF7088D3245BA /* DeviceInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59A75DF29F39A3101A840136 /* DeviceInfo.swift */; };
 		25B2C81D280D21FFB0A39AC0 /* SyncManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF22CD531D738808F3F6842B /* SyncManager.swift */; };
 		281B278EBEE03C971E36E3DE /* ImageCacheManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C014E56D2EA5861FAF53A61 /* ImageCacheManager.swift */; };
@@ -89,6 +90,7 @@
 		EEAC4334DBE983A5898B4C12 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 70DE0078AC87764CD2422D4D /* Localizable.strings */; };
 		F6186FF5CBB3460BE1C2460D /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4DC5D5E94792579FCAC8891 /* LoginView.swift */; };
 		FA4BD0B10B94F90D70F4F844 /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56C5DCEF981E4EB4CB624A02 /* APIClient.swift */; };
+		AC0000FDE1C4A091B4B06713 /* SessionRevocations.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0000FDE1C4A091B4B06711 /* SessionRevocations.swift */; };
 		09621C97EC03D697DB2AFB49 /* MessageTextEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 529B3820535EE8B4BC8FE755 /* MessageTextEditorView.swift */; };
 		9A4A9BFAAABC0C1C692A6CA2 /* MessageTextEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 529B3820535EE8B4BC8FE755 /* MessageTextEditorView.swift */; };
 		C1105A4EC87B2C1831162292 /* PhotoLibrarySaver.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1ED3B83974ACF7FA273BDC4 /* PhotoLibrarySaver.swift */; };
@@ -153,6 +155,7 @@
 		526A3C038EFA531DBE744086 /* Synca.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Synca.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		5529D0F531D1905D77573C52 /* CachedAsyncImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CachedAsyncImage.swift; sourceTree = "<group>"; };
 		56C5DCEF981E4EB4CB624A02 /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
+		AC0000FDE1C4A091B4B06711 /* SessionRevocations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRevocations.swift; sourceTree = "<group>"; };
 		59A75DF29F39A3101A840136 /* DeviceInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceInfo.swift; sourceTree = "<group>"; };
 		6728B78821BCDA9747E9847B /* ScratchpadStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScratchpadStore.swift; sourceTree = "<group>"; };
 		6FB09E899EF580EA655ABD32 /* MacSelectableText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacSelectableText.swift; sourceTree = "<group>"; };
@@ -315,6 +318,7 @@
 			children = (
 				DCD82BEB61C9FD499168F3E0 /* AccessManager.swift */,
 				56C5DCEF981E4EB4CB624A02 /* APIClient.swift */,
+				AC0000FDE1C4A091B4B06711 /* SessionRevocations.swift */,
 				F738F8804D71775824642ECA /* AppLinks.swift */,
 				7FB0EFE2A91C4BE956398CA9 /* AppUpdate.swift */,
 				AB23AAFFE4E12583F9ADF0BC /* EmailAuthModel.swift */,
@@ -486,6 +490,7 @@
 				7B65706CEA0F08B118AE81A0 /* AIConnectionView.swift in Sources */,
 				1B9E8569C64B852288CD04DA /* AccountSheet.swift in Sources */,
 				FA4BD0B10B94F90D70F4F844 /* APIClient.swift in Sources */,
+				AC0000FDE1C4A091B4B06713 /* SessionRevocations.swift in Sources */,
 				DE6343EE825B832C1DFD5848 /* AccessCenterView.swift in Sources */,
 				65622D9D20FB2E2576E38C41 /* AccessManager.swift in Sources */,
 				7226861FFA06046C52089877 /* AccessStatus.swift in Sources */,
@@ -549,6 +554,7 @@
 				92600CF23DC46BF56724B87F /* AIConnectionView.swift in Sources */,
 				81692EAEC08E5742C10D4EC8 /* AccountSheet.swift in Sources */,
 				1F55C1860A50C27B34C64B73 /* APIClient.swift in Sources */,
+				AC0000FDE1C4A091B4B06712 /* SessionRevocations.swift in Sources */,
 				926EDBDEEFC38564DC35E513 /* AccessCenterView.swift in Sources */,
 				D32FA024B382AA7FE4EA9FE0 /* AccessManager.swift in Sources */,
 				D9186F950CFBB29218E7F333 /* AccessStatus.swift in Sources */,

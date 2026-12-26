@@ -2,6 +2,10 @@ import { closeImagePreview } from '../utils/imagePreview';
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { api, type AccessStatus } from '../api/client';
 
+import { logoutQueue } from '../api/logoutQueue';
+
+const logouts = logoutQueue(localStorage);
+
 interface AuthContextType {
   token: string | null;
   isAuthenticated: boolean;
@@ -80,11 +84,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setPlan(null);
       setAccessStatus(null);
     };
+    const retry = () => { void logouts.flush(); };
+    const retryPending = () => { void logouts.flush(false); };
+    retry();
+    window.addEventListener('online', retry);
+    window.addEventListener('focus', retryPending);
     window.addEventListener('storage', handleStorage);
-    return () => window.removeEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener('online', retry);
+      window.removeEventListener('focus', retryPending);
+      window.removeEventListener('storage', handleStorage);
+    };
   }, []);
 
   const login = (newToken: string, adminStatus?: boolean, userEmail?: string, userPlan?: string) => {
+    const previous = localStorage.getItem('authToken');
+    if (previous && previous !== newToken) void logouts.revoke(previous);
     localStorage.setItem('authToken', newToken);
     closeImagePreview();
     api.resetSession();
@@ -112,6 +127,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = () => {
+    if (token !== localStorage.getItem('authToken')) return;
+    if (token) void logouts.revoke(token);
     localStorage.removeItem('authToken');
     closeImagePreview();
     api.resetSession();

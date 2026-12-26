@@ -112,6 +112,7 @@ export const InputBar: React.FC<Props> = ({ defaultDue,onSent, categoryId, isCol
   React.useLayoutEffect(autoGrow, [text, scope, autoGrow]);
 
   const retireRetry = (origin: string) => {
+    drafts.discardAttempt(origin);
     setImageRetries(previous => previous.some(item => item.scope === origin)
       ? previous.filter(item => item.scope !== origin) : previous);
   };
@@ -153,7 +154,9 @@ export const InputBar: React.FC<Props> = ({ defaultDue,onSent, categoryId, isCol
           onProgress:value=>{if(mounted.current)setProgress(value);},
         });
       } else {
-        sent = await api.sendTextMessage(caption.trim(),categoryId,isCollected,ownerToken,due(origin));
+        const schedule = due(origin);
+        const attempt = drafts.textAttempt(origin, categoryId ?? null, isCollected, schedule);
+        sent = await api.sendTextMessage(caption.trim(),categoryId,isCollected,ownerToken,{...schedule,...attempt});
       }
       if (!mounted.current) return;
       if (drafts.get(origin).text===caption) drafts.set(origin,'',0,0);
@@ -314,7 +317,7 @@ export const InputBar: React.FC<Props> = ({ defaultDue,onSent, categoryId, isCol
     });
   };
 
-  const picker=!isCollected&&<Due disabled={isSending} value={due(scope).deadline} save={d=>choose(old=>({...old,[scope]:d}))}/>;
+  const picker=!isCollected&&<Due disabled={isSending} value={due(scope).deadline} save={d=>{ drafts.discardAttempt(scope); choose(old=>({...old,[scope]:d})); }}/>;
   return (
     <>
       {expanded&&<RecordDialog composing deadlineControl={picker} value={text} count={characterCount} imageCount={images.length}

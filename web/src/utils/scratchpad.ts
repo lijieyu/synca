@@ -1,8 +1,10 @@
 import {diffLines} from 'diff';
 export interface ScratchDocument {content:string;revision:number;updatedAt?:string|null}
-export interface ScratchDraft extends ScratchDocument {dirty:boolean;preserveCurrent?:boolean;baseContent?:string;adoptedDrafts?:Record<string,string>}
+export interface ScratchDraft extends ScratchDocument {dirty:boolean;uncertainWrite?:{content:string;mutationId:string};preserveCurrent?:boolean;baseContent?:string;adoptedDrafts?:Record<string,string>}
 export function acceptedDraft(current:ScratchDraft,sent:string,remote:ScratchDocument):ScratchDraft {
- return {...current,revision:remote.revision,...(remote.updatedAt!==undefined?{updatedAt:remote.updatedAt}:{}),...(current.baseContent!==undefined?{baseContent:sent}:{}),dirty:current.content!==sent,...(current.preserveCurrent?{preserveCurrent:false}:{})};
+ const acknowledged={...current};
+ delete acknowledged.uncertainWrite;
+ return {...acknowledged,revision:remote.revision,...(remote.updatedAt!==undefined?{updatedAt:remote.updatedAt}:{}),...(current.baseContent!==undefined?{baseContent:sent}:{}),dirty:current.content!==sent,...(current.preserveCurrent?{preserveCurrent:false}:{})};
 }
 
 type TextChange = {from:number;end:number;text:string};
@@ -66,7 +68,7 @@ export function localScratchCopies(storage:Storage,key:string):LocalScratchCopy[
   const id=storage.key(i);if(!id||(id!==key&&!id.startsWith(key+':draft:')))continue;
   try{const value=JSON.parse(storage.getItem(id)??'null');
    if(value?.dirty&&typeof value.content==='string'&&Number.isInteger(value.revision)&&!(typeof adopted[id]==='string'&&adopted[id]===(value.created_at??new Date(0).toISOString())))copies.push({...value,id,created_at:value.created_at??new Date(0).toISOString()});
-  }catch{}
+  }catch{ /* A malformed copy does not invalidate other local copies. */ }
  }
  } catch { /* Storage can be unavailable; the editor reports persistence failure. */ }
  return copies.sort((a,b)=>b.created_at.localeCompare(a.created_at));
@@ -75,7 +77,7 @@ export function persistScratchDraft(storage:Storage,key:string,writer:string,dra
  const own=key+':draft:'+writer;
  if(draft.dirty)storage.setItem(own,JSON.stringify({...draft,created_at:new Date().toISOString()}));
  else {
-  let adopted:Record<string,string>={};try{adopted=JSON.parse(storage.getItem(key)??'null')?.adoptedDrafts??{};}catch{}
+  let adopted:Record<string,string>={};try{adopted=JSON.parse(storage.getItem(key)??'null')?.adoptedDrafts??{};}catch{ /* No readable adoption history. */ }
   storage.setItem(key,JSON.stringify({...draft,...(draft.adoptedDrafts||Object.keys(adopted).length?{adoptedDrafts:{...adopted,...draft.adoptedDrafts}}:{})}));storage.removeItem(own);
  }
 }
@@ -91,8 +93,15 @@ export class CompositionGate<T> {
  finish(){this.active=false;const value=this.pending;this.pending=undefined;return value;}
 }
 export function mergedConflictDraft(current:ScratchDraft,remote:ScratchDocument):ScratchDraft|null {
- const content=mergeScratchContent(current.baseContent,current.content,remote.content);
- return content===null?null:{...current,content,revision:remote.revision,baseContent:remote.content,dirty:true,preserveCurrent:true};
+ if(remote.revision<current.revision)return null;
+ const ourWrite=remote.revision>current.revision&&current.uncertainWrite?.content===remote.content;
+ // Returning to the base may be an intentional undo. Never infer consent
+ // to replace it with an unrelated version from a second device.
+ if(current.uncertainWrite&&!ourWrite&&current.content===current.baseContent&&current.content!==remote.content)return null;
+ const content=ourWrite?current.content:mergeScratchContent(current.baseContent,current.content,remote.content);
+ if(content===null)return null;
+ const dirty=content!==remote.content;
+ return {...current,uncertainWrite:undefined,content,updatedAt:remote.updatedAt,revision:remote.revision,baseContent:remote.content,dirty,preserveCurrent:dirty};
 }
 export function chooseCloudDraft(current:ScratchDraft,remote:ScratchDocument):ScratchDraft {
  return {...remote,dirty:false,adoptedDrafts:current.adoptedDrafts};

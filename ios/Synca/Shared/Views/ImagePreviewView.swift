@@ -11,7 +11,7 @@ struct ImagePreviewView: View {
     private var pageCount: Int { draftImages.isEmpty ? messages.count : draftImages.count }
     @ObservedObject private var syncManager = SyncManager.shared
     @State private var currentIndex: Int
-    var onDelete: ((String) -> Void)? = nil
+    var onDelete: ((SyncaMessage) -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
     @State private var scale: CGFloat = 1.0
@@ -21,7 +21,7 @@ struct ImagePreviewView: View {
     @State private var showControls = true
     @State private var loadID = UUID()
     @State private var saveStatus: SaveStatus = .none
-    @State private var showDeleteConfirm = false
+    @State private var pendingDeletion: SyncaMessage?
     @State private var photoSaveError: String?
     #if os(macOS)
     @State private var keyMonitor: Any?
@@ -38,7 +38,7 @@ struct ImagePreviewView: View {
         case none, saving, success, error
     }
 
-    init(messages: [SyncaMessage], initialIndex: Int, onDelete: ((String) -> Void)? = nil) {
+    init(messages: [SyncaMessage], initialIndex: Int, onDelete: ((SyncaMessage) -> Void)? = nil) {
         self.draftImages = []
         self.messages = messages
         self._currentIndex = State(initialValue: initialIndex)
@@ -71,7 +71,7 @@ struct ImagePreviewView: View {
                                 }
                             } else if !messages[index].isAttachmentExpired,
                                let urlString = messages[index].imageUrl, let url = URL(string: urlString) {
-                                imagePage(url: url, size: size)
+                                imagePage(url: url, message: messages[index])
                             } else {
                                 Color.clear
                             }
@@ -96,6 +96,15 @@ struct ImagePreviewView: View {
         )) {
             Button("common.ok", role: .cancel) { photoSaveError = nil }
         } message: { Text(photoSaveError ?? "") }
+        .alert("message_bubble.delete_confirm_title", isPresented: Binding(
+            get: { pendingDeletion != nil }, set: { if !$0 { pendingDeletion = nil } }
+        ), presenting: pendingDeletion) { original in
+            Button("common.cancel", role: .cancel) {}
+            Button("common.delete", role: .destructive) { onDelete?(original); dismiss() }
+        } message: { _ in
+            Text(String(syncaLocalized: "message_bubble.delete_confirm_message", bundle: .main)
+                .replacingOccurrences(of: "%@", with: String(syncaLocalized: "message_bubble.delete_image_suffix", bundle: .main)))
+        }
         .onAppear {
             #if os(macOS)
             keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
@@ -121,13 +130,13 @@ struct ImagePreviewView: View {
     }
 
     @ViewBuilder
-    private func imagePage(url: URL, size: CGSize) -> some View {
+    private func imagePage(url: URL, message: SyncaMessage) -> some View {
         CachedAsyncImage(url: url, maximumPixelSize: 4096, onSuccess: nil) { phase in
             switch phase {
             case .success(let image):
                 zoomableImage(image)
                     .contextMenu {
-                        contextMenuItems(url: url)
+                        contextMenuItems(url: url, message: message)
                     }
 
             case .failure:
@@ -203,7 +212,7 @@ struct ImagePreviewView: View {
     }
 
     @ViewBuilder
-    private func contextMenuItems(url: URL) -> some View {
+    private func contextMenuItems(url: URL, message: SyncaMessage) -> some View {
         Button { copyImage(from: url) } label: { Label("common.copy", systemImage: "doc.on.doc") }
         Button { Task { await saveImage(from: url) } } label: { Label("common.save", systemImage: "square.and.arrow.down") }
 
@@ -216,7 +225,7 @@ struct ImagePreviewView: View {
         if onDelete != nil {
             Divider()
             Button(role: .destructive) {
-                showDeleteConfirm = true
+                pendingDeletion = message
             } label: {
                 Label("common.delete", systemImage: "trash")
             }

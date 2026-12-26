@@ -56,6 +56,15 @@ final class APIClient: ObservableObject {
     }
 
     private let baseURL: String
+    private lazy var revocations = SessionRevocations(baseURL: baseURL)
+
+    func retrySignOuts() { revocations.retry() }
+
+    func signOut() {
+        if let token { revocations.enqueue(token) }
+        clearToken()
+        revocations.retry()
+    }
     private let currentUserIdKey = "currentUserId"
     private let currentUserEmailKey = "currentUserEmail"
     @Published var token: String?
@@ -72,6 +81,10 @@ final class APIClient: ObservableObject {
     var isAuthenticated: Bool { token != nil }
 
     func setToken(_ newToken: String, userId: String? = nil) {
+        if let token, token != newToken {
+            revocations.enqueue(token)
+            revocations.retry()
+        }
         cancelPendingRequests()
         token = newToken
         KeychainHelper.save(key: "authToken", value: newToken)
@@ -238,7 +251,19 @@ final class APIClient: ObservableObject {
 
     // MARK: - Messages
 
+    func messageSnapshot() async throws -> MessagesResponse {
+        let generation = sessionGeneration
+        let owner = token
+        return try await MessagesResponse.snapshot { params in
+            guard generation == self.sessionGeneration, owner == self.token else { throw CancellationError() }
+            let page: MessagesResponse = try await self.get("/messages", params: params)
+            guard generation == self.sessionGeneration, owner == self.token else { throw CancellationError() }
+            return page
+        }
+    }
+
     func listMessages(since: String? = nil, limit: Int? = nil) async throws -> [SyncaMessage] {
+        if since == nil && limit == nil { return try await messageSnapshot().messages }
         var params: [String: String] = [:]
         if let since { params["since"] = MessageSyncState.overlappingCursor(since) }
         if let limit { params["limit"] = String(limit) }
@@ -291,9 +316,9 @@ final class APIClient: ObservableObject {
         return try await patch("/messages/\(row.id)/deadline", body: ["deadline": value, "expectedUpdatedAt": row.updatedAt])
     }
 
-    func sendTextMessage(text: String, sourceDevice: String? = nil, categoryId: String? = nil, isCollected: Bool = false, deadline: String? = nil, recognize: Bool = false) async throws -> SyncaMessage {
+    func sendTextMessage(text: String, mutationId: UUID, sourceDevice: String? = nil, categoryId: String? = nil, isCollected: Bool = false, deadline: String? = nil, recognize: Bool = false) async throws -> SyncaMessage {
         guard MessageTextPolicy.accepts(text) else { throw APIError.messageTooLong(MessageTextPolicy.maximumCharacters) }
-        var body: [String: Any] = ["textContent": text, "isCollected": isCollected]
+        var body: [String: Any] = ["textContent": text, "isCollected": isCollected, "mutationId": mutationId.uuidString]
         body["deadline"] = deadline
         if recognize { body["recognizeDeadline"] = true }
         if let sourceDevice { body["sourceDevice"] = sourceDevice }
@@ -553,14 +578,12 @@ final class APIClient: ObservableObject {
         return try await patch("/messages/\(messageId)/category", body: body)
     }
 
-    func deleteMessage(id: String, expectedUpdatedAt: String? = nil) async throws {
+    func deleteMessage(id: String, expectedUpdatedAt: String) async throws {
         var request = URLRequest(url: URL(string: "\(baseURL)/messages/\(id)")!)
         request.setValue("collections", forHTTPHeaderField: "X-Synca-Features")
         request.httpMethod = "DELETE"
-        if let expectedUpdatedAt {
-            request.httpBody = try JSONEncoder().encode(["expectedUpdatedAt": expectedUpdatedAt])
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        }
+        request.httpBody = try JSONEncoder().encode(["expectedUpdatedAt": expectedUpdatedAt])
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if let token {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }

@@ -15,7 +15,7 @@ export function Scratchpad({account,searchText,searchNonce,active=true,focusRequ
  const {t,i18n}=useTranslation();const key=`synca:scratchpad:v1:${account}`;
  const writer=useRef(crypto.randomUUID());const session=useRef(localStorage.getItem('authToken'));
  const sameSession=()=>session.current===localStorage.getItem('authToken');
- const [draft,setDraft]=useState<ScratchDraft>(()=>{try{const recovered=localScratchCopies(localStorage,key)[0];const value=recovered??JSON.parse(localStorage.getItem(key)??'null');if(value&&typeof value.content==='string'&&Number.isInteger(value.revision))return recovered?{...value,adoptedDrafts:{...value.adoptedDrafts,[recovered.id]:recovered.created_at}}:value;}catch{}return{content:'',revision:0,dirty:false};});
+ const [draft,setDraft]=useState<ScratchDraft>(()=>{try{const recovered=localScratchCopies(localStorage,key)[0];const value=recovered??JSON.parse(localStorage.getItem(key)??'null');if(value&&typeof value.content==='string'&&Number.isInteger(value.revision))return recovered?{...value,adoptedDrafts:{...value.adoptedDrafts,[recovered.id]:recovered.created_at}}:value;}catch{ /* Ignore malformed drafts and reload from the server. */ }return{content:'',revision:0,dirty:false};});
  const localSaveFailed=useRef(false);const current=useRef(draft);const busy=useRef(false);const alive=useRef(true);const blocked=useRef(false);
  const [error,setError]=useState('');const [networkWarning,setNetworkWarning]=useState(false);
  const [toast,setToast]=useState<{message:string;variant:'success'|'error'}>();
@@ -37,9 +37,10 @@ export function Scratchpad({account,searchText,searchNonce,active=true,focusRequ
  if(!coordinator.current)coordinator.current=new ScratchSyncCoordinator({
   state:()=>({draft:current.current,active:activeRef.current,visible:!document.hidden,composing:composition.current.active||uploadingRef.current,blocked:blocked.current||busy.current,valid:alive.current&&sameSession(),localSaved:!localSaveFailed.current}),
   version:()=>api.getScratchpadVersion(account),read:()=>api.getScratchpad(account),
-  save:async snapshot=>{
+  persist,reconcile:remote=>conflict(remote)===true,
+  save:async (snapshot,mutationId)=>{
    if(!canSaveScratch(snapshot.content))throw new ScratchSaveBlocked('scratch.too_long_detail');
-   return api.saveScratchpad(account,snapshot.content,snapshot.revision,crypto.randomUUID(),snapshot.preserveCurrent);
+   return api.saveScratchpad(account,snapshot.content,snapshot.revision,mutationId,snapshot.preserveCurrent);
   },
   accept:(sent,result)=>persist({...acceptedDraft(current.current,sent,result),baseContent:result.content}),
   receive:result=>persist(remoteDraft(current.current,result)),
@@ -97,7 +98,7 @@ export function Scratchpad({account,searchText,searchNonce,active=true,focusRequ
   finally{uploadingRef.current=false;if(alive.current)setUploading(false);}
   return assets;
  }
- async function useCloud(){
+ async function restoreCloud(){
   if(!sameSession()||!remote||busy.current||coordinator.current?.busy)return;
   const local=current.current.content;busy.current=true;
   try{
@@ -106,7 +107,7 @@ export function Scratchpad({account,searchText,searchNonce,active=true,focusRequ
    persist(chooseCloudDraft(current.current,cloud));setRemote(undefined);setResolveOpen(false);blocked.current=false;grace.current.recover();setNetworkWarning(false);if(!localSaveFailed.current)setError('');
   }catch(e){if(alive.current){setError(e instanceof SessionExpiredError?'scratch.session_expired':localSaveFailed.current?'scratch.local_error':'scratch.offline');}}finally{busy.current=false;}
  }
- function useLocal(){if(!remote||!sameSession())return;persist({...current.current,revision:remote.revision,baseContent:remote.content,dirty:true,preserveCurrent:true});setRemote(undefined);setResolveOpen(false);blocked.current=false;void syncRef.current(true);}
+ function keepLocal(){if(!remote||!sameSession())return;persist({...current.current,uncertainWrite:undefined,revision:remote.revision,baseContent:remote.content,dirty:true,preserveCurrent:true});setRemote(undefined);setResolveOpen(false);blocked.current=false;void syncRef.current(true);}
  const date=draft.updatedAt?new Date(draft.updatedAt):null;
  const savedTime=date&&!Number.isNaN(date.valueOf())?new Intl.DateTimeFormat(i18n.language,{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).format(date):null;
  const timestamp=<span className="scratch-save-status" title={t('scratch.last_updated')}>{savedTime?<time dateTime={draft.updatedAt??undefined}>{savedTime}</time>:<span aria-hidden="true">—</span>}<span className="scratch-sync-warning" data-visible={networkWarning&&!error} role={networkWarning&&!error?'status':undefined} aria-hidden={!networkWarning||Boolean(error)} title={t('scratch.offline')} aria-label={t('scratch.offline')}><AlertCircle size={13}/><span>{t('scratch.sync_delayed')}</span></span></span>;
@@ -128,7 +129,7 @@ export function Scratchpad({account,searchText,searchNonce,active=true,focusRequ
    <MarkdownEditor formatHost={active?formatHost:null} showStatistics focusRequest={focusRequest} onSearchState={setSearchState} disabled={!active||!sameSession()} ref={editor} onCompositionChange={active=>{if(active)composition.current.start();else{const pending=composition.current.finish();if(alive.current&&sameSession()&&pending)conflict(pending);void syncRef.current();}}} value={draft.content} onChange={edit} onImages={upload} onError={()=>setError('scratch.editor_error')} label={t('scratch.editor')} placeholder={t('scratch.placeholder')}/></div>
   {active&&toast&&<Toast message={t(toast.message)} visible onClose={()=>setToast(undefined)} variant={toast.variant}
    duration={toast.message==='scratch.local_error'||toast.message==='scratch.concurrent_notice'?5000:undefined}/>}
-  {active&&resolveOpen&&remote&&<Modal title={t('scratch.concurrent_title')} message={t('scratch.concurrent_detail')} confirmText={t('scratch.use_local')} cancelText={t('scratch.keep_editing')} onConfirm={useLocal} onCancel={()=>setResolveOpen(false)} leadingActionText={t('scratch.use_cloud')} onLeadingAction={()=>void useCloud()} size="large"><div className="scratch-comparison"><section><h3>{t('scratch.this_device')}</h3><pre>{draft.content}</pre></section><section><h3>{t('scratch.other_device')}</h3><pre>{remote.content}</pre></section></div></Modal>}
+  {active&&resolveOpen&&remote&&<Modal title={t('scratch.concurrent_title')} message={t('scratch.concurrent_detail')} confirmText={t('scratch.use_local')} cancelText={t('scratch.keep_editing')} onConfirm={keepLocal} onCancel={()=>setResolveOpen(false)} leadingActionText={t('scratch.use_cloud')} onLeadingAction={()=>void restoreCloud()} size="large"><div className="scratch-comparison"><section><h3>{t('scratch.this_device')}</h3><pre>{draft.content}</pre></section><section><h3>{t('scratch.other_device')}</h3><pre>{remote.content}</pre></section></div></Modal>}
  </section>;
 }
 

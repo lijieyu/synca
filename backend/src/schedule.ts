@@ -186,6 +186,7 @@ export async function saveSettings(userId: string, patch: Partial<Settings>, inh
           }),
       ...patch,
     });
+    if (patch.smart === false) await sql`DELETE FROM deadline_jobs WHERE user_id=${userId}`.execute(trx);
     // A legacy device must never overwrite an explicit choice made on another client.
     if (inheritScheduleBadge && config.scheduleBadge === undefined) config.scheduleBadge = true;
     await sql`INSERT INTO schedule_settings(user_id,config) VALUES(${userId},${JSON.stringify(config)})
@@ -213,10 +214,15 @@ export async function scheduleCount(userId: string, c: Calendar) {
     .executeTakeFirstOrThrow();
   return Number(row.n);
 }
-export async function setDeadline(userId: string, id: string, version: string, deadline: string | null) {
+export async function setDeadline(userId: string, id: string, version: string, deadline: string | null, lease?: string) {
   const result = await db
     .updateTable('messages')
     .set({ deadline, updated_at: nextMessageTimestamp(new Date().toISOString()) })
+    .$if(lease !== undefined, q => q.where(sql<boolean>`EXISTS (
+        SELECT 1 FROM deadline_jobs j JOIN users u ON j.user_id=u.id JOIN schedule_settings s ON s.user_id=u.id
+        WHERE j.message_id=messages.id AND j.lease=${lease} AND j.revision=messages.updated_at
+        AND json_extract(s.config,'$.smart')=1 AND (u.lifetime_purchased_at IS NOT NULL OR u.subscription_expires_at>${new Date().toISOString()})
+    )`))
     .where('id', '=', id)
     .where('user_id', '=', userId)
     .where('updated_at', '=', version)

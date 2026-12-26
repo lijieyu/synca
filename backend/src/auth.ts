@@ -30,6 +30,8 @@ export async function verifyAppleToken(idToken: string): Promise<{
     };
 }
 
+export class AppleIdentityError extends Error {}
+
 /**
  * Login or register a user via Apple Sign In.
  * Returns a session token and user info.
@@ -39,7 +41,7 @@ export async function loginWithApple(params: {
     deviceId?: string;
     name?: string;
 }): Promise<{ token: string; user: any; accessStatus: any }> {
-    const { appleUserId, email } = await verifyAppleToken(params.idToken);
+    const { appleUserId, email } = await verifyAppleToken(params.idToken).catch(() => { throw new AppleIdentityError(); });
 
     const now = new Date();
     const nowIso = now.toISOString();

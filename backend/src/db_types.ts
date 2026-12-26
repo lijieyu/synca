@@ -66,6 +66,7 @@ export interface MessageUsageEventsTable {
 }
 
 export interface SessionsTable {
+    revocation_hash: string | null;
     token: string;
     user_id: string;
     device_id: string | null;
@@ -73,6 +74,7 @@ export interface SessionsTable {
 }
 
 export interface DevicePushTokensTable {
+    session_ref: string | null;
     badge_mode:Generated<string>;
     id: string;
     user_id: string;
@@ -156,6 +158,7 @@ export interface Database {
     messages: MessagesTable;
     message_categories: MessageCategoriesTable;
     message_usage_events: MessageUsageEventsTable;
+    text_send_receipts: { user_id: string; message_id: string; mutation_id: string; mutation_hash: string };
     sessions: SessionsTable;
     device_push_tokens: DevicePushTokensTable;
     iap_transactions: IapTransactionsTable;

@@ -79,7 +79,51 @@ struct MessageListIndexTests {
         print("PASS: compact mixed images share one row at 338 pt and wrap below 56 pt per image; narrow, single-image and desktop sizing protected")
     }
 
+    @MainActor
+    static func testMessagePages() async throws {
+        let checkpoint = "2026-12-05T12:34:56.789Z"
+        let first = MessagesResponse(messages: [message("b", category: nil), message("c", category: nil)],
+                                     checkpoint: checkpoint, nextCursor: "next")
+        let last = MessagesResponse(messages: [message("d", category: nil)], checkpoint: checkpoint)
+        var deleted = message("b", category: nil)
+        deleted.updatedAt = "2026-12-06T01:00:00.000Z"
+        deleted.isDeleted = true
+        var edited = message("c", category: nil)
+        edited.textContent = "new"
+        edited.updatedAt = deleted.updatedAt
+        var calls = [[String:String]]()
+        let result = try await MessagesResponse.snapshot { params in
+            calls.append(params)
+            if calls.count == 1 { return first }
+            if calls.count == 2 { return last }
+            return MessagesResponse(messages: [deleted, edited, message("a", category: nil)])
+        }
+        precondition(calls == [["pageSize":"500","batch":"1"],["pageSize":"500","cursor":"next","batch":"1"],["since":checkpoint]])
+        precondition(result.messages.map(\.id) == ["a","c","d"])
+        let raced = try await MessagesResponse.snapshot { params in
+            if params["since"] == checkpoint { return MessagesResponse(messages:[deleted, edited]) }
+            return MessagesResponse(messages:first.messages,checkpoint:checkpoint,needsDelta:true)
+        }
+        precondition(raced.messages == [edited] && raced.checkpoint == edited.updatedAt)
+        precondition(result.messages[1].textContent == "new" && result.checkpoint == edited.updatedAt)
+        do {
+            _ = try await MessagesResponse.snapshot { _ in first }
+            preconditionFailure("Repeated cursor accepted")
+        } catch URLError.badServerResponse {}
+        let legacy = try await MessagesResponse.snapshot { _ in MessagesResponse(messages: [edited]) }
+        precondition(legacy.messages == [edited])
+        do {
+            _ = try await MessagesResponse.snapshot { params in
+                if params["cursor"] != nil { throw URLError(.timedOut) }
+                return first
+            }
+            preconditionFailure("Published incomplete snapshot")
+        } catch URLError.timedOut {}
+        print("PASS: paged sync, concurrent edits and deletion, interrupted sync and legacy servers")
+    }
+
     static func main() async throws {
+        try await testMessagePages()
         let agenda = TaskCalendar(today: "2026-12-17", tomorrow: "2026-12-18", zone: "Asia/Shanghai", range: "today",
                                   shortcuts: [], bounds: ["today": ["", "2026-12-17"]], smart: false, friday: false, china: false)
         let friday = TaskCalendar(today: "2026-12-18", tomorrow: "2026-12-19", zone: "Asia/Shanghai", range: "all",
@@ -144,6 +188,21 @@ struct MessageListIndexTests {
         precondition(!agenda.late("2026-12-17", now: "2026-12-17T23:59"))
         precondition(agenda.late("2026-12-17", now: "2026-12-18T00:00"))
         precondition(agenda.defaultDate == "2026-12-17")
+        var attempts = TextSendAttempts()
+        func start(_ due: String? = nil) -> UUID {
+            attempts.begin(scope: "inbox", text: "hello", category: "work", collected: false, deadline: due, recognize: false)
+        }
+        let firstSend = start()
+        precondition(start() == firstSend)
+        attempts.discardEdited(scope: "inbox", text: "new")
+        let editedSend = start()
+        precondition(editedSend != firstSend)
+        let scheduled = start("2027-01-01")
+        precondition(scheduled != editedSend)
+        attempts.finish(scope: "inbox", mutation: editedSend)
+        precondition(start("2027-01-01") == scheduled)
+        attempts.finish(scope: "inbox", mutation: scheduled)
+        precondition(start("2027-01-01") != scheduled)
         try testCompositionDraft()
         testCompactImageRows()
         let assetID = UUID().uuidString.lowercased()

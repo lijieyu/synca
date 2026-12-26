@@ -55,3 +55,37 @@ test('large record images survive category/library switches, metadata refresh an
   token='another-account';assert.equal(api.cachedImageSource(url),null);assert.equal(api.cachedMarkdownImageAsset('owner',id),undefined);
  }finally{Date.now=savedNow;globalThis.fetch=savedFetch;delete globalThis.window;delete globalThis.localStorage;await server.close();}
 });
+
+test('deletion invalidates direct, composed and scratch images only after confirmed removal',async t=>{
+ const server=await createServer({configFile:false,root:new URL('..',import.meta.url).pathname,server:{middlewareMode:true,hmr:false,ws:false},appType:'custom',optimizeDeps:{noDiscovery:true,include:[]}});
+ const saved=globalThis.fetch, removed=[];
+ t.after(async()=>{globalThis.fetch=saved;delete globalThis.window;delete globalThis.localStorage;await server.close()});
+ globalThis.localStorage={getItem:key=>key==='authToken'?'a':key==='userId'?'owner':null};
+ globalThis.window={location:{href:'https://synca.test/',origin:'https://synca.test'},dispatchEvent:()=>{},
+   syncaDesktop:{invalidateCachedImage:async url=>removed.push(new URL(url).pathname)}};
+ const {api}=await server.ssrLoadModule('/src/api/client.ts');
+ const id=crypto.randomUUID(), note=crypto.randomUUID();
+ api.getScratchImages=async()=>({images:[{id,imageUrl:'/api/media/composed'},{id:note,imageUrl:'/api/media/note'}]});
+ const feed=[{id:'ref',imageUrl:'/api/media/library',collectedAt:'2026-12-01'},{id:'post',composedImageIds:[id]},{id:'other',imageUrl:'/api/media/keep'}];
+ api.syncRecordImages('a',feed);
+ await api.markdownImageAsset('owner',id);
+ await api.markdownImageAsset('owner',note);
+ api.syncRecordImages('stale',[]);
+ api.syncRecordImages('a',feed.slice().reverse());
+ assert.deepEqual(removed,[]);
+ api.syncRecordImages('a',feed.slice(2));
+ assert.deepEqual(removed.sort(),['/api/media/composed','/api/media/library']);
+ globalThis.fetch=async()=>{throw Error('offline')};
+ await assert.rejects(api.deleteScratchImage('owner',note));
+ assert.equal(removed.length,2);
+ globalThis.fetch=async()=>Response.json({ok:true});
+ await api.deleteScratchImage('owner',note);
+ assert.equal(removed.at(-1),'/api/media/note');
+ let finish;
+ globalThis.fetch=async()=>new Promise(resolve=>{finish=()=>resolve(new Response(new Blob(['pixels'],{type:'image/png'})))});
+ const read=api.getProtectedFileBlob('/api/media/keep',{cacheImage:true});
+ api.syncRecordImages('a',[]);
+ finish();
+ await assert.rejects(read,{name:'AbortError'});
+ assert.equal(api.cachedImageSource('/api/media/keep'),null);
+});

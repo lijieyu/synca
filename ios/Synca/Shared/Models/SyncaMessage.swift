@@ -246,8 +246,65 @@ struct AuthResponse: Codable {
     let accessStatus: AccessStatus
 }
 
+/// Reuse an operation only for an unresolved send from this composer.
+struct TextSendAttempts {
+    private struct Payload: Equatable {
+        let text: String
+        let category: String?
+        let collected: Bool
+        let deadline: String?
+        let recognize: Bool
+    }
+
+    private var pending: [String: (id: UUID, payload: Payload)] = [:]
+
+    mutating func begin(scope: String, text: String, category: String?, collected: Bool, deadline: String?, recognize: Bool) -> UUID {
+        let intent = Payload(text: text, category: category, collected: collected, deadline: deadline, recognize: recognize)
+        if let current = pending[scope], current.payload == intent { return current.id }
+        let id = UUID()
+        pending[scope] = (id, intent)
+        return id
+    }
+
+    mutating func discardEdited(scope: String, text: String) {
+        if pending[scope]?.payload.text != text { pending[scope] = nil }
+    }
+
+    mutating func finish(scope: String, mutation: UUID) {
+        if pending[scope]?.id == mutation { pending[scope] = nil }
+    }
+}
+
 struct MessagesResponse: Codable {
     let messages: [SyncaMessage]
+    var checkpoint: String?
+    var nextCursor: String?
+    var needsDelta: Bool?
+
+    /// Keep partial pages private until the final delta has reconciled changes made during the read.
+    @MainActor
+    static func snapshot(fetch: ([String:String]) async throws -> MessagesResponse) async throws -> MessagesResponse {
+        let size = "500"
+        let first = try await fetch(["pageSize":size, "batch":"1"])
+        guard first.nextCursor != nil || first.needsDelta == true else { return first } // Includes older servers.
+        guard let checkpoint = first.checkpoint else { throw URLError(.badServerResponse) }
+        var rows = first.messages
+        var cursor = first.nextCursor
+        var seen = Set<String>()
+        while let next = cursor {
+            try Task.checkCancellation()
+            guard !next.isEmpty, seen.insert(next).inserted else { throw URLError(.badServerResponse) }
+            let page = try await fetch(["pageSize":size, "cursor":next, "batch":"1"])
+            if page.checkpoint == nil && page.nextCursor == nil { return page } // Server rolled back.
+            guard page.checkpoint == checkpoint else { throw URLError(.badServerResponse) }
+            rows.append(contentsOf: page.messages)
+            cursor = page.nextCursor
+        }
+        try Task.checkCancellation()
+        let changes = try await fetch(["since":checkpoint])
+        let latest = changes.messages.reduce(checkpoint) { max($0, $1.updatedAt) }
+        return MessagesResponse(messages: MessageSyncState.merging(changes.messages, into: rows), checkpoint: latest)
+    }
 }
 
 struct MessageCategoriesResponse: Codable {

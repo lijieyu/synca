@@ -10,6 +10,7 @@ import { Modal } from './Modal';
 import { Toast } from './Toast';
 import { CategoryAssignmentMenu } from './CategoryAssignmentMenu';
 import { MessageMarkdown } from './MessageMarkdown';
+import { observeFeed } from '../utils/feedViewport';
 import { OwnedMarkdownImage, ProtectedMarkdownImage } from './MarkdownImage';
 import { toggleMarkdownTask } from '../markdown/parse';
 import { ExpandableMessageText } from './ExpandableMessageText';
@@ -48,6 +49,16 @@ export const MessageBubble: React.FC<Props> = React.memo(({ agenda = false, mess
   const schedule=React.useContext(ScheduleContext);
   const label=useLabels();
   const rowRef = useRef<HTMLDivElement>(null);
+  const hasImages = message.type === 'image' || !!message.composedImageIds?.length;
+  const [loadImages, setLoadImages] = useState(false);
+  useEffect(() => {
+    if (!hasImages || loadImages || !rowRef.current) return;
+    const stop = observeFeed(rowRef.current, entry => {
+      if (entry.isIntersecting) setLoadImages(true);
+    });
+    if (!stop) setLoadImages(true);
+    return stop;
+  }, [hasImages, loadImages]);
   const [actionError, setActionError] = useState('');
   const recordCopy=useMemo(()=>classifyRecordCopy(message.textContent??'',message.composedImageIds),[message.textContent,message.composedImageIds]);
   const multiImageCopy=message.type==='text'&&recordCopy.kind==='multiple-images';
@@ -63,7 +74,9 @@ export const MessageBubble: React.FC<Props> = React.memo(({ agenda = false, mess
   const expired = attachmentExpired || message.attachmentExpired || Boolean(message.attachmentExpiresAt && Date.parse(message.attachmentExpiresAt) <= Date.now());
   const [isProcessing, setIsProcessing] = useState(false);
   const [fileAction, setFileAction] = useState<'open' | 'download' | null>(null);
-  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deletion, setDeletion] = useState<{id:string;revision:string;token:string|null}>();
+  // Sync can replace the row while confirmation is open.
+  const confirmDelete = () => setDeletion({id:message.id,revision:message.updatedAt,token:localStorage.getItem('authToken')});
   const [browserMenu, setBrowserMenu] = useState<RecordContextMenuState | null>(null);
   const { t, i18n } = useTranslation();
   const reportError = (error: unknown) => {
@@ -168,16 +181,20 @@ export const MessageBubble: React.FC<Props> = React.memo(({ agenda = false, mess
   };
 
   const handleDelete = async () => {
+    if (!deletion || isProcessing) return;
     const row = rowRef.current;
     row?.focus({ preventScroll: true });
-    setShowDeleteModal(false);
+    setDeletion(undefined);
     setIsProcessing(true);
     try {
-      await api.deleteMessage(message.id);
+      await api.deleteMessage(deletion.id,deletion.revision,deletion.token);
       if (row) onRemoveFocus(row);
       onUpdate();
     } catch (e) {
-      reportError(e);
+      if (e instanceof MessageEditError) {
+        setActionError(e.code === 'message_edit_conflict' ? 'message_task.conflict' : 'message_task.unavailable');
+        onUpdate();
+      } else reportError(e);
     } finally {
       setIsProcessing(false);
     }
@@ -309,7 +326,7 @@ export const MessageBubble: React.FC<Props> = React.memo(({ agenda = false, mess
         else await openImagePreview(attachment.url,attachment.expiresAt);
       } else if (action === 'collect') await handleCollect();
       else if (action === 'complete') await handleClear();
-      else if (action === 'delete') setShowDeleteModal(true);
+      else if (action === 'delete') confirmDelete();
       else if (action === 'save' && attachment) {
         if (attachment.kind === 'file') await handleFileDownload();
         else await api.downloadProtectedFile(attachment.url, attachment.name, attachment.expiresAt);
@@ -339,6 +356,7 @@ export const MessageBubble: React.FC<Props> = React.memo(({ agenda = false, mess
   return (
     <>
       <div ref={rowRef} data-message-id={message.id} tabIndex={-1}
+        data-record-in-use={!!(deletion || browserMenu || fileAction || isProcessing || isCopying || actionError) || undefined}
         onContextMenu={openRecordMenu}
         onKeyDown={event => { if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) void openRecordMenu(event); }}
         className={`message-bubble ${message.isCleared && !message.collectedAt ? 'cleared' : ''} ${showsSeparator ? '' : 'message-bubble-last'}`}>
@@ -346,13 +364,13 @@ export const MessageBubble: React.FC<Props> = React.memo(({ agenda = false, mess
         {message.type === 'text' && (
           <ExpandableMessageText text={message.textContent ?? ''}>
             <MessageMarkdown text={message.textContent ?? ''} composedImageIds={message.composedImageIds} taskLabel={t('message_task.label')}
-              renderOwnedImage={node => <OwnedMarkdownImage node={node}/>}
+              renderOwnedImage={node => <OwnedMarkdownImage node={node} defer={hasImages && !loadImages}/>}
               taskPending={isProcessing} onTaskToggle={canEditText ? toggleTask : undefined} />
           </ExpandableMessageText>
         )}
         
         {!expired && message.type === 'image' && message.imageUrl && (
-          <ProtectedMarkdownImage asset={message} alt={t('storage.shared_image')}/>
+          <ProtectedMarkdownImage asset={message} defer={!loadImages} alt={t('storage.shared_image')}/>
         )}
 
         {!expired && message.type === 'file' && (
@@ -397,7 +415,7 @@ export const MessageBubble: React.FC<Props> = React.memo(({ agenda = false, mess
                 {isCopying ? <span className="action-spinner" aria-hidden="true" /> : copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
               </button>
             )}
-            <button className="action-btn" onClick={() => setShowDeleteModal(true)} disabled={isProcessing} title={t('common.delete', 'Delete')}>
+            <button className="action-btn" onClick={confirmDelete} disabled={isProcessing} title={t('common.delete', 'Delete')}>
               <Trash2 size={16} />
             </button>
             {!message.collectedAt && <button className="action-btn" onClick={handleCollect} disabled={isProcessing || expired} title={t('collections.move')} aria-label={t('collections.move')}><LockKeyhole size={16} aria-hidden="true"/></button>}
@@ -423,14 +441,14 @@ export const MessageBubble: React.FC<Props> = React.memo(({ agenda = false, mess
         message={t(actionError)} visible onClose={() => setActionError('')} />}
       {browserMenu && <RecordContextMenu state={browserMenu} onClose={() => setBrowserMenu(null)}
         onAction={(action, options) => { void runRecordAction(action, options); }} />}
-      {showDeleteModal && (
+      {deletion && (
         <Modal
           title={t('message_bubble.delete_confirm_title', 'Confirm Delete')}
           message={t('message_bubble.delete_confirm_message', 'This will permanently delete this record from the cloud and cannot be undone.').replace('%@', '')}
           confirmText={t('common.delete', 'Delete')}
           cancelText={t('common.cancel', 'Cancel')}
           onConfirm={handleDelete}
-          onCancel={() => setShowDeleteModal(false)}
+          onCancel={() => setDeletion(undefined)}
           destructive
         />
       )}

@@ -14,7 +14,7 @@ struct MessageBubbleView: View {
     var onEdit: (() -> Void)? = nil
     var onTextCollapse: (() -> Void)? = nil
     let onClear: () -> Void
-    let onDelete: () -> Void
+    let onDelete: (SyncaMessage) -> Void
     let onCategoryChange: ((String) -> Void)?
     let onImageTap: () -> Void
     let onImageLoaded: () -> Void
@@ -40,7 +40,7 @@ struct MessageBubbleView: View {
     }
     @State private var saveStatus: SaveStatus = .none
     @State private var resolvingImageSave = false
-    @State private var showDeleteConfirm = false
+    @State private var pendingDeletion: SyncaMessage?
     @State private var photoSaveError: String?
     @State private var loadID = UUID() // #1: 重显失败图片的关键
 
@@ -157,7 +157,7 @@ struct MessageBubbleView: View {
                         copyTextButton
                     }
                     #if os(macOS)
-                    Button { showDeleteConfirm = true } label: {
+                    Button { pendingDeletion = message } label: {
                         Image("DeleteOutline").resizable().frame(width: 16, height: 16)
                     }
                     .buttonStyle(.plain)
@@ -204,13 +204,15 @@ struct MessageBubbleView: View {
         )) {
             Button("common.ok", role: .cancel) { photoSaveError = nil }
         } message: { Text(photoSaveError ?? "") }
-        .alert(Text("message_bubble.delete_confirm_title", bundle: .main), isPresented: $showDeleteConfirm) {
+        .alert(Text("message_bubble.delete_confirm_title", bundle: .main), isPresented: Binding(
+            get: { pendingDeletion != nil }, set: { if !$0 { pendingDeletion = nil } }
+        ), presenting: pendingDeletion) { original in
             Button("common.cancel", role: .cancel) {}
             Button("common.delete", role: .destructive) {
-                onDelete()
+                onDelete(original)
             }
-        } message: {
-            let suffix = message.type == .image ? String(syncaLocalized: "message_bubble.delete_image_suffix", bundle: .main) : ""
+        } message: { original in
+            let suffix = original.type == .image ? String(syncaLocalized: "message_bubble.delete_image_suffix", bundle: .main) : ""
             Text(String(syncaLocalized: "message_bubble.delete_confirm_message", bundle: .main).replacingOccurrences(of: "%@", with: suffix))
         }
     }
@@ -491,7 +493,7 @@ struct MessageBubbleView: View {
             Divider()
             
             Button {
-                showDeleteConfirm = true
+                pendingDeletion = message
             } label: {
                 Label("common.delete", image: "DeleteOutline")
             }
@@ -522,7 +524,7 @@ struct MessageBubbleView: View {
             Divider()
             
             Button {
-                showDeleteConfirm = true
+                pendingDeletion = message
             } label: {
                 Label("common.delete", image: "DeleteOutline")
             }
@@ -551,13 +553,13 @@ struct MessageBubbleView: View {
             Divider()
 
             Button {
-                showDeleteConfirm = true
+                pendingDeletion = message
             } label: {
                 Label("common.delete", image: "DeleteOutline")
             }
         } else if message.isAttachmentExpired {
             recordManagementMenuItems
-            Button { showDeleteConfirm = true } label: {
+            Button { pendingDeletion = message } label: {
                 Label("common.delete", image: "DeleteOutline")
             }
         } else {
@@ -622,7 +624,7 @@ struct MessageBubbleView: View {
             }
         }
         if !actions.isEmpty { actions.append(.init()) }
-        actions.append(.init(String(syncaLocalized: "common.delete"), assetName: "DeleteOutline", isDestructive: true) { showDeleteConfirm = true })
+        actions.append(.init(String(syncaLocalized: "common.delete"), assetName: "DeleteOutline", isDestructive: true) { pendingDeletion = message })
         return actions
     }
     #endif

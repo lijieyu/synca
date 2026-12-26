@@ -1,8 +1,11 @@
+import { pipeline } from 'node:stream/promises';
+import { setImmediate as yieldToIO } from 'node:timers/promises';
 import { receiveComposition } from './compositionUpload.js';
 import { prepareCompositionEdit, editComposition, editImageID } from './compositionEdit.js';
 import { appReleases } from './appReleases.js';
 import {MAX_SCRATCHPAD_LENGTH, readScratchpad, writeScratchpad, preserveScratchpadCopy, scratchpadImages, deleteScratchpadImage, unusedScratchImages, setScratchCleanup, renewScratchImageUse} from './scratchpad.js';
-import { notifySync, openSyncStream, syncState } from './syncEvents.js';
+import { logoutRef, revokeSession } from './sessions.js';
+import { closeSessionStreams, notifySync, openSyncStream, syncState } from './syncEvents.js';
 import { isEmailAuthConfigured } from './emailAuth.js';
 import { trackActivity } from './activity.js';
 import { categoryColorSchema, categoryColorHexSchema } from './categoryPalette.js';
@@ -14,7 +17,6 @@ import { authenticate as authenticateAI, requireScope as requireAIScope, AIError
 import { prepareUpload, trackUpload, releaseUpload } from './storage.js';
 import { db, sqlite } from './db.js';
 import {scheduleFor,saveSettings,settingsSchema,deadlineSchema,setDeadline,scheduleCount} from './schedule.js';
-import {recognize} from './deadlineRecognition.js';
 import { createEmailAuthRouter } from './emailAuthRoutes.js';
 import express from 'express';
 import { v4 as uuidv4, v5 as uuidv5 } from 'uuid';
@@ -23,19 +25,19 @@ import path from 'path';
 import fs from 'fs';
 import cors from 'cors';
 import multer from 'multer';
-import { loginWithApple, getUserIdFromToken } from './auth.js';
+import { AppleIdentityError, loginWithApple, getUserIdFromToken } from './auth.js';
 import { assertCanCreateMessage, buildAccessStatus, buildLifetimeUpgradeOffer, DailyLimitError, reconcilePurchaseAccess } from './access.js';
 import { appleMsToIso, isSupportedProduct, verifySignedTransactionInfo } from './iap.js';
 import { renderLegalPage } from './legalPages.js';
 import {
-    listMessages, getMessage, createMessage, clearMessage, setMessageCompletion, deleteMessage, clearAllMessages, deleteCompletedMessages, getUnclearedCount,
+    listMessages, messageCheckpoint, type MessageCursor, getMessage, createMessage, clearMessage, setMessageCompletion, deleteMessage, clearAllMessages, deleteCompletedMessages, getUnclearedCount,
     upsertDevicePushToken, listActiveDevicePushTokens, upsertIapTransaction, createFeedback, getUser, assignLifetimeUpgradeCode,
     canUserAccessMedia, listMessageCategories, createMessageCategory, updateMessageCategory, deleteMessageCategory,
     updateMessageCategoryAssignment, reorderMessageCategories, deleteAccount,
-    MessageWriteError, updateMessageText,
+    MessageWriteError, createTextOnce, updateMessageText,
 } from './store.js';
-import { requestContext, operationalErrors } from './observability.js';
-import { background, releaseJobs } from './releaseJobs.js';
+import { requestContext, operationalErrors, logEvent, errorFields } from './observability.js';
+import { releaseJobs } from './releaseJobs.js';
 import { apnsProvider } from './apns.js';
 
 const app = express();
@@ -162,7 +164,21 @@ function cleanupUploadedFiles(files: Express.Multer.File[] | undefined) {
 
 // ── Auth middleware ──
 
-async function auth(req: express.Request, res: express.Response, next: express.NextFunction) {
+// Express 4 forwards synchronous throws only. Always transfer rejected promises
+// to the same error middleware, including authentication before a route runs.
+function asyncRoute(handler: (req: express.Request, res: express.Response, next: express.NextFunction) => Promise<unknown>): express.RequestHandler {
+    return (req, res, next) => { void handler(req, res, next).catch(next); };
+}
+
+app.post('/me/logout', asyncRoute(async (req, res) => {
+    const ref = logoutRef(req.header('Authorization'));
+    if (!ref) return res.status(401).json({error:'unauthorized'});
+    if (!await revokeSession(ref)) return res.set('Retry-After', '5').status(503).end();
+    closeSessionStreams(ref);
+    res.status(204).end();
+}));
+
+const auth = asyncRoute(async (req, res, next) => {
     if (req.header('Authorization')?.startsWith('Bearer synca_ai_')) {
         try {
             // Integration credentials are NEVER accepted by account, admin, purchases or legacy mutation routes.
@@ -189,18 +205,13 @@ async function auth(req: express.Request, res: express.Response, next: express.N
         if (res.statusCode >= 200 && res.statusCode < 300) notifySync(userId);
     });
     next();
-}
+});
 
-async function adminAuth(req: express.Request, res: express.Response, next: express.NextFunction) {
-    await auth(req, res, async () => {
-        const userId = getUserId(req);
-        const user = await getUser(userId);
-        if (!user || !user.isAdmin) {
-            return res.status(403).json({ error: 'forbidden_admin_only' });
-        }
-        next();
-    });
-}
+const adminAuth = [auth, asyncRoute(async (req, res, next) => {
+    const user = await getUser(getUserId(req));
+    if (!user?.isAdmin) return res.status(403).json({ error: 'forbidden_admin_only' });
+    next();
+})];
 
 function getUserId(req: express.Request): string {
     return (req as any).userId;
@@ -220,7 +231,7 @@ app.get('/health', (_req, res) => {
 });
 
 // Protected media access
-app.get('/api/media/:filename', auth, async (req, res) => {
+app.get('/api/media/:filename', auth, asyncRoute(async (req, res) => {
     const filename = req.params.filename;
     
     // Prevent directory traversal
@@ -268,7 +279,7 @@ app.get('/api/media/:filename', auth, async (req, res) => {
         res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
     }
     res.sendFile(filePath);
-});
+}));
 
 function lookupMimeType(filePath: string): string | null {
     const ext = path.extname(filePath).replace('.', '').toLowerCase();
@@ -303,7 +314,7 @@ app.get('/:locale(en|zh-hans)/:pageKind(privacy-policy|terms-of-use|support)', (
 });
 
 // Sign in with Apple
-app.post('/auth/apple', async (req, res) => {
+app.post('/auth/apple', asyncRoute(async (req, res) => {
     const parsed = z.object({
         idToken: z.string().min(1),
         deviceId: z.string().max(200).optional(),
@@ -322,13 +333,12 @@ app.post('/auth/apple', async (req, res) => {
         });
         res.json(result);
     } catch (err) {
-        console.error('[auth/apple] error:', err);
-        const message = err instanceof Error ? err.message : 'auth_failed';
-        res.status(401).json({ error: message });
+        if (!(err instanceof AppleIdentityError)) throw err;
+        res.status(401).json({ error: 'auth_failed' });
     }
-});
+}));
 
-app.delete('/me/account', auth, async (req, res) => {
+app.delete('/me/account', auth, asyncRoute(async (req, res) => {
     const deleted = await deleteAccount({
         userId: getUserId(req),
         uploadsDir,
@@ -341,7 +351,7 @@ app.delete('/me/account', auth, async (req, res) => {
     }
 
     res.json({ ok: true });
-});
+}));
 
 app.get('/sync/events', auth, (req, res) => openSyncStream(req, res, getUserId(req)));
 app.get('/sync/state', auth, async (req, res, next) => {
@@ -379,26 +389,92 @@ app.patch('/messages/:id/deadline',auth,async(req,res,next)=>{
  }catch(error){next(error);}
 });
 
-app.get('/messages', auth, async (req, res) => {
-    const since = req.query.since as string | undefined;
-    const limit = req.query.limit ? Number(req.query.limit) : undefined;
-
-    const messages = await listMessages({
-        userId: getUserId(req),
-        since: since?.trim() || undefined,
-        limit: limit && limit > 0 ? limit : undefined,
-        baseUrl: getBaseUrl(req),
-    });
-
-    res.json({ messages: supportsCollections(req) ? messages : legacyCollectionProjection(messages, Boolean(since)) });
+const pageCursor = z.object({
+    createdAt: z.string().min(1).max(64), id: z.string().min(1).max(256), checkpoint: z.string().min(1).max(64),
+}).strict();
+const listQuery = z.object({
+    since: z.string().trim().optional(),
+    limit: z.string().optional(),
+    pageSize: z.string().regex(/^\d{1,3}$/).transform(Number).pipe(z.number().min(1).max(500)).optional(),
+    cursor: z.string().max(1024).regex(/^[a-zA-Z0-9_-]+$/).optional(),
+    batch: z.literal('1').optional(),
 });
 
-app.get('/message-categories', auth, async (req, res) => {
+app.get('/messages', auth, asyncRoute(async (req, res) => {
+    const input = listQuery.safeParse(req.query);
+    if (!input.success) return res.status(400).json({error:'invalid_message_query'});
+    const { since, limit, pageSize, cursor, batch } = input.data;
+    if (((batch || cursor) && !pageSize) || (pageSize && (since !== undefined || limit !== undefined))) {
+        return res.status(400).json({error:'invalid_message_query'});
+    }
+    let after: MessageCursor | undefined;
+    if (cursor) {
+        try { after = pageCursor.parse(JSON.parse(Buffer.from(cursor, 'base64url').toString())); }
+        catch { return res.status(400).json({error:'invalid_cursor'}); }
+    }
+    const userId = getUserId(req);
+    const checkpoint = pageSize ? after?.checkpoint ?? await messageCheckpoint(userId) : undefined;
+    const baseUrl = getBaseUrl(req);
+    const collections = supportsCollections(req);
+    const read = async (position?: MessageCursor) => {
+        const rows = await listMessages({
+            userId, since: since || undefined, baseUrl,
+            page: pageSize ? {after:position} : undefined,
+            limit: pageSize ? pageSize + 1 : Number(limit) > 0 && Number.isSafeInteger(Number(limit)) ? Number(limit) : undefined,
+        });
+        let next: MessageCursor | undefined;
+        if (pageSize && checkpoint && rows.length > pageSize) {
+            rows.pop();
+            const {createdAt, id} = rows.at(-1)!;
+            next = {createdAt, id, checkpoint};
+        }
+        return {messages: collections ? rows : legacyCollectionProjection(rows, Boolean(since)), next};
+    };
+    const encode = (next?: MessageCursor) => next && Buffer.from(JSON.stringify(next)).toString('base64url');
+    const first = await read(after);
+    if (!batch || !first.next) {
+        return res.json({ messages: first.messages, nextCursor: encode(first.next), checkpoint });
+    }
+
+    // Keep bounded SQL/JSON chunks without paying for one network round trip
+    // per chunk. Pipeline applies backpressure and never closes the JSON array
+    // on failure: clients must not publish a partial snapshot.
+    res.type('json').set('Cache-Control', 'no-store');
+    await pipeline(async function* () {
+        const maxPages = 20, byteBudget = 8 * 1024 * 1024;
+        let page = first;
+        let bytes = 0;
+        let comma = '';
+        yield '{"messages":[';
+        for (let count = 1; ; count++) {
+            if (page.messages.length) {
+                const chunk = Buffer.from(comma + JSON.stringify(page.messages).slice(1, -1));
+                bytes += chunk.length;
+                yield chunk;
+                comma = ',';
+            }
+            if (!page.next || count >= maxPages || bytes >= byteBudget) break;
+            await yieldToIO();
+            if (res.destroyed) return;
+            page = await read(page.next);
+        }
+        // Multi-response clients always reconcile after the last cursor. For a
+        // single response we only need a delta if a write raced the streamed read.
+        const needsDelta = !after && !page.next && await messageCheckpoint(userId) !== checkpoint;
+        yield '],' + JSON.stringify({checkpoint, nextCursor: encode(page.next), needsDelta: needsDelta || undefined}).slice(1);
+    }, res).catch(error => {
+        if (!res.destroyed) res.destroy();
+        if (error?.code !== 'ERR_STREAM_PREMATURE_CLOSE' && !req.aborted)
+            logEvent('error','messages.snapshot_failed',{requestId:res.locals.requestId,...errorFields(error)});
+    });
+}));
+
+app.get('/message-categories', auth, asyncRoute(async (req, res) => {
     const categories = await listMessageCategories(getUserId(req));
     res.json({ categories });
-});
+}));
 
-app.post('/message-categories', auth, async (req, res) => {
+app.post('/message-categories', auth, asyncRoute(async (req, res) => {
     const parsed = z.object({
         name: z.string().trim().min(1).max(40),
         color: categoryColorSchema,
@@ -423,9 +499,9 @@ app.post('/message-categories', auth, async (req, res) => {
         console.error('[message-categories/create] error:', error);
         res.status(409).json({ error: 'category_name_conflict' });
     }
-});
+}));
 
-app.patch('/message-categories/:id', auth, async (req, res) => {
+app.patch('/message-categories/:id', auth, asyncRoute(async (req, res) => {
     const parsed = z.object({
         name: z.string().trim().min(1).max(40).optional(),
         color: categoryColorSchema.optional(),
@@ -454,9 +530,9 @@ app.patch('/message-categories/:id', auth, async (req, res) => {
         console.error('[message-categories/update] error:', error);
         res.status(409).json({ error: 'category_name_conflict' });
     }
-});
+}));
 
-app.put('/message-categories/order', auth, async (req, res) => {
+app.put('/message-categories/order', auth, asyncRoute(async (req, res) => {
     const parsed = z.object({
         categoryIds: z.array(z.string().trim().min(1)).max(100),
     }).safeParse(req.body);
@@ -477,9 +553,9 @@ app.put('/message-categories/order', auth, async (req, res) => {
 
     notifyOtherDevices(getUserId(req), req.header('Authorization')).catch(() => {});
     res.json({ ok: true });
-});
+}));
 
-app.delete('/message-categories/:id', auth, async (req, res) => {
+app.delete('/message-categories/:id', auth, asyncRoute(async (req, res) => {
     const deleted = await deleteMessageCategory({
         id: req.params.id,
         userId: getUserId(req),
@@ -492,12 +568,12 @@ app.delete('/message-categories/:id', auth, async (req, res) => {
 
     notifyOtherDevices(getUserId(req), req.header('Authorization')).catch(() => {});
     res.json({ ok: true });
-});
+}));
 
-app.get('/app-updates', async (_req,res) => {
+app.get('/app-updates', asyncRoute(async (_req,res) => {
     try { res.set('Cache-Control','public, max-age=300').json(await appReleases()); }
     catch { res.status(503).json({error:'release_catalog_unavailable'}); }
-});
+}));
 
 // Bind every scratchpad operation (including uploads) to its originating account.
 app.use('/scratchpad', auth, (req,res,next) => {
@@ -570,14 +646,14 @@ app.delete('/scratchpad/images/:id', auth, async(req,res,next)=>{
 });
 
 // Send text message
-app.post('/messages', auth, async (req, res, next) => {
-    try {
+app.post('/messages', auth, asyncRoute(async (req, res) => {
     if (typeof req.body?.textContent === 'string' && !isRecordTextWithinLimit(req.body.textContent)) {
         return res.status(400).json({ error: 'message_too_long' });
     }
 
     const parsed = z.object({
         textContent: recordTextSchema,
+        mutationId: z.string().uuid().optional(),
         deadline:deadlineSchema.nullish(),recognizeDeadline:z.boolean().optional(),
         isCollected: z.boolean().optional(),
         sourceDevice: z.string().max(50).optional(),
@@ -589,41 +665,18 @@ app.post('/messages', auth, async (req, res, next) => {
     }
 
     const userId = getUserId(req);
-    const id = uuidv4();
-    const now = new Date().toISOString();
-
-    try {
-        await assertCanCreateMessage(userId);
-    } catch (error) {
-        if (error instanceof DailyLimitError) {
-            return res.status(403).json({ error: 'daily_limit_reached', accessStatus: error.accessStatus });
-        }
-        throw error;
-    }
-
-    await createMessage({
-        clientInitiated: !res.locals.aiActor,
-        id,
-        userId,
-        type: 'text',
-        textContent: parsed.data.textContent,deadline:parsed.data.deadline,
-        isCollected: parsed.data.isCollected,
-        categoryId: parsed.data.categoryId,
-        sourceDevice: parsed.data.sourceDevice,
-        now,
-    });
-
+    const { id, created } = await createTextOnce(userId,parsed.data);
     const message = await getMessage(id, getBaseUrl(req));
-
-    if(parsed.data.recognizeDeadline)background(recognize(message,notifyOtherDevices).catch(()=>console.warn('Deadline inference unavailable')));
-    // Send silent push to other devices (fire-and-forget)
-    notifyOtherDevices(userId, req.header('Authorization'), 'message:' + id).catch((err) => {
-        console.error('[push] notify failed:', err);
-    });
-
+    if (!message) return res.status(409).json({error:'mutation_conflict'});
+    if (created) {
+        if (parsed.data.recognizeDeadline) releaseJobs?.wake('deadlines');
+        notifyOtherDevices(userId, req.header('Authorization'), 'message:' + id).catch((err) => {
+            console.error('[push] notify failed:', err);
+        });
+    }
     res.status(201).json(message);
-    } catch (error) { next(error); }
-});
+}));
+
 
 // Commit a single text record and its hidden image assets in one transaction.
 app.post('/messages/composed', auth, prepareUpload('composition'), receiveComposition(uploadsDir), async (req,res,next) => {
@@ -640,10 +693,11 @@ app.post('/messages/composed', auth, prepareUpload('composition'), receiveCompos
         if (!isRecordTextWithinLimit(content)) return res.status(400).json({error:'message_too_long'});
         const userId = getUserId(req);
         await createMessage({clientInitiated: !res.locals.aiActor,id:upload.messageId,userId,type:'text',textContent:content,compositionImages:images,
+            recognizeDeadline:meta.data.recognizeDeadline === 'true',
             deadline:meta.data.deadline,categoryId:meta.data.categoryId,isCollected:meta.data.isCollected,sourceDevice:meta.data.sourceDevice,
             reservationId:upload.reservationId,now:new Date().toISOString()});
         const record = await getMessage(upload.messageId,getBaseUrl(req));
-        if(meta.data.recognizeDeadline)background(recognize(record,notifyOtherDevices).catch(()=>console.warn('Deadline inference unavailable')));
+        if (meta.data.recognizeDeadline) releaseJobs?.wake('deadlines');
         notifyOtherDevices(userId,req.header('Authorization')).catch(console.error);
         res.status(201).json(record);
     } catch (error) { next(error); }
@@ -901,7 +955,7 @@ app.post('/messages/:id/composition', auth, prepareCompositionEdit, receiveCompo
 });
 
 // Explicit target state makes retries safe; the legacy clear endpoint remains unchanged.
-app.patch('/messages/:id/completion', auth, async (req, res) => {
+app.patch('/messages/:id/completion', auth, asyncRoute(async (req, res) => {
     const parsed = z.object({ isCleared: z.boolean() }).strict().safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'invalid_payload' });
     const userId = getUserId(req);
@@ -909,10 +963,10 @@ app.patch('/messages/:id/completion', auth, async (req, res) => {
     if (!message) return res.status(404).json({ error: 'message_not_found' });
     notifyOtherDevices(userId, req.header('Authorization')).catch(() => {});
     res.json(message);
-});
+}));
 
 // Clear single message
-app.patch('/messages/:id/clear', auth, async (req, res) => {
+app.patch('/messages/:id/clear', auth, asyncRoute(async (req, res) => {
     const userId = getUserId(req);
     const updated = await clearMessage(req.params.id, userId);
     if (!updated) {
@@ -923,9 +977,9 @@ app.patch('/messages/:id/clear', auth, async (req, res) => {
     notifyOtherDevices(userId, req.header('Authorization')).catch(() => {});
 
     res.json({ ok: true });
-});
+}));
 
-app.patch('/messages/:id/category', auth, async (req, res) => {
+app.patch('/messages/:id/category', auth, asyncRoute(async (req, res) => {
     const parsed = z.object({
         categoryId: z.string().uuid().nullable().optional(),
     }).safeParse(req.body);
@@ -949,10 +1003,10 @@ app.patch('/messages/:id/category', auth, async (req, res) => {
 
     notifyOtherDevices(getUserId(req), req.header('Authorization')).catch(() => {});
     res.json(message);
-});
+}));
 
 // Delete single message (True Delete)
-app.delete('/messages/:id', auth, async (req, res) => {
+app.delete('/messages/:id', auth, asyncRoute(async (req, res) => {
     const userId = getUserId(req);
     const parsed=z.object({expectedUpdatedAt:z.iso.datetime({offset:true}).optional()}).strict().safeParse(req.body??{});
     if(!parsed.success)return res.status(400).json({error:'invalid_payload'});
@@ -966,10 +1020,10 @@ app.delete('/messages/:id', auth, async (req, res) => {
     notifyOtherDevices(userId, req.header('Authorization')).catch(() => {});
 
     res.json({ ok: true });
-});
+}));
 
 // Clear all messages
-app.post('/messages/clear-all', auth, async (req, res) => {
+app.post('/messages/clear-all', auth, asyncRoute(async (req, res) => {
     const userId = getUserId(req);
     const categoryId = typeof req.body?.categoryId === 'string' ? req.body.categoryId : null;
     const count = await clearAllMessages(userId, categoryId);
@@ -978,10 +1032,10 @@ app.post('/messages/clear-all', auth, async (req, res) => {
     notifyOtherDevices(userId, req.header('Authorization')).catch(() => {});
 
     res.json({ ok: true, clearedCount: count });
-});
+}));
 
 // Delete completed messages
-app.post('/messages/delete-completed', auth, async (req, res) => {
+app.post('/messages/delete-completed', auth, asyncRoute(async (req, res) => {
     const userId = getUserId(req);
     const categoryId = typeof req.body?.categoryId === 'string' ? req.body.categoryId : null;
     const count = await deleteCompletedMessages(userId, uploadsDir, filesDir, categoryId);
@@ -990,53 +1044,53 @@ app.post('/messages/delete-completed', auth, async (req, res) => {
     notifyOtherDevices(userId, req.header('Authorization')).catch(() => {});
 
     res.json({ ok: true, deletedCount: count });
-});
+}));
 
 // Get uncleared count (for badge)
-app.get('/messages/uncleared-count', auth, async (req, res) => {
+app.get('/messages/uncleared-count', auth, asyncRoute(async (req, res) => {
     const userId = getUserId(req);
     const count = await getUnclearedCount(userId);
     res.json({ count });
-});
+}));
 
 // ── Admin Routes ──
 
-app.get('/api/admin/overview', adminAuth, async (req, res) => {
+app.get('/api/admin/overview', adminAuth, asyncRoute(async (req, res) => {
     const stats = await import('./store.js').then(s => s.getAdminOverviewStats());
     res.json(stats);
-});
+}));
 
-app.get('/api/admin/users', adminAuth, async (req, res) => {
+app.get('/api/admin/users', adminAuth, asyncRoute(async (req, res) => {
     const page = z.string().regex(/^[1-9]\d*$/).default('1').transform(Number)
         .refine(Number.isSafeInteger).safeParse(req.query.page);
     if (!page.success) return res.status(400).json({ error: 'invalid_page' });
     res.json(await import('./store.js').then(s => s.getAdminUserList(page.data)));
-});
+}));
 
-app.get('/api/admin/messages/stats', adminAuth, async (req, res) => {
+app.get('/api/admin/messages/stats', adminAuth, asyncRoute(async (req, res) => {
     const stats = await import('./store.js').then(s => s.getAdminMessageStats());
     res.json(stats);
-});
+}));
 
-app.get('/api/admin/revenue/stats', adminAuth, async (req, res) => {
+app.get('/api/admin/revenue/stats', adminAuth, asyncRoute(async (req, res) => {
     const stats = await import('./store.js').then(s => s.getAdminRevenueStats());
     res.json(stats);
-});
+}));
 
-app.get('/api/admin/feedback', adminAuth, async (req, res) => {
+app.get('/api/admin/feedback', adminAuth, asyncRoute(async (req, res) => {
     const feedbacks = await import('./store.js').then(s => s.getAdminFeedbackList());
     res.json({ feedbacks });
-});
+}));
 
 
-app.get('/me/access-status', auth, async (req, res) => {
+app.get('/me/access-status', auth, asyncRoute(async (req, res) => {
     const userId = getUserId(req);
     const accessStatus = await buildResponseAccessStatus(userId);
     const user = await getUser(userId);
     res.json({ userId, email: user?.email ?? null, isAdmin: user?.isAdmin ?? false, accessStatus });
-});
+}));
 
-app.post('/me/purchases/sync', auth, async (req, res) => {
+app.post('/me/purchases/sync', auth, asyncRoute(async (req, res) => {
     const parsed = z.object({
         signedTransactions: z.array(z.string().min(20)).min(1).max(20),
     }).safeParse(req.body);
@@ -1095,9 +1149,9 @@ app.post('/me/purchases/sync', auth, async (req, res) => {
         console.error('[purchase/sync] notify failed:', err);
     });
     res.json({ ok: true, userId, email: user?.email ?? null, accessStatus });
-});
+}));
 
-app.post('/me/lifetime-upgrade-offer-code', auth, async (req, res) => {
+app.post('/me/lifetime-upgrade-offer-code', auth, asyncRoute(async (req, res) => {
     const parsed = z.object({
         kind: z.enum(['monthly_to_lifetime', 'yearly_to_lifetime']),
     }).safeParse(req.body);
@@ -1126,10 +1180,10 @@ app.post('/me/lifetime-upgrade-offer-code', auth, async (req, res) => {
         code: assigned.code,
         discountedPriceLabel: offer.discountedPriceLabel,
     });
-});
+}));
 
 // Update user timezone
-app.post('/me/timezone', auth, async (req, res) => {
+app.post('/me/timezone', auth, asyncRoute(async (req, res) => {
     const parsed = z.object({
         offsetSeconds: z.number().int().min(-43200).max(50400),
     }).safeParse(req.body);
@@ -1147,10 +1201,10 @@ app.post('/me/timezone', auth, async (req, res) => {
     );
 
     res.json({ ok: true });
-});
+}));
 
 // Register/update push token
-app.post('/me/push-token', auth, async (req, res) => {
+app.post('/me/push-token', auth, asyncRoute(async (req, res) => {
     const parsed = z.object({
         token: z.string().regex(/^[0-9a-fA-F]{64,256}$/),
         badgeMode:z.enum(['all','schedule','off']).optional(),
@@ -1168,7 +1222,8 @@ app.post('/me/push-token', auth, async (req, res) => {
     const now = new Date().toISOString();
     const normalizedToken = parsed.data.token.replace(/\s+/g, '').toLowerCase();
 
-    await upsertDevicePushToken({
+    const registered = await upsertDevicePushToken({
+        sessionToken: req.header('Authorization')!.slice('Bearer '.length).trim(),
         id: uuidv4(),
         userId,
         platform: parsed.data.platform,
@@ -1179,8 +1234,9 @@ app.post('/me/push-token', auth, async (req, res) => {
         now,
     });
 
+    if (!registered) return res.status(401).json({error:'unauthorized'});
     res.json({ ok: true });
-});
+}));
 
 // ── Push notification helper ──
 
@@ -1188,7 +1244,7 @@ app.post('/me/push-token', auth, async (req, res) => {
  * Send a silent push notification to all other devices of the user
  * to trigger an immediate sync.
  */
-async function notifyOtherDevices(userId: string, authHeader?: string, eventId?: string): Promise<void> {
+export async function notifyOtherDevices(userId: string, authHeader?: string, eventId?: string): Promise<void> {
     notifySync(userId);
     if (releaseJobs) {
         releaseJobs.enqueue(userId, eventId);
@@ -1238,7 +1294,7 @@ app.use((err: any, req: express.Request, res: express.Response, next: express.Ne
         return res.status(err.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ error });
     }
     if (err instanceof MessageWriteError) {
-        const status = err.code === 'unauthorized' ? 401 : ['upload_cancelled','category_changed'].includes(err.code) ? 409 :
+        const status = err.code === 'unauthorized' ? 401 : ['upload_cancelled','category_changed','mutation_conflict'].includes(err.code) ? 409 :
             err.code === 'storage_limit_reached' ? 413 : 403;
         if (err.code === 'daily_limit_reached' || err.code === 'file_upload_requires_paid') {
             void buildAccessStatus(getUserId(req)).then(accessStatus => {
