@@ -723,7 +723,8 @@ export async function listMessages(params: {
     limit?: number;
     baseUrl?: string;
 }): Promise<SyncaMessage[]> {
-    await ensureDefaultCategory(params.userId);
+    // A continuation reuses the default category established on the first page.
+    if (!params.page?.after) await ensureDefaultCategory(params.userId);
 
     let query = db.selectFrom('messages')
         .leftJoin('message_categories', 'message_categories.id', 'messages.category_id')

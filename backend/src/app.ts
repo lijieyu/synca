@@ -448,8 +448,8 @@ app.get('/messages', auth, asyncRoute(async (req, res) => {
         yield '{"messages":[';
         for (let count = 1; ; count++) {
             if (page.messages.length) {
-                const chunk = comma + JSON.stringify(page.messages).slice(1,-1);
-                bytes += Buffer.byteLength(chunk);
+                const chunk = Buffer.from(comma + JSON.stringify(page.messages).slice(1, -1));
+                bytes += chunk.length;
                 yield chunk;
                 comma = ',';
             }

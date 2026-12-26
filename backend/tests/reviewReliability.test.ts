@@ -235,7 +235,8 @@ it('batches continuations, bounds work, and respects the snapshot across ties an
     const stamp = '2026-02-01T00:00:00.000Z';
     const insert = sqlite.prepare("INSERT INTO messages(id,user_id,type,text_content,created_at,updated_at) VALUES(?,?,'text',?,?,?)");
     const ids = Array.from({length: 25}, (_, i) => 'row-' + String(i).padStart(2, '0'));
-    for (const id of ids) insert.run(id, userId, 'quoted",] \\ 🐈', stamp, stamp);
+    const text = '引号",] \\ 🐈';
+    for (const id of ids) insert.run(id, userId, text, stamp, stamp);
     const page = async (cursor?: string) => (await auth(request(app).get('/messages')
         .query({pageSize: 1, cursor, batch: cursor ? '1' : undefined})).expect(200)).body;
     const first = await page();
@@ -249,7 +250,7 @@ it('batches continuations, bounds work, and respects the snapshot across ties an
     expect(last.checkpoint).toBe(stamp);
     const all = [...first.messages, ...second.messages, ...last.messages];
     expect(all.map(row => row.id)).toEqual(ids);
-    expect(new Set(all.map(row => row.textContent)).size).toEqual(1);
+    expect(new Set(all.map(row => row.textContent))).toEqual(new Set([text]));
     const other = randomUUID(), key = randomUUID();
     await createUser({id:other, appleUserId:null, nickname:'Test', now:stamp});
     await createSession(key,other);
@@ -265,10 +266,16 @@ it('completes an unchanged snapshot in one request and flags edits during the st
     const insert = sqlite.prepare("INSERT INTO messages(id,user_id,type,text_content,created_at,updated_at) VALUES(?,?,'text','test',?,?)");
     for (let i=0; i<4; ++i) insert.run('item-'+i,userId,initial,initial);
     const load = () => auth(request(app).get('/messages?pageSize=1&batch=1')).expect(200);
-    const stable = await load();
-    expect(stable.body.messages).toHaveLength(4);
-    expect(stable.body.nextCursor).toBeUndefined();
-    expect(stable.body.needsDelta).toBeUndefined();
+    const statements = vi.spyOn(sqlite, 'prepare');
+    try {
+        const stable = await load();
+        expect(stable.body.messages).toHaveLength(4);
+        expect(stable.body.nextCursor).toBeUndefined();
+        expect(stable.body.needsDelta).toBeUndefined();
+        const categoryChecks = statements.mock.calls.filter(([query]) =>
+            query.includes('from "message_categories"') && query.includes('is_default'));
+        expect(categoryChecks).toHaveLength(1);
+    } finally { statements.mockRestore(); }
     const update = sqlite.prepare("UPDATE messages SET text_content=NULL,is_deleted=1,updated_at=? WHERE id='item-0'");
     const prepare = sqlite.prepare;
     let edited = false;
