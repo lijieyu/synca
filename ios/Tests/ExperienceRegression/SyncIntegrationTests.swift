@@ -6,7 +6,27 @@ final class SyncFixtureProtocol: URLProtocol {
     static let lock = NSLock()
     static var phase = 0
     static var paths: [String] = []
-    static func setPhase(_ value: Int) { lock.lock(); phase = value; paths = []; lock.unlock() }
+    private static var submitted: [[String:String]] = []
+    static func setPhase(_ value: Int) { lock.lock(); phase = value; paths = []; submitted = []; lock.unlock() }
+    static func writes() -> [[String:String]] { lock.lock(); defer { lock.unlock() }; return submitted }
+    private func captureWrite() -> Int {
+        var data = request.httpBody ?? Data()
+        if data.isEmpty, let stream = request.httpBodyStream {
+            stream.open()
+            defer { stream.close() }
+            var buffer = [UInt8](repeating: 0, count: 1024)
+            while data.count < 64 * 1024 {
+                let n = stream.read(&buffer, maxLength: buffer.count)
+                if n <= 0 { break }
+                data.append(contentsOf: buffer.prefix(n))
+            }
+        }
+        let body = (try? JSONSerialization.jsonObject(with: data)) as? [String:Any]
+        Self.lock.lock()
+        defer { Self.lock.unlock() }
+        Self.submitted.append(body?.compactMapValues { $0 as? String } ?? [:])
+        return Self.submitted.count
+    }
     static func capturedPaths() -> [String] { lock.lock(); defer { lock.unlock() }; return paths }
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -21,7 +41,30 @@ final class SyncFixtureProtocol: URLProtocol {
              "isCleared": cleared, "isDeleted": deleted, "categoryId": "0", "sourceDevice": "iPhone",
              "createdAt": "2026-11-24T05:30:00.000Z", "updatedAt": phase == 0 ? "2026-11-24T05:30:00.000Z" : "2026-11-24T05:31:00.000Z"]
         }
-        if path == "/me/access-status", phase == 3 {
+        if path == "/messages/one", phase == 5, request.httpMethod == "DELETE" {
+            _ = captureWrite()
+            status = 409
+            body = ["error":"message_edit_conflict"]
+        } else if path == "/messages", phase == 6, request.httpMethod == "POST" {
+            let attempt = captureWrite()
+            if attempt == 1 {
+                status = 503
+                body = ["error":"unavailable"]
+            } else {
+                body = message(attempt == 2 ? "three" : "four", "Retry")
+            }
+        } else if path == "/messages", phase == 7 {
+            let args = URLComponents(url:request.url!, resolvingAgainstBaseURL:false)?.queryItems ?? []
+            let cursor = "2026-11-24T05:30:00.000Z"
+            if args.contains(URLQueryItem(name:"since", value:cursor)) {
+                body = ["messages":[message("one","Removed",deleted:true), message("two","Updated")]]
+            } else if args.contains(URLQueryItem(name:"pageSize",value:"500")) && args.contains(URLQueryItem(name:"batch",value:"1")) {
+                body = ["messages":[message("one","Original")],"checkpoint":cursor,"needsDelta":true]
+            } else {
+                status = 400
+                body = ["error":"invalid_query"]
+            }
+        } else if path == "/me/access-status", phase == 3 {
             status = 503
             body = ["error": "quota unavailable"]
         } else if path == "/messages/schedule" {
@@ -55,6 +98,61 @@ final class SyncFixtureProtocol: URLProtocol {
 }
 
 final class SyncIntegrationTests: XCTestCase {
+    @MainActor func testStaleDeleteSendsPresentedRevisionAndRefreshesTheRecord() async throws {
+        URLProtocol.registerClass(SyncFixtureProtocol.self)
+        APIClient.shared.setToken("fixture", userId: "visual-fixture")
+        let sync = SyncManager.shared
+        sync.reset()
+        defer { sync.reset(); URLProtocol.unregisterClass(SyncFixtureProtocol.self) }
+        SyncFixtureProtocol.setPhase(0)
+        let loaded = await sync.fullSync()
+        XCTAssertTrue(loaded)
+        let shown = try XCTUnwrap(sync.messages.first(where: { $0.id == "one" }))
+        SyncFixtureProtocol.setPhase(1)
+        _ = await sync.incrementalSync()
+        XCTAssertNotEqual(sync.messages.first(where: { $0.id == "one" })?.updatedAt, shown.updatedAt)
+        SyncFixtureProtocol.setPhase(5)
+        await sync.deleteMessage(shown)
+        XCTAssertEqual(SyncFixtureProtocol.writes(), [["expectedUpdatedAt":shown.updatedAt]])
+        XCTAssertEqual(sync.messages.first(where: { $0.id == "one" })?.textContent, "Edited")
+        XCTAssertEqual(sync.syncStatus, .error(String(syncaLocalized: "markdown.task_conflict")))
+        XCTAssertTrue(SyncFixtureProtocol.capturedPaths().contains(where: { $0.contains("/messages?since=") }))
+    }
+
+    @MainActor func testTextRetryUsesOneOperationUntilAcknowledged() async throws {
+        URLProtocol.registerClass(SyncFixtureProtocol.self)
+        APIClient.shared.setToken("fixture", userId:"visual-fixture")
+        let sync = SyncManager.shared
+        sync.reset()
+        defer { sync.reset(); URLProtocol.unregisterClass(SyncFixtureProtocol.self) }
+        SyncFixtureProtocol.setPhase(0)
+        _ = await sync.fullSync()
+        SyncFixtureProtocol.setPhase(6)
+        let first = await sync.sendText("Retry",categoryId:"0")
+        let retry = await sync.sendText("Retry",categoryId:"0")
+        let intentional = await sync.sendText("Retry",categoryId:"0")
+        XCTAssertEqual(first,.failed)
+        XCTAssertEqual(retry,.sent)
+        XCTAssertEqual(intentional,.sent)
+        let ids = try SyncFixtureProtocol.writes().map { try XCTUnwrap($0["mutationId"]) }
+        XCTAssertEqual(ids.count,3)
+        guard ids.count == 3 else { return }
+        XCTAssertNotNil(UUID(uuidString:ids[0]))
+        XCTAssertEqual(ids[0],ids[1])
+        XCTAssertNotEqual(ids[0],ids[2])
+    }
+
+    @MainActor func testRacedSnapshotRequestsDeltaBeforeReturning() async throws {
+        URLProtocol.registerClass(SyncFixtureProtocol.self)
+        APIClient.shared.setToken("fixture",userId:"visual-fixture")
+        SyncFixtureProtocol.setPhase(7)
+        defer { URLProtocol.unregisterClass(SyncFixtureProtocol.self) }
+        let page = try await APIClient.shared.messageSnapshot()
+        XCTAssertEqual(page.messages.map(\.id), ["two"])
+        XCTAssertEqual(page.messages.first?.textContent,"Updated")
+        XCTAssertEqual(page.checkpoint,"2026-11-24T05:31:00.000Z")
+    }
+
     @MainActor func testScheduleCancellationAndSessionReplacement() async throws {
         URLProtocol.registerClass(SyncFixtureProtocol.self)
         let api = APIClient.shared
@@ -112,11 +210,12 @@ final class SyncIntegrationTests: XCTestCase {
         SyncFixtureProtocol.setPhase(0)
         let push = PushTokenManager.shared
         push.cacheDeviceToken(Data([1,2,3,4]))
-        UserDefaults.standard.set(APIClient.shared.token, forKey: "uploadedPushAuthToken")
         UserDefaults.standard.removeObject(forKey: "uploadedPushContext")
         await push.uploadCachedTokenIfPossible()
         await push.uploadCachedTokenIfPossible()
         XCTAssertEqual(SyncFixtureProtocol.capturedPaths().filter { $0.contains("/me/push-token") }.count, 1)
+        XCTAssertNil(UserDefaults.standard.object(forKey:"uploadedPushAuthToken"))
+        XCTAssertEqual(UserDefaults.standard.data(forKey:"uploadedPushSessionFingerprint")?.count,32)
         push.clearUploadedSessionMarker()
         let sync = SyncManager.shared
         sync.reset()
