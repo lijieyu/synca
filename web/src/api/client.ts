@@ -26,7 +26,7 @@ const BASE_URL = '';
 const ATTACHMENT_CACHE_NAME = 'synca-attachment-cache-v1';
 
 type MessageSnapshot = { messages: SyncaMessage[]; checkpoint?: string };
-type MessagePage = MessageSnapshot & { nextCursor?: string };
+type MessagePage = MessageSnapshot & { nextCursor?: string; needsDelta?: boolean };
 
 export interface SyncaMessage {
   deadline?:string|null;
@@ -319,9 +319,9 @@ class APIClient {
       if (this.sessionVersion !== version) throw new DOMException('Session changed','AbortError');
       return this.fetch<MessagePage>('/messages?' + query, {cache:'no-store'}, false, token);
     };
-    const page = 'pageSize=500';
+    const page = 'pageSize=500&batch=1';
     const first = await load(page);
-    if (first.nextCursor === undefined) return first;
+    if (first.nextCursor === undefined && !first.needsDelta) return first;
     const { checkpoint } = first;
     if (!checkpoint || !Number.isFinite(Date.parse(checkpoint))) throw new Error('Invalid message checkpoint');
     const messages = first.messages;

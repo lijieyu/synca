@@ -230,3 +230,61 @@ it('batches the old session migration and does not strand push bindings during e
     expect(await getSession(token)).toBe(userId);
     expect(sqlite.prepare('SELECT count(*) FROM sessions').pluck().get()).toBe(1);
 });
+
+it('batches continuations, bounds work, and respects the snapshot across ties and deletions', async () => {
+    const stamp = '2026-02-01T00:00:00.000Z';
+    const insert = sqlite.prepare("INSERT INTO messages(id,user_id,type,text_content,created_at,updated_at) VALUES(?,?,'text',?,?,?)");
+    const ids = Array.from({length: 25}, (_, i) => 'row-' + String(i).padStart(2, '0'));
+    for (const id of ids) insert.run(id, userId, 'quoted",] \\ 🐈', stamp, stamp);
+    const page = async (cursor?: string) => (await auth(request(app).get('/messages')
+        .query({pageSize: 1, cursor, batch: cursor ? '1' : undefined})).expect(200)).body;
+    const first = await page();
+    expect(first.messages).toHaveLength(1);
+    const removed = ids.splice(3, 1)[0];
+    sqlite.prepare("UPDATE messages SET is_deleted=1,updated_at='2026-02-01T00:00:01.000Z' WHERE id=?").run(removed);
+    const second = await page(first.nextCursor);
+    expect(second.messages).toHaveLength(20);
+    const last = await page(second.nextCursor);
+    expect(last.nextCursor).toBeUndefined();
+    expect(last.checkpoint).toBe(stamp);
+    const all = [...first.messages, ...second.messages, ...last.messages];
+    expect(all.map(row => row.id)).toEqual(ids);
+    expect(new Set(all.map(row => row.textContent)).size).toEqual(1);
+    const other = randomUUID(), key = randomUUID();
+    await createUser({id:other, appleUserId:null, nickname:'Test', now:stamp});
+    await createSession(key,other);
+    const foreign = await auth(request(app).get('/messages').query({pageSize:1, cursor:first.nextCursor, batch:1}), key).expect(200);
+    expect(foreign.body.messages).toEqual([]);
+    await auth(request(app).get('/messages?pageSize=1&batch=2')).expect(400);
+    await auth(request(app).get('/messages?batch=1')).expect(400);
+});
+
+it('completes an unchanged snapshot in one request and flags edits during the stream for reconciliation', async () => {
+    const initial = '2026-02-01T00:00:00.000Z';
+    const changed = '2026-02-01T00:00:00.001Z';
+    const insert = sqlite.prepare("INSERT INTO messages(id,user_id,type,text_content,created_at,updated_at) VALUES(?,?,'text','test',?,?)");
+    for (let i=0; i<4; ++i) insert.run('item-'+i,userId,initial,initial);
+    const load = () => auth(request(app).get('/messages?pageSize=1&batch=1')).expect(200);
+    const stable = await load();
+    expect(stable.body.messages).toHaveLength(4);
+    expect(stable.body.nextCursor).toBeUndefined();
+    expect(stable.body.needsDelta).toBeUndefined();
+    const update = sqlite.prepare("UPDATE messages SET text_content=NULL,is_deleted=1,updated_at=? WHERE id='item-0'");
+    const prepare = sqlite.prepare;
+    let edited = false;
+    const spy = vi.spyOn(sqlite,'prepare').mockImplementation(function(query:string) {
+        if (!edited && query.includes('(messages.created_at, messages.id) >')) {
+            edited = true;
+            update.run(changed);
+        }
+        return prepare.call(sqlite, query);
+    } as typeof sqlite.prepare);
+    try {
+        const result = await load();
+        expect(edited).toEqual(true);
+        expect(result.body.needsDelta).toEqual(true);
+        expect(result.body.checkpoint).toEqual(initial);
+        const delta = await auth(request(app).get('/messages').query({since:result.body.checkpoint})).expect(200);
+        expect(delta.body.messages).toMatchObject([{id:'item-0',isDeleted:true}]);
+    } finally { spy.mockRestore(); }
+});

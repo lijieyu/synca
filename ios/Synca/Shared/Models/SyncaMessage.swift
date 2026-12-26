@@ -279,13 +279,14 @@ struct MessagesResponse: Codable {
     let messages: [SyncaMessage]
     var checkpoint: String?
     var nextCursor: String?
+    var needsDelta: Bool?
 
     /// Keep partial pages private until the final delta has reconciled changes made during the read.
     @MainActor
     static func snapshot(fetch: ([String:String]) async throws -> MessagesResponse) async throws -> MessagesResponse {
         let size = "500"
-        let first = try await fetch(["pageSize":size])
-        guard first.nextCursor != nil else { return first } // Includes older servers.
+        let first = try await fetch(["pageSize":size, "batch":"1"])
+        guard first.nextCursor != nil || first.needsDelta == true else { return first } // Includes older servers.
         guard let checkpoint = first.checkpoint else { throw URLError(.badServerResponse) }
         var rows = first.messages
         var cursor = first.nextCursor
@@ -293,7 +294,7 @@ struct MessagesResponse: Codable {
         while let next = cursor {
             try Task.checkCancellation()
             guard !next.isEmpty, seen.insert(next).inserted else { throw URLError(.badServerResponse) }
-            let page = try await fetch(["pageSize":size, "cursor":next])
+            let page = try await fetch(["pageSize":size, "cursor":next, "batch":"1"])
             if page.checkpoint == nil && page.nextCursor == nil { return page } // Server rolled back.
             guard page.checkpoint == checkpoint else { throw URLError(.badServerResponse) }
             rows.append(contentsOf: page.messages)

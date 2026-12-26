@@ -98,8 +98,13 @@ struct MessageListIndexTests {
             if calls.count == 2 { return last }
             return MessagesResponse(messages: [deleted, edited, message("a", category: nil)])
         }
-        precondition(calls == [["pageSize":"500"],["pageSize":"500","cursor":"next"],["since":checkpoint]])
+        precondition(calls == [["pageSize":"500","batch":"1"],["pageSize":"500","cursor":"next","batch":"1"],["since":checkpoint]])
         precondition(result.messages.map(\.id) == ["a","c","d"])
+        let raced = try await MessagesResponse.snapshot { params in
+            if params["since"] == checkpoint { return MessagesResponse(messages:[deleted, edited]) }
+            return MessagesResponse(messages:first.messages,checkpoint:checkpoint,needsDelta:true)
+        }
+        precondition(raced.messages == [edited] && raced.checkpoint == edited.updatedAt)
         precondition(result.messages[1].textContent == "new" && result.checkpoint == edited.updatedAt)
         do {
             _ = try await MessagesResponse.snapshot { _ in first }

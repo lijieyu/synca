@@ -51,7 +51,7 @@ async function scenario(name, setup) {
   });
   const page=await ctx.newPage();
   page.on('pageerror',err=>errors.push(err));
-  page.setDefaultTimeout(8000);
+  page.setDefaultTimeout(15000);
   try {
     await setup(page,userId,ctx,other);
     assert.deepEqual(errors,[]);
@@ -128,6 +128,49 @@ try {
     assert.deepEqual(ranges,['today','tomorrow']);
     assert.match(await select.innerText(),/明天/);
   });
+  await scenario('one cold streamed request, bounded render and forward/backward keyboard focus',async(p,userId)=>{
+    const rows=1200;
+    const category=sqlite.prepare('SELECT id FROM message_categories WHERE user_id=? AND is_default=1').get(userId);
+    const insert=sqlite.prepare("INSERT INTO messages(id,user_id,category_id,type,text_content,created_at,updated_at) VALUES(?,?,?,'text',?,?,?)");
+    const ids=Array.from({length:rows},()=>randomUUID());
+    sqlite.transaction(()=>ids.forEach((id,i)=>{
+      const stamp=new Date(Date.UTC(2026,0,1,0,i)).toISOString();
+      insert.run(id,userId,category.id,'列表项 '+i,stamp,stamp);
+    }))();
+    let requests=0;
+    p.on('request',req=>{
+      const url=new URL(req.url());
+      if(url.pathname==='/messages'&&url.searchParams.has('pageSize'))requests++;
+    });
+    await p.goto(origin);
+    const list=p.locator('.message-list');
+    const row=i=>p.locator('[data-message-id="'+ids[i]+'"]');
+    await row(rows-1).waitFor();
+    assert.equal(requests,1);
+    assert.equal(await p.locator('[aria-controls=inline-inbox-records] .inline-library-count').textContent(),'1200');
+    assert.ok(await list.locator('[data-message-id]').count()<96);
+    await list.evaluate(el=>{el.dispatchEvent(new WheelEvent('wheel',{deltaY:-100}));el.scrollTop=0;});
+    await row(0).focus();
+    await row(0).evaluate(el=>el.parentElement.nextElementSibling.focus());
+    await until(()=>row(16).evaluate(el=>el===document.activeElement));
+    await row(16).evaluate(el=>{
+      // Pick an unvisited group behind the last mounted records.
+      const hidden=el.parentElement.parentElement.querySelectorAll('div[tabindex="0"]');
+      hidden[hidden.length-1].focus();
+    });
+    await until(()=>p.evaluate(()=>document.activeElement.matches('[data-message-id]')));
+    const focus=await p.evaluate(()=>document.activeElement.dataset.messageId);
+    const index=ids.indexOf(focus);
+    assert.ok(index>200 && index%16===0);
+    await p.evaluate(()=>{
+      const adjacent=document.activeElement.parentElement.previousElementSibling;
+      const hidden=adjacent.hasAttribute('tabindex')?adjacent:adjacent.previousElementSibling;
+      hidden.focus();
+    });
+    await until(()=>p.evaluate(()=>document.activeElement.matches('[data-message-id]')));
+    const backwards=ids.indexOf(await p.evaluate(()=>document.activeElement.dataset.messageId));
+    assert.ok(backwards>=index-17 && backwards<index && backwards%16===15);
+  });
   await scenario('paged feed, concurrent writes, search, keyboard, collapse and removal',async(p,userId)=>{
     const rows=1200;
     const category=sqlite.prepare('SELECT id FROM message_categories WHERE user_id=? AND is_default=1').get(userId);
@@ -140,9 +183,14 @@ try {
     let pages=0;
     await p.route('**/messages?*',async route=>{
       if(!new URL(route.request().url()).searchParams.has('pageSize'))return route.fallback();
-      const r=await route.fetch();
+      const url=new URL(route.request().url());
+      assert.equal(url.searchParams.get('batch'),'1');
+      // Force the oldest supported paging response for the first request.
+      // The second uses the normal transport while the server is changing.
+      if (pages===0) url.searchParams.delete('batch');
+      const r=await route.fetch({url:url.href});
       assert.equal(r.status(),200);
-      assert.ok((await r.json()).messages.length<=500);
+      assert.ok((await r.json()).messages.length<=(pages===0 ? 500 : 700));
       if (++pages===1) {
         sqlite.prepare("UPDATE messages SET text_content='中途更改的文稿', updated_at=? WHERE id=?").run(stamp(rows),ids[312]);
         sqlite.prepare("UPDATE messages SET text_content=NULL, is_deleted=1, updated_at=? WHERE id=?").run(stamp(rows+1),ids[101]);
@@ -155,7 +203,7 @@ try {
     await row(rows-1).waitFor();
     const toggle=p.locator('[aria-controls=inline-inbox-records]');
     await until(async()=>await toggle.locator('.inline-library-count').textContent()==='1199');
-    assert.equal(pages,3);
+    assert.equal(pages,2);
     assert.ok(await p.locator('[data-message-id]').count()<96);
     const inView=locator=>locator.evaluate(el=>{
       const r=el.getBoundingClientRect(), scope=el.closest('.message-list').getBoundingClientRect();

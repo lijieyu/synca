@@ -1,3 +1,5 @@
+import { pipeline } from 'node:stream/promises';
+import { setImmediate as yieldToIO } from 'node:timers/promises';
 import { receiveComposition } from './compositionUpload.js';
 import { prepareCompositionEdit, editComposition, editImageID } from './compositionEdit.js';
 import { appReleases } from './appReleases.js';
@@ -34,7 +36,7 @@ import {
     updateMessageCategoryAssignment, reorderMessageCategories, deleteAccount,
     MessageWriteError, createTextOnce, updateMessageText,
 } from './store.js';
-import { requestContext, operationalErrors } from './observability.js';
+import { requestContext, operationalErrors, logEvent, errorFields } from './observability.js';
 import { releaseJobs } from './releaseJobs.js';
 import { apnsProvider } from './apns.js';
 
@@ -395,13 +397,14 @@ const listQuery = z.object({
     limit: z.string().optional(),
     pageSize: z.string().regex(/^\d{1,3}$/).transform(Number).pipe(z.number().min(1).max(500)).optional(),
     cursor: z.string().max(1024).regex(/^[a-zA-Z0-9_-]+$/).optional(),
+    batch: z.literal('1').optional(),
 });
 
 app.get('/messages', auth, asyncRoute(async (req, res) => {
     const input = listQuery.safeParse(req.query);
     if (!input.success) return res.status(400).json({error:'invalid_message_query'});
-    const { since, limit, pageSize, cursor } = input.data;
-    if ((cursor && !pageSize) || (pageSize && (since !== undefined || limit !== undefined))) {
+    const { since, limit, pageSize, cursor, batch } = input.data;
+    if (((batch || cursor) && !pageSize) || (pageSize && (since !== undefined || limit !== undefined))) {
         return res.status(400).json({error:'invalid_message_query'});
     }
     let after: MessageCursor | undefined;
@@ -411,20 +414,58 @@ app.get('/messages', auth, asyncRoute(async (req, res) => {
     }
     const userId = getUserId(req);
     const checkpoint = pageSize ? after?.checkpoint ?? await messageCheckpoint(userId) : undefined;
-    const messages = await listMessages({
-        userId, since: since || undefined, baseUrl: getBaseUrl(req),
-        page: pageSize ? {after} : undefined,
-        limit: pageSize ? pageSize + 1 : Number(limit) > 0 && Number.isSafeInteger(Number(limit)) ? Number(limit) : undefined,
-    });
-    let nextCursor: string | undefined;
-    if (pageSize && messages.length > pageSize) {
-        messages.pop();
-        const {createdAt, id} = messages.at(-1)!;
-        nextCursor = Buffer.from(JSON.stringify({createdAt, id, checkpoint})).toString('base64url');
+    const baseUrl = getBaseUrl(req);
+    const collections = supportsCollections(req);
+    const read = async (position?: MessageCursor) => {
+        const rows = await listMessages({
+            userId, since: since || undefined, baseUrl,
+            page: pageSize ? {after:position} : undefined,
+            limit: pageSize ? pageSize + 1 : Number(limit) > 0 && Number.isSafeInteger(Number(limit)) ? Number(limit) : undefined,
+        });
+        let next: MessageCursor | undefined;
+        if (pageSize && checkpoint && rows.length > pageSize) {
+            rows.pop();
+            const {createdAt, id} = rows.at(-1)!;
+            next = {createdAt, id, checkpoint};
+        }
+        return {messages: collections ? rows : legacyCollectionProjection(rows, Boolean(since)), next};
+    };
+    const encode = (next?: MessageCursor) => next && Buffer.from(JSON.stringify(next)).toString('base64url');
+    const first = await read(after);
+    if (!batch || !first.next) {
+        return res.json({ messages: first.messages, nextCursor: encode(first.next), checkpoint });
     }
-    res.json({
-        messages: supportsCollections(req) ? messages : legacyCollectionProjection(messages, Boolean(since)),
-        nextCursor, checkpoint,
+
+    // Keep bounded SQL/JSON chunks without paying for one network round trip
+    // per chunk. Pipeline applies backpressure and never closes the JSON array
+    // on failure: clients must not publish a partial snapshot.
+    res.type('json').set('Cache-Control', 'no-store');
+    await pipeline(async function* () {
+        const maxPages = 20, byteBudget = 8 * 1024 * 1024;
+        let page = first;
+        let bytes = 0;
+        let comma = '';
+        yield '{"messages":[';
+        for (let count = 1; ; count++) {
+            if (page.messages.length) {
+                const chunk = comma + JSON.stringify(page.messages).slice(1,-1);
+                bytes += Buffer.byteLength(chunk);
+                yield chunk;
+                comma = ',';
+            }
+            if (!page.next || count >= maxPages || bytes >= byteBudget) break;
+            await yieldToIO();
+            if (res.destroyed) return;
+            page = await read(page.next);
+        }
+        // Multi-response clients always reconcile after the last cursor. For a
+        // single response we only need a delta if a write raced the streamed read.
+        const needsDelta = !after && !page.next && await messageCheckpoint(userId) !== checkpoint;
+        yield '],' + JSON.stringify({checkpoint, nextCursor: encode(page.next), needsDelta: needsDelta || undefined}).slice(1);
+    }, res).catch(error => {
+        if (!res.destroyed) res.destroy();
+        if (error?.code !== 'ERR_STREAM_PREMATURE_CLOSE' && !req.aborted)
+            logEvent('error','messages.snapshot_failed',{requestId:res.locals.requestId,...errorFields(error)});
     });
 }));
 
