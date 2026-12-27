@@ -75,3 +75,10 @@ node --env-file=/Users/haer/.config/synca/diagnostics.env scripts/diagnostics/in
 ## 无有效 JavaScript 堆栈的事件
 
 Web/Electron 采集补充固定 `diagnostic_kind`、`diagnostic_stack` 及 SDK 来源白名单。它们不包含原始错误文字；巡检脚本保留同样字段。`opaque-script-error` 只能说明命中了浏览器固定错误文本，不能据此定位业务代码；`resize-observer-loop` 也不能直接证明用户操作失败。`unclassified` 或旧版无字段仍需查证，不要推测性修复或关闭告警。JAVASCRIPT-REACT-6 历史两条事件无法追补被清洗的信息；详见 `docs/verification/2026-12-11-web-error-diagnostic-gap.md`。该改动的上线状态以发布记录为准。
+
+
+## 2026-12-07 巡检 404 修复
+
+同一令牌、项目及时间窗对照：`environment=production` 返回 404，preview 或不加环境参数返回 200；改用 issues 搜索表达式 `query=environment:production` 返回 200。问题出在环境参数的资源解析，不能把 404 解释为鉴权失效或应用崩溃。查询改为严格的环境搜索条件，保留项目、时间窗、分页及跨项目校验；真实 404、401、429 仍报告不可用，禁止无环境过滤的降级。环境配置仅接受字母、数字、下划线和短横线，防止搜索条件注入。单问题堆栈仍保持原有环境和时间范围。
+
+修复后生产查询成功但未返回问题，仍标记 `collection_not_verified_by_query`；这只证明读取恢复，不证明各平台实际采集覆盖或用户没有崩溃。不要为了使生产环境出现而向生产注入合成崩溃。

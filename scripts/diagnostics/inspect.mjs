@@ -45,7 +45,7 @@ export function safeEvent(event) {
 export async function inspect(config, fetcher = fetch) {
   const { token, org, projects, environment, start, end, issueId } = config;
   const valid = token && /^[\w-]+$/.test(org || '') && projects?.length && projects.every(p => /^\d+$/.test(p)) &&
-    environment && Number.isFinite(Date.parse(start)) && Number.isFinite(Date.parse(end)) && Date.parse(start) < Date.parse(end);
+    typeof environment === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(environment) && Number.isFinite(Date.parse(start)) && Number.isFinite(Date.parse(end)) && Date.parse(start) < Date.parse(end);
   if (!valid) return { status: 'unavailable', reason: 'missing_or_invalid_configuration', coverage: 'not_verified' };
   const report = { status: 'ok', window: { start, end }, environment, projects, coverage: 'collection_not_verified_by_query', issues: [] };
   async function request(path, params) {
@@ -59,7 +59,9 @@ export async function inspect(config, fetcher = fetch) {
     let cursor;
     const seen = new Set();
     for (let page = 0; page < 20; page++) {
-      const params = new URLSearchParams({ start, end, environment, query: '', sort: 'date', limit: '100' });
+      // An unindexed environment in the environment parameter returns HTTP 404.
+      // Search by the same exact environment instead; never broaden to all environments.
+      const params = new URLSearchParams({ start, end, query: `environment:${environment}`, sort: 'date', limit: '100' });
       projects.forEach(project => params.append('project', project));
       if (cursor) params.set('cursor', cursor);
       const response = await request(`/api/0/organizations/${org}/issues/`, params);
