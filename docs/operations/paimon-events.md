@@ -31,12 +31,15 @@
 
 | 参数 | 约束 |
 | --- | --- |
-| `SYNCA_PAIMON_ENABLED` | 只有精确的 `true` 开启，缺省关闭 |
+| `SYNCA_PAIMON_ENABLED` | 总开关。只有精确的 `true` 开启反馈投递，缺省关闭 |
+| `SYNCA_PAIMON_TASKS_ENABLED` | 仅在总开关和本项均为 `true` 时，才记录并发送个人待办事件。缺省关闭，反馈不受此项影响 |
 | `SYNCA_PAIMON_OWNER_ID` | 由授权人本地提供。代码固定核对已批准账号 ID 的摘要，改为任意其他账号无法开启 |
 | `SYNCA_PAIMON_FROM` | 单个已验证发件地址，必须等于 `ALIYUN_DM_ACCOUNT_NAME` |
 | `SYNCA_PAIMON_TO` | 只接受已批准的 Gmail 专用别名，按完整地址摘要严格核对。裸地址、其他别名、Outlook 和多收件人均被拒绝 |
 | `SYNCA_RELEASE` | 由既有发布流程设置。只在启用单实例调度的服务中入队和发送 |
 | 已有 DirectMail 配置 | 复用 `ALIYUN_DM_REGION`、`ALIYUN_DM_ACCESS_KEY_ID`、`ALIYUN_DM_ACCESS_KEY_SECRET` 和原有可选临时令牌。禁止复制到客户端、邮件或验收报告 |
+
+仅暂停个人待办时，保持总开关和原有反馈配置不变，设置 `SYNCA_PAIMON_TASKS_ENABLED=false`。配置随进程启动生效。新建和编辑不再写入通知表。调度器首次运行及后续检查时将待办的待发、重试和未结束租约标为已取消，保留历史和业务记录。切换期间已交给邮件服务的请求无法撤回。旧版本不识别独立开关，回滚时应保留接收端拦截。重新授权开启前需确认旧进程已退出，且待办的 pending、sending 数量均为零。
 
 业务事件固定 `severity=info`，时间为服务器产生的 UTC 时间。配置不完整时不启动通道。路由有效但邮件服务凭据无效时，已入队事件按发送失败处理。只接受由后端认证的会话来源，MCP 继续使用原来的幂等事务和 `beforeCommit`，不创建回声事件。上线前确认自动化都使用独立 AI 凭据。
 

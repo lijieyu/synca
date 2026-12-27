@@ -17,7 +17,8 @@ function notifyAfterWrite() {
 }
 
 export async function enqueueTask(trx: Transaction<Database>, userId: string, id: string, previous?: string) {
-    if (paimonConfig()?.owner !== userId) return;
+    const route = paimonConfig();
+    if (!route?.tasksEnabled || route.owner !== userId) return;
     const row = await trx.selectFrom('messages').select(['type','updated_at','text_content'])
         .where('id','=',id).where('user_id','=',userId)
         .where('is_deleted','=',0).where('is_cleared','=',0).where('collected_at','is',null)
@@ -46,7 +47,7 @@ const LEASE_MS = 60_000; // Longer than the 10 s DirectMail timeout.
 const RETRY_MS = 15_000;
 const MAX_ATTEMPTS = 6;
 const BATCH_SIZE = 4;
-type Claim = { event_id: string; attempts: number };
+type Claim = { event_id: string; event_type: string; attempts: number };
 
 // due_at doubles as a visibility timeout. A single conditional write arbitrates
 // a race even if an old worker dies between provider acceptance and recording it.
@@ -55,7 +56,7 @@ async function claimNext(now: number) {
         SET state='sending', attempts=attempts+1, due_at=${now+LEASE_MS}, reason=NULL
         WHERE event_id=(SELECT event_id FROM paimon_outbox
             WHERE due_at<=${now} AND state IN ('pending','sending') ORDER BY due_at,rowid LIMIT 1)
-        RETURNING event_id,attempts`.execute(db);
+        RETURNING event_id,event_type,attempts`.execute(db);
     return claim;
 }
 
@@ -74,6 +75,15 @@ async function finish(claim: Claim, result: 'accepted' | 'delivery_failed' | 'le
 }
 
 export async function drainPaimon() {
+    const config = paimonConfig();
+    if (!config) return;
+    if (!config.tasksEnabled) {
+        // Retire retries and abandoned leases too, even when their due time is in the future.
+        const now = Date.now();
+        await sql`UPDATE paimon_outbox SET state='cancelled',reason='inactive',finished_at=${now},due_at=NULL
+            WHERE due_at IS NOT NULL AND state IN ('pending','sending')
+            AND event_type IN ('task.created','task.updated')`.execute(db);
+    }
     for (let i = 0; i < BATCH_SIZE; i++) {
         const route = paimonConfig();
         if (!route) return;
@@ -87,6 +97,10 @@ export async function drainPaimon() {
         }
         if (claim.attempts > MAX_ATTEMPTS) {
             await finish(claim, 'lease_expired');
+            continue;
+        }
+        if (!route.tasksEnabled && claim.event_type !== 'feedback.created') {
+            await finish(claim, 'inactive');
             continue;
         }
         const source = await currentSource(db, claim.event_id, 'sending');

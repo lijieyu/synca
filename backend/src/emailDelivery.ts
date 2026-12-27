@@ -88,6 +88,7 @@ export async function sendPaimonSignal(signal: Signal) {
     const envelope = eventSchema.safeParse(signal);
     if (!route || !config || config.accountName !== route.from || !isSingleMailbox(route.to) ||
         !envelope.success || envelope.data.project !== 'synca' || envelope.data.severity !== 'info' ||
+        (!route.tasksEnabled && envelope.data.eventType !== 'feedback.created') ||
         !['task.created','task.updated','feedback.created'].includes(envelope.data.eventType)) {
         throw new Error('email_delivery_failed');
     }

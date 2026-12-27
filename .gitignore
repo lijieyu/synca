@@ -1,5 +1,9 @@
 .DS_Store
 
+# Xcode build products and caches
+.[Dd]erived[Dd]ata/
+[Dd]erived[Dd]ata/
+
 # Local build/debug logs
 ios/Synca/build_errors*.txt
 ios/Synca/build_log.txt
