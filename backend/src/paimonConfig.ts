@@ -8,5 +8,5 @@ export function paimonConfig() {
     const from = process.env.SYNCA_PAIMON_FROM, to = approvedRecipient();
     if (!owner || !from || !to || from !== process.env.ALIYUN_DM_ACCOUNT_NAME ||
         !mailbox.safeParse(from).success || !mailbox.safeParse(to).success || from.toLowerCase() === to.toLowerCase()) return null;
-    return { owner, from, to };
+    return { owner, from, to, tasksEnabled: process.env.SYNCA_PAIMON_TASKS_ENABLED === 'true' };
 }

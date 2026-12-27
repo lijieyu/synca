@@ -59,6 +59,7 @@ vi.mock('../src/paimonProtocol.js', async original => ({
 function enable() {
     vi.stubEnv('SYNCA_RELEASE','isolation');
     vi.stubEnv('SYNCA_PAIMON_ENABLED','true');
+    vi.stubEnv('SYNCA_PAIMON_TASKS_ENABLED','true');
     vi.stubEnv('SYNCA_PAIMON_FROM','alerts@example.com');
     vi.stubEnv('SYNCA_PAIMON_TO','operator+paimon@gmail.com');
     vi.stubEnv('ALIYUN_DM_ACCOUNT_NAME','alerts@example.com');
@@ -426,4 +427,37 @@ it('the mail boundary refuses disabled, unconfigured and cross-project signals o
     enable();
     await sendPaimonSignal(signal);
     expect(sent()).toEqual(signal);
+});
+
+it.each([undefined, 'false', '1'])('pauses task intake and retries but delivers feedback with task flag %s', async flag => {
+    enable();
+    await create('queued');
+    const prior = (await create('prior')).body;
+    await patch(prior.id,'text',{textContent:'edited',expectedUpdatedAt:prior.updatedAt}).expect(200);
+    sqlite.prepare("UPDATE paimon_outbox SET state='sending', attempts=1, due_at=? WHERE event_type='task.updated'").run(Date.now()+60000);
+    vi.stubEnv('SYNCA_PAIMON_TASKS_ENABLED',flag);
+    const current = (await create('new')).body;
+    await patch(current.id,'text',{textContent:'changed',expectedUpdatedAt:current.updatedAt}).expect(200);
+    expect(events()).toHaveLength(3);
+    await post('/feedback',outsider).send({content:'feedback',email:'feedback@example.com'}).expect(201);
+    vi.mocked(fetch).mockImplementation(async()=>accepted());
+    await drain();
+    expect(events().map(row=>row.state)).toEqual(['cancelled','cancelled','cancelled','accepted']);
+    expect(sent().eventType).toBe('feedback.created');
+    vi.stubEnv('SYNCA_PAIMON_TASKS_ENABLED','true');
+    await drain();
+    expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it('blocks task delivery at the transport even if the task was already claimed', async () => {
+    enable();
+    vi.stubEnv('SYNCA_PAIMON_TASKS_ENABLED','false');
+    const { sendPaimonSignal } = await import('../src/emailDelivery.js');
+    for (const eventType of ['task.created','task.updated'] as const) {
+        await expect(sendPaimonSignal({
+            version:1, eventId:randomUUID(), project:'synca', eventType,
+            occurredAt:new Date().toISOString(), severity:'info',
+        })).rejects.toThrow('email_delivery_failed');
+    }
+    expect(fetch).not.toHaveBeenCalled();
 });

@@ -24,7 +24,7 @@ const token = randomUUID();
 const dbPath = join(root, 'data/fixture.sqlite');
 const env = {
     HOME: root, DB_PATH: dbPath, APNS_ENABLED: 'false', APP_RELEASES_PATH: 'catalog.json',
-    SYNCA_PAIMON_ENABLED: 'true', SYNCA_PAIMON_OWNER_ID: operator, SYNCA_PAIMON_FROM: 'from@example.com',
+    SYNCA_PAIMON_ENABLED: 'true', SYNCA_PAIMON_TASKS_ENABLED: 'true', SYNCA_PAIMON_OWNER_ID: operator, SYNCA_PAIMON_FROM: 'from@example.com',
     SYNCA_PAIMON_TO: recipient, ALIYUN_DM_ACCOUNT_NAME: 'from@example.com',
     ALIYUN_DM_ACCESS_KEY_ID: 'fixture', ALIYUN_DM_ACCESS_KEY_SECRET: 'fixture-only',
 };
@@ -143,6 +143,16 @@ try {
             for (const value of ['private','@',token,operator]) assert.ok(!byId.stdout.includes(value));
         } else assert.equal(byId.stdout,'');
     }
+    await stop('SIGTERM');
+    delete env.SYNCA_PAIMON_TASKS_ENABLED;
+    await launch();
+    const paused = await api.sendTextMessage('private paused fixture');
+    await api.updateMessageText(paused.id,'paused change',paused.updatedAt);
+    await api.submitFeedback('feedback while paused','feedback@example.com',[]);
+    await until(() => rows().length === 4 && rows()[3].state === 'accepted');
+    assert.equal(wire().length, 5);
+    assert.equal(JSON.parse(wire()[4]).eventType, 'feedback.created');
+    console.log('PASS default-off after restart, Web create/edit silent and feedback delivered');
     console.log('PASS Web create, failed mail, process kill, delayed retry, edit conflict, feedback, CLI verification and restart');
 } finally {
     await stop('SIGKILL');
