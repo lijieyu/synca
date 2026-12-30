@@ -1,6 +1,6 @@
 import XCTest
 
-final class DrawerGestureTests: XCTestCase {
+@MainActor final class DrawerGestureTests: XCTestCase {
     func isOpen(_ app: XCUIApplication) -> Bool {
         let check = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: app.buttons["drawer-settings"])
         return XCTWaiter.wait(for: [check], timeout: 3) == .completed
@@ -15,6 +15,25 @@ final class DrawerGestureTests: XCTestCase {
             .filter { $0.frame.midY > feed.minY + 50 && $0.frame.midY < feed.maxY - 50 }
         return try XCTUnwrap(candidates.first, "Need a visible stable record anchor")
     }
+
+    func testEdgeDragCountsTravelBeforeRecognition() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-qa-long-feed", "-qa-drawer-travel"]
+        app.launch()
+        let newest = app.buttons["record-completion-49"]
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: newest)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 12), .completed)
+
+        let origin = CGVector(dx: 0.015, dy: 0.54)
+        let target = CGVector(dx: 0.565, dy: origin.dy)
+        let distance = app.frame.width * (target.dx - origin.dx)
+        drag(app, from: origin, to: target, hold: 0)
+        let sample = app.staticTexts["qa-drawer-travel"]
+        guard sample.waitForExistence(timeout: 4) else { return XCTFail("Expected the drawer to open") }
+        let travel = try XCTUnwrap(Double(sample.label))
+        XCTAssertEqual(travel, Double(distance), accuracy: 2, "The drawer must include travel from touch-down")
+    }
+
     func testDrawerDragDoesNotScrollFeed() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-appLanguage", "zh-Hans", "-appAppearance", "light", "-qa-long-feed"]

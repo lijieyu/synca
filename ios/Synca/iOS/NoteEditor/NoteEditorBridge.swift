@@ -282,6 +282,8 @@ final class SidebarEdgePan: NSObject, UIGestureRecognizerDelegate {
     private static let activationWidth: CGFloat = 32
     private static let horizontalBias: CGFloat = 1.5
     private weak var scrollView: UIScrollView?
+    private let tracksFromTouchDown: Bool
+    private var touchDownX: CGFloat?
     private let action: (UIGestureRecognizer.State, CGFloat, CGFloat) -> Void
     private lazy var pan: UIPanGestureRecognizer = {
         let pan = UIPanGestureRecognizer(target: self, action: #selector(handle(_:)))
@@ -292,8 +294,11 @@ final class SidebarEdgePan: NSObject, UIGestureRecognizerDelegate {
         get { pan.isEnabled }
         set { if pan.isEnabled != newValue { pan.isEnabled = newValue } }
     }
-    init(scrollView: UIScrollView, action: @escaping (UIGestureRecognizer.State, CGFloat, CGFloat) -> Void) {
-        self.scrollView = scrollView; self.action = action
+    init(scrollView: UIScrollView, tracksFromTouchDown: Bool = false,
+         action: @escaping (UIGestureRecognizer.State, CGFloat, CGFloat) -> Void) {
+        self.scrollView = scrollView
+        self.tracksFromTouchDown = tracksFromTouchDown
+        self.action = action
         super.init()
         scrollView.addGestureRecognizer(pan)
         scrollView.panGestureRecognizer.require(toFail: pan)
@@ -302,7 +307,12 @@ final class SidebarEdgePan: NSObject, UIGestureRecognizerDelegate {
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         guard let scrollView else { return false }
         let x = touch.location(in: scrollView).x - scrollView.bounds.minX
-        return x >= 0 && x < Self.activationWidth
+        guard x >= 0 && x < Self.activationWidth else { return false }
+        // The feed needs the distance UIKit consumes while deciding between a pan and a scroll.
+        if tracksFromTouchDown && gestureRecognizer.numberOfTouches == 0 {
+            touchDownX = touch.location(in: scrollView.window).x
+        }
+        return true
     }
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard let scrollView else { return false }
@@ -311,6 +321,8 @@ final class SidebarEdgePan: NSObject, UIGestureRecognizerDelegate {
     }
     @objc private func handle(_ pan: UIPanGestureRecognizer) {
         guard let scrollView else { return }
-        action(pan.state, pan.translation(in: scrollView).x, pan.velocity(in: scrollView).x)
+        let translation = touchDownX.map { pan.location(in: scrollView.window).x - $0 }
+            ?? pan.translation(in: scrollView).x
+        action(pan.state, translation, pan.velocity(in: scrollView).x)
     }
 }

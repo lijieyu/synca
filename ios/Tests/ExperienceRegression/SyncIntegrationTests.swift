@@ -1,9 +1,12 @@
+import Combine
 import XCTest
 import UIKit
 @testable import Synca
 
 final class SyncFixtureProtocol: URLProtocol {
     static let lock = NSLock()
+    static let scheduleUnavailable = 8
+    static let scheduleSaveToday = 9
     static var phase = 0
     static var paths: [String] = []
     private static var submitted: [[String:String]] = []
@@ -68,7 +71,15 @@ final class SyncFixtureProtocol: URLProtocol {
             status = 503
             body = ["error": "quota unavailable"]
         } else if path == "/messages/schedule" {
-            if request.httpMethod == "PATCH" {
+            if phase == Self.scheduleUnavailable {
+                status = 503
+                body = ["error": "schedule unavailable"]
+            } else if phase == Self.scheduleSaveToday, request.httpMethod == "PATCH" {
+                _ = captureWrite()
+                body = ["today":"2026-12-17", "tomorrow":"2026-12-18", "zone":"Asia/Shanghai",
+                        "range":"today", "shortcuts":[] as [String], "bounds":["today":["","2026-12-17"]],
+                        "friday":false, "china":false, "smart":false, "scheduleBadge":false]
+            } else if request.httpMethod == "PATCH" {
                 status = 503
                 body = ["error": "save failed"]
             } else {
@@ -177,6 +188,47 @@ final class SyncIntegrationTests: XCTestCase {
         XCTAssertEqual(page.messages.map(\.id), ["two"])
         XCTAssertEqual(page.messages.first?.textContent,"Updated")
         XCTAssertEqual(page.checkpoint,"2026-11-24T05:31:00.000Z")
+    }
+
+    @MainActor func testScheduleReadsStayQuietAndEditsStillPublish() async {
+        URLProtocol.registerClass(SyncFixtureProtocol.self)
+        APIClient.shared.setToken("fixture", userId: "visual-fixture")
+        let sync = SyncManager.shared
+        sync.reset()
+        var changes: [Bool] = []
+        let observer = sync.$changingSchedule.dropFirst().sink { changes.append($0) }
+        defer {
+            observer.cancel()
+            sync.reset()
+            SyncFixtureProtocol.setPhase(0)
+            URLProtocol.unregisterClass(SyncFixtureProtocol.self)
+        }
+
+        let timestamp = "2026-12-17T08:00:00Z"
+        sync.messages = ["2026-12-17", "2026-12-18"].map { due in
+            SyncaMessage(id: due, userId: "visual-fixture", type: .text, textContent: due,
+                         isCleared: false, isDeleted: false, createdAt: timestamp, deadline: due, updatedAt: timestamp)
+        }
+        SyncFixtureProtocol.setPhase(SyncFixtureProtocol.scheduleUnavailable)
+        await sync.scheduleTick()
+        XCTAssertNil(sync.schedule)
+        XCTAssertTrue(SyncFixtureProtocol.capturedPaths().contains { $0.contains("/messages/schedule") })
+        XCTAssertEqual(changes, [], "An unavailable calendar must not invalidate the feed")
+
+        SyncFixtureProtocol.setPhase(0)
+        await sync.scheduleTick()
+        XCTAssertEqual(sync.schedule?.range, "all")
+        XCTAssertFalse(sync.currentMinute.isEmpty)
+        XCTAssertEqual(sync.agendaRows.map(\.id), ["2026-12-17", "2026-12-18"])
+        await sync.refreshSchedule()
+        XCTAssertEqual(changes, [], "Calendar reads must not publish editing state")
+
+        SyncFixtureProtocol.setPhase(SyncFixtureProtocol.scheduleSaveToday)
+        await sync.selectRange("today")
+        XCTAssertEqual(SyncFixtureProtocol.writes(), [["range": "today"]])
+        XCTAssertEqual(sync.schedule?.range, "today")
+        XCTAssertEqual(sync.agendaRows.map(\.id), ["2026-12-17"])
+        XCTAssertEqual(changes, [true, false])
     }
 
     @MainActor func testScheduleCancellationAndSessionReplacement() async throws {

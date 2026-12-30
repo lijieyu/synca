@@ -106,6 +106,14 @@ if '--email' in sys.argv[2:]:
  shutil.copy(tests/'EmailUITests.swift',dst/'UITests/EmailUITests.swift')
 if '--drawer' in sys.argv[2:]:
  shutil.copy(tests/'DrawerGestureTests.swift',dst/'UITests/DrawerGestureTests.swift')
+ # Sample the drawer's last positive offset, before the release animation resets it to zero.
+ edit('Shared/Views/MessageListView.swift', '@Published var translation: CGFloat = 0',
+      'var qaTravel: CGFloat = 0\n    @Published var translation: CGFloat = 0 { didSet { if translation > 0 { qaTravel = translation } } }')
+ edit('Shared/Views/MessageListView.swift', 'content.disabled(motion.suppressesActions).offset(x: offset)',
+      'content.disabled(motion.suppressesActions).offset(x: offset)\n'
+      '            if open && ProcessInfo.processInfo.arguments.contains("-qa-drawer-travel") {\n'
+      '                Text(String(Double(motion.qaTravel))).accessibilityIdentifier("qa-drawer-travel").allowsHitTesting(false)\n'
+      '            }')
 if '--appearance' in sys.argv[2:]:
  shutil.copy(tests/'AppearanceTests.swift',dst/'UITests/AppearanceTests.swift')
  edit('Shared/App/SyncaApp.swift', 'RootView()', 'RootView().overlay(alignment: .bottomTrailing) { AppearanceProbe(identifier: "qa-root-scheme") }')
