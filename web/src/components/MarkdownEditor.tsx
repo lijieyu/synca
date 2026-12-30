@@ -12,6 +12,7 @@ import type {SyncaMessage} from '../api/client';
 import {OwnedMarkdownImage} from './MarkdownImage';
 import {markdownToEditor,editorToMarkdown,type EditorNode} from '../markdown/editorDocument';
 import {editorExtensions,OwnedImage,moveImage} from '../markdown/editorExtensions';
+import {noteLinkEvents} from '../markdown/noteLinks';
 import './MarkdownEditor.css';
 import {NoteSearch,noteSearchKey} from '../markdown/editorSearch';
 import {imageInsertion} from '../utils/imageGeometry';
@@ -207,7 +208,9 @@ export const MarkdownEditor=forwardRef<MarkdownEditorHandle,Props>(function Mark
     }
     return false;
    },
-   handleDOMEvents:{compositionstart:()=>{latest.current.onCompositionChange?.(true);return false;},compositionend:()=>{setTimeout(()=>{if(!editor?.isDestroyed){latest.current.onCompositionChange?.(false);setCompositionEpoch(value=>value+1);}},0);return false;},dragover:(view,event)=>{
+   handleDOMEvents:{
+    ...(!props.record&&noteLinkEvents(url=>window.open(url,'_blank','noopener,noreferrer'),!!window.syncaDesktop)),
+    compositionstart:()=>{latest.current.onCompositionChange?.(true);return false;},compositionend:()=>{setTimeout(()=>{if(!editor?.isDestroyed){latest.current.onCompositionChange?.(false);setCompositionEpoch(value=>value+1);}},0);return false;},dragover:(view,event)=>{
     if(dragged.current===null)return false;
     const target=imageDropTarget(view,event);if(target){event.preventDefault();if(event.dataTransfer)event.dataTransfer.dropEffect='move';showDrop(view,target);return true;}clearDrop();return false;
    },dragleave:(view,event)=>{if(event.relatedTarget instanceof Node&&view.dom.contains(event.relatedTarget))return false;const box=view.dom.getBoundingClientRect();if(event.clientX<=box.left||event.clientX>=box.right||event.clientY<=box.top||event.clientY>=box.bottom)clearDrop();return false;},dragend:(view)=>{finishDrag();view.dom.removeAttribute('data-image-dragging');return false;}},

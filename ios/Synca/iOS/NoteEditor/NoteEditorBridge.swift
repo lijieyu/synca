@@ -26,6 +26,8 @@ final class NoteEditorCommands: ObservableObject {
 
 struct NoteEditorBridge: UIViewRepresentable {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.openURL) private var openURL
     @Environment(\.sizeCategory) private var sizeCategory
     @Environment(\.sidebarEdgePan) private var onDrawerPan
     @ObservedObject var store: ScratchpadStore
@@ -140,10 +142,22 @@ struct NoteEditorBridge: UIViewRepresentable {
             let category = UIContentSizeCategory(parent.sizeCategory)
             let traits = UITraitCollection(preferredContentSizeCategory: category)
             let size = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits).pointSize
-            let presentation = "\(style)-\(size)"
+            let increasedContrast = parent.contrast == .increased
+            let presentation = "\(style)-\(size)-\(increasedContrast)"
             if appearance != presentation {
                 appearance = presentation
-                command("appearance", "{\"scheme\":\"\(style)\",\"size\":\(size)}")
+                let linkTraits: UITraitCollection
+                let linkStyle: UIUserInterfaceStyle = parent.scheme == .dark ? .dark : .light
+                let contrast: UIAccessibilityContrast = increasedContrast ? .high : .normal
+                if #available(iOS 17.0, *) {
+                    linkTraits = UITraitCollection { $0.userInterfaceStyle = linkStyle; $0.accessibilityContrast = contrast }
+                } else {
+                    linkTraits = UITraitCollection(traitsFrom: [.init(userInterfaceStyle: linkStyle), .init(accessibilityContrast: contrast)])
+                }
+                var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0
+                UIColor.link.resolvedColor(with: linkTraits).getRed(&r, green: &g, blue: &b, alpha: nil)
+                let linkColor = [r, g, b].map { String(Int(($0 * 255).rounded())) }.joined(separator: ",")
+                command("appearance", "{\"scheme\":\"\(style)\",\"size\":\(size),\"linkColor\":\"rgb(\(linkColor))\"}")
             }
             let fresh = parent.store.draft.content
             if !awaitingReplacement, !composing, source != fresh {
@@ -197,6 +211,15 @@ struct NoteEditorBridge: UIViewRepresentable {
                 awaitingReplacement = false
                 update()
             case "matchPosition": parent.avoidHit(CGFloat(body["offset"] as? Double ?? 0))
+            case "openLink":
+                guard ready, !composing, let raw = body["url"] as? String, let url = URL(string: raw),
+                      let scheme = url.scheme?.lowercased() else { return }
+                switch scheme {
+                case "http", "https": guard url.host?.isEmpty == false else { return }
+                case "mailto", "tel": guard !url.path.isEmpty else { return }
+                default: return
+                }
+                parent.openURL(url)
             case "save": if !composing { parent.save() }
             case "hits": parent.hits(body["index"] as? Int ?? 0, body["total"] as? Int ?? 0)
             case "copy", "preview":

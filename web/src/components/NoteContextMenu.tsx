@@ -4,6 +4,7 @@ import {getMarkRange,type Editor} from '@tiptap/core';
 import {TextSelection,type Selection,type Transaction} from '@tiptap/pm/state';
 import {closeHistory} from '@tiptap/pm/history';
 import {api} from '../api/client';
+import {canOpenNoteLink} from '../markdown/noteLinks';
 import {copyProtectedImage,copyText} from '../utils/clipboard';
 import {copyNoteSelection,pasteIntoNote} from '../utils/noteClipboard';
 import {imageContextAttachment,imageGallery,openImagePreview} from '../utils/imagePreview';
@@ -80,7 +81,7 @@ export function NoteContextMenu({editor,surface,chooseImage,linkDialog}:Props){
    items.push(null);
    add('delete','note_menu.delete_image');
   }else if(linkRange&&link){
-   if(/^(?:https?:\/\/|mailto:|tel:)/i.test(link)&&(!window.syncaDesktop||/^https:\/\//i.test(link)))add('openLink','desktop_menu.open_link');
+   if(canOpenNoteLink(link,!!window.syncaDesktop))add('openLink','desktop_menu.open_link');
    add('copyLink','desktop_menu.copy_link');
    items.push(null);
    if(linkDialog.current)add('editLink','note_menu.edit_link');
