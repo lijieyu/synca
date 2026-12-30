@@ -37,6 +37,24 @@ struct MessageSearchTests {
             precondition(SyncaMessage.formatRelativeDate(afternoon, now: afternoon, calendar: calendar,
                 locale: Locale(identifier: localeID)) == "13:07", "Time must remain ASCII 24h regardless of locale")
         }
+        var utc = calendar
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+        for zone in [utc, calendar, utc] {
+            let expected = zone.timeZone == utc.timeZone ? "01:00" : "09:00"
+            precondition(SyncaMessage.formatRelativeDate(now, now: now, calendar: zone) == expected)
+        }
+        let plain = record("plain", "", date: "2026-01-01T01:00:00Z")
+        let fractional = record("fractional", "", date: "2026-01-01T01:00:00.000Z")
+        precondition(plain.displayDate == fractional.displayDate)
+        precondition(record("bad", "", date: "invalid").displayDate == "invalid")
+        var attachment = plain
+        for stamp in [plain.createdAt, fractional.createdAt] {
+            attachment.attachmentExpiresAt = stamp
+            precondition(attachment.attachmentExpiryDate == now)
+        }
+        attachment.attachmentExpiresAt = "invalid"
+        precondition(attachment.attachmentExpiryDate == nil)
+
         let index = MessageSearchIndex()
         let rows = [record("a", "准备周五的沟通提纲"), record("b", "面试准备清单", done: true),
                     record("c", "", file: "面试计划.PDF", category: "life"), record("d", "面试删除", deleted: true),

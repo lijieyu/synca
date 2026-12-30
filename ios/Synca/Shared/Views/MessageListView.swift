@@ -334,9 +334,9 @@ struct MessageListView: View {
                     .onChange(of: proxy.size.width) { toolbarContainerWidth = $0 }
             }
         }
-        .accessibilityHidden(drawerOpen)
-        .allowsHitTesting(!drawerOpen)
-        .overlay(alignment: .leading) { if phoneLayout { phoneDrawer.accessibilityHidden(!drawerOpen) } }
+        .modifier(PhoneDrawerPresentation(open: $drawerOpen) {
+            if phoneLayout { phoneDrawer }
+        })
         .onChange(of: drawerGestureActive) { active in
             guard !active else { return }
             // A cancelled drag has no onEnded. Restore the resting position, too.
@@ -1467,7 +1467,7 @@ struct MessageListView: View {
     private var phoneDrawer: some View {
         GeometryReader { proxy in
             let width = min(324, proxy.size.width * 0.82)
-            PhoneDrawerLayer(motion: drawerMotion, open: drawerOpen, width: width, dismiss: { performDrawerAction { toggleDrawer(false) } }) {
+            PhoneDrawerLayer(motion: drawerMotion, open: $drawerOpen, width: width, dismiss: { performDrawerAction { toggleDrawer(false) } }) {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 10) {
                         Image("LoginLogo").resizable().scaledToFit()
@@ -1534,7 +1534,7 @@ struct MessageListView: View {
                             categorySwipeIsHorizontal = abs(value.translation.width) > abs(value.translation.height) * 1.5
                         }
                         guard categorySwipeIsHorizontal == true else { return }
-                        drawerMotion.suppressesActions = true
+                        if !drawerMotion.suppressesActions { drawerMotion.suppressesActions = true }
                         drawerMotion.translation = min(0, max(-width, value.translation.width))
                     }
                     .onEnded { value in
@@ -1542,8 +1542,6 @@ struct MessageListView: View {
                         guard categorySwipeIsHorizontal == true else { return }
                         toggleDrawer(value.predictedEndTranslation.width > -width * 0.4)
                     })
-            .allowsHitTesting(drawerOpen)
-            .accessibilityHidden(!drawerOpen)
             .onAppear { drawerWidth = width }
             .onChange(of: width) { drawerWidth = $0 }
         }
@@ -1573,17 +1571,11 @@ struct MessageListView: View {
         return syncManager.selectedCategoryId
     }
 
-    private func libraryMessages(in categoryId: String?) -> [SyncaMessage] {
-        syncManager.messages.filter {
-            $0.collectedAt != nil && !$0.isDeleted && (categoryId == nil || $0.categoryId == categoryId)
-        }.sorted { ($0.collectedAt ?? "", $0.id) < ($1.collectedAt ?? "", $1.id) }
-    }
-
     private var filteredMessages: [SyncaMessage] {
         if syncManager.showingAgenda {
             return syncManager.agendaRows.filter { syncManager.agendaCategory == nil || $0.categoryId == syncManager.agendaCategory }
         }
-        if syncManager.showingCollections { return libraryMessages(in: syncManager.collectionCategoryId) }
+        if syncManager.showingCollections { return syncManager.libraryMessages(in: syncManager.collectionCategoryId) }
         return syncManager.messages(for: selectedFilterCategoryId)
     }
 
@@ -1676,7 +1668,7 @@ struct MessageListView: View {
         }
         let category = syncManager.selectedCategoryId ?? syncManager.allCategoryPseudoId
         var rows: [FeedRow] = []
-        func append(_ section: FeedSection, _ records: [SyncaMessage]) {
+        func append(_ section: FeedSection, _ records: ArraySlice<SyncaMessage>) {
             guard !records.isEmpty else { return }
             rows.append(.header(section, records.count))
             if sectionExpanded(section, in: category) { rows.append(contentsOf: records.lazy.map(FeedRow.record)) }
@@ -1685,11 +1677,13 @@ struct MessageListView: View {
         if libraryCount > 0 {
             rows.append(.header(.library, libraryCount))
             if sectionExpanded(.library, in: category) {
-                rows.append(contentsOf: libraryMessages(in: selectedFilterCategoryId).lazy.map(FeedRow.record))
+                rows.append(contentsOf: syncManager.libraryMessages(in: selectedFilterCategoryId).lazy.map(FeedRow.record))
             }
         }
-        append(.completed, messages.filter { $0.isCleared })
-        append(.inbox, messages.filter { !$0.isCleared })
+        // MessageListIndex orders completed rows first, including within each category.
+        let firstPending = messages.firstIndex { !$0.isCleared } ?? messages.endIndex
+        append(.completed, messages[..<firstPending])
+        append(.inbox, messages[firstPending...])
         return rows
     }
 
@@ -1887,7 +1881,7 @@ struct MessageListView: View {
                     }
                     #if os(iOS)
                     .background(FeedViewportReader(reference: feedViewport,
-                        edgePanEnabled: phoneLayout && !drawerOpen,
+                        edgePanEnabled: phoneLayout, drawerOpen: $drawerOpen,
                         followsBottom: !syncManager.showingAgenda && followsFeedBottom && !searchScrollSuppressed && !searchPresentationSuppressesScroll && !showSearch,
                         onEdgePan: handleDrawerEdgePan,
                         onUserScroll: interruptFeedPositioning))
@@ -4637,18 +4631,35 @@ private final class PhoneDrawerMotion: ObservableObject {
     @Published var suppressesActions = false
     @Published var translation: CGFloat = 0
 }
+
+// Observe visibility at the interaction boundaries so opening the drawer
+// does not reconstruct the underlying message list and its visible rows.
+private struct PhoneDrawerPresentation<Drawer: View>: ViewModifier {
+    @Binding var open: Bool
+    @ViewBuilder let drawer: Drawer
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityHidden(open)
+            .allowsHitTesting(!open)
+            .overlay(alignment: .leading) {
+                drawer.allowsHitTesting(open).accessibilityHidden(!open)
+            }
+    }
+}
+
 private struct PhoneDrawerLayer<Content: View>: View {
     @ObservedObject var motion: PhoneDrawerMotion
-    let open: Bool
+    @Binding var open: Bool
     let width: CGFloat
     let dismiss: () -> Void
-    @ViewBuilder var content: () -> Content
+    @ViewBuilder let content: Content
     var body: some View {
         let offset = min(0, max(-width, (open ? 0 : -width) + motion.translation))
         ZStack(alignment: .leading) {
             Color.black.opacity(0.30 * (1 + offset / width)).ignoresSafeArea()
                 .onTapGesture(perform: dismiss).accessibilityHidden(true)
-            content().disabled(motion.suppressesActions).offset(x: offset)
+            content.disabled(motion.suppressesActions).offset(x: offset)
         }
     }
 }
@@ -4656,6 +4667,7 @@ private struct PhoneDrawerLayer<Content: View>: View {
 private struct FeedViewportReader: UIViewRepresentable {
     let reference: FeedViewportReference
     let edgePanEnabled: Bool
+    @Binding var drawerOpen: Bool
     let followsBottom: Bool
     let onEdgePan: (UIGestureRecognizer.State, CGFloat, CGFloat) -> Void
     let onUserScroll: () -> Void
@@ -4665,7 +4677,7 @@ private struct FeedViewportReader: UIViewRepresentable {
         uiView.onEdgePan = onEdgePan
         uiView.onUserScroll = onUserScroll
         uiView.followsBottom = followsBottom
-        uiView.edgePanEnabled = edgePanEnabled
+        uiView.edgePanEnabled = edgePanEnabled && !drawerOpen
         uiView.resolve()
     }
     static func dismantleUIView(_ uiView: Probe, coordinator: ()) { uiView.detach() }

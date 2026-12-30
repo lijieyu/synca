@@ -32,12 +32,26 @@ final class SyncManager: ObservableObject {
     @Published var messages: [SyncaMessage] = [] {
         didSet {
             cachedMessageIndex = nil
+            cachedLibrary = nil
             orderedAgenda = nil
             syncState.changed()
             rebuildAgenda()
         }
     }
     private var cachedMessageIndex: MessageListIndex?
+    // Keep only the last requested library view. A message mutation invalidates
+    // the snapshot before any subsequent query, including on account switches.
+    private var cachedLibrary: (category: String?, records: [SyncaMessage])?
+
+    func libraryMessages(in categoryId: String?) -> [SyncaMessage] {
+        if let cachedLibrary, cachedLibrary.category == categoryId { return cachedLibrary.records }
+        let records = messages.filter {
+            $0.collectedAt != nil && !$0.isDeleted && (categoryId == nil || $0.categoryId == categoryId)
+        }.sorted { ($0.collectedAt ?? "", $0.id) < ($1.collectedAt ?? "", $1.id) }
+        cachedLibrary = (categoryId, records)
+        return records
+    }
+
     // Only message changes affect eligibility and order. Range and clock changes reuse this list.
     private var orderedAgenda: [SyncaMessage]?
 

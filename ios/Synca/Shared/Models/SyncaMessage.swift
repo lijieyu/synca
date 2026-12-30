@@ -83,11 +83,7 @@ struct SyncaMessage: Codable, Identifiable, Equatable, Sendable {
 
     var attachmentExpiryDate: Date? {
         guard let value = attachmentExpiresAt else { return nil }
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = formatter.date(from: value) { return date }
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter.date(from: value)
+        return MessageDateFormats.current.parse(value)
     }
 
     var isAttachmentExpired: Bool {
@@ -118,44 +114,75 @@ struct SyncaMessage: Codable, Identifiable, Equatable, Sendable {
     }
 
     var displayDate: String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        guard let date = formatter.date(from: createdAt) else {
-            // Try without fractional seconds
-            formatter.formatOptions = [.withInternetDateTime]
-            guard let date = formatter.date(from: createdAt) else { return createdAt }
-            return Self.formatRelativeDate(date)
+        guard let date = MessageDateFormats.current.parse(createdAt) else {
+            return createdAt
         }
         return Self.formatRelativeDate(date)
     }
 
     static func formatRelativeDate(_ date: Date, now: Date = Date(), calendar: Calendar = .current,
                                    locale: Locale = AppLocalization.locale) -> String {
-        
-        // Time format
-        let timeFormatter = DateFormatter()
-        timeFormatter.locale = Locale(identifier: "en_US_POSIX")
-        timeFormatter.timeZone = calendar.timeZone
-        timeFormatter.dateFormat = "HH:mm"
-        let timeString = timeFormatter.string(from: date)
-
+        let formats = MessageDateFormats.current
+        let timeString = formats.timeString(date, zone: calendar.timeZone)
         if calendar.isDate(date, inSameDayAs: now) {
             return timeString
         } else if calendar.date(byAdding: .day, value: -1, to: now).map({ calendar.isDate(date, inSameDayAs: $0) }) == true {
             return String(format: String(syncaLocalized: "message.date.yesterday", bundle: .main), timeString)
-        } else if calendar.isDate(date, equalTo: now, toGranularity: .year) {
-            let f = DateFormatter()
-            f.locale = locale
-            f.timeZone = calendar.timeZone
-            f.setLocalizedDateFormatFromTemplate("Md")
-            return "\(f.string(from: date)) \(timeString)"
-        } else {
-            let f = DateFormatter()
-            f.locale = locale
-            f.timeZone = calendar.timeZone
-            f.setLocalizedDateFormatFromTemplate("yMd")
-            return "\(f.string(from: date)) \(timeString)"
         }
+        let includeYear = !calendar.isDate(date, equalTo: now, toGranularity: .year)
+        let day = formats.dayString(date, zone: calendar.timeZone, locale: locale, includeYear: includeYear)
+        return "\(day) \(timeString)"
+    }
+}
+
+// Reuse formatters, never rendered labels. Midnight, language and zone changes
+// must apply on the next render. Mutable Foundation formatters stay on one thread.
+private final class MessageDateFormats {
+    static var current: MessageDateFormats {
+        let key = "org.haerth.synca.messageDateFormats"
+        let storage = Thread.current.threadDictionary
+        if let existing = storage[key] as? MessageDateFormats { return existing }
+        let formats = MessageDateFormats()
+        storage[key] = formats
+        return formats
+    }
+
+    private let fractional = ISO8601DateFormatter()
+    private let plain = ISO8601DateFormatter()
+    private lazy var agendaDay = TaskCalendar.format(false)
+
+    func parse(_ value: String) -> Date? {
+        fractional.date(from: value) ?? plain.date(from: value)
+    }
+
+    func parseAgendaDay(_ day: String) -> Date? {
+        agendaDay.date(from: day)
+    }
+
+    private let time = DateFormatter()
+    private var days = [Bool: DateFormatter]()
+
+    private init() {
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        time.locale = Locale(identifier: "en_US_POSIX")
+        time.dateFormat = "HH:mm"
+    }
+
+    func timeString(_ date: Date, zone: TimeZone) -> String {
+        if time.timeZone != zone { time.timeZone = zone }
+        return time.string(from: date)
+    }
+
+    func dayString(_ date: Date, zone: TimeZone, locale: Locale, includeYear: Bool) -> String {
+        if let f = days[includeYear], f.locale == locale, f.timeZone == zone {
+            return f.string(from: date)
+        }
+        let f = DateFormatter()
+        f.locale = locale
+        f.timeZone = zone
+        f.setLocalizedDateFormatFromTemplate(includeYear ? "yMd" : "Md")
+        days[includeYear] = f
+        return f.string(from: date)
     }
 }
 
@@ -781,7 +808,7 @@ struct TaskCalendar: Codable, Equatable, Sendable {
         let name: String
         if day == today || day == tomorrow {
             name = AppLocalization.string(day == today ? "agenda.today" : "agenda.tomorrow")
-        } else if agenda, let date = Self.format(false).date(from: day) {
+        } else if agenda, let date = MessageDateFormats.current.parseAgendaDay(day) {
             var style = Date.FormatStyle.dateTime.month(.abbreviated).day().weekday(.abbreviated)
             style.locale = AppLocalization.locale
             style.calendar = Calendar(identifier: .gregorian)
