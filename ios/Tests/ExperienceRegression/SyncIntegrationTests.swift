@@ -98,6 +98,32 @@ final class SyncFixtureProtocol: URLProtocol {
 }
 
 final class SyncIntegrationTests: XCTestCase {
+    @MainActor func testLibrarySelectionTracksMessageMutations() {
+        let sync = SyncManager.shared
+        let original = sync.messages
+        defer { sync.messages = original }
+        func saved(_ id: String, category: String, at date: String) -> SyncaMessage {
+            SyncaMessage(id: id, userId: "visual-fixture", type: .text, textContent: id,
+                         categoryId: category, collectedAt: date, isCleared: false, isDeleted: false,
+                         createdAt: date, updatedAt: date)
+        }
+        let first = "2026-12-01T09:00:00Z"
+        sync.messages = [saved("b", category: "1", at: first), saved("a", category: "2", at: first),
+                         saved("c", category: "1", at: "2026-12-02T09:00:00Z")]
+        XCTAssertEqual(sync.libraryMessages(in: nil).map(\.id), ["a", "b", "c"])
+        XCTAssertEqual(sync.libraryMessages(in: "1").map(\.id), ["b", "c"])
+        sync.messages[0].textContent = "edited"
+        XCTAssertEqual(sync.libraryMessages(in: "1").first?.textContent, "edited")
+        sync.messages[0].categoryId = "2"
+        XCTAssertEqual(sync.libraryMessages(in: "1").map(\.id), ["c"])
+        sync.messages[2].isDeleted = true
+        XCTAssertTrue(sync.libraryMessages(in: "1").isEmpty)
+        sync.messages[0].collectedAt = nil
+        XCTAssertEqual(sync.libraryMessages(in: nil).map(\.id), ["a"])
+        sync.messages = []
+        XCTAssertTrue(sync.libraryMessages(in: nil).isEmpty)
+    }
+
     @MainActor func testStaleDeleteSendsPresentedRevisionAndRefreshesTheRecord() async throws {
         URLProtocol.registerClass(SyncFixtureProtocol.self)
         APIClient.shared.setToken("fixture", userId: "visual-fixture")

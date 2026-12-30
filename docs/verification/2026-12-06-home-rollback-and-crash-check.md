@@ -23,3 +23,11 @@ Read-only Sentry check approximately 10:31 Asia/Shanghai:
 - Query success does not prove installed MacBook capture coverage. Current implementation catches fatal main-process JavaScript exceptions through uncaughtExceptionMonitor and observes renderer/child abnormal exits; main JS event delivery retries on next startup. MAS main-process native crashes, forced termination and hangs remain outside this collection (see crash-inspection.md).
 - Requested the MacBook installed version/build after reopening. No account-specific identifier is sent to Sentry, so an event could not be attributed to this account solely by email even if present.
 - Root cause pending. Need installed build and, if collection remains silent, the MacBook's Synca-specific macOS diagnostic report around the incident; Mini local logs cannot establish what happened on the MacBook. No speculative application fix made.
+
+### Installed version clarified
+
+- User confirmed MacBook version 1.2.1 build 162.
+- Build 162 corresponds to the already verified App Store submission revision b1cddbb. That revision's desktop Cloud script sources the production diagnostic build environment before build:ui, which generates app/diagnostics-config.json and uploads renderer symbols. No missing configuration injection found in this build path. This is source/build-path evidence, not extraction or runtime validation of the MacBook-installed binary.
+- Repeated Sentry project-issues query after the clarification still returns the same three historical verification events only, no next page.
+- Mini's /Applications/Synca.app reports build 145.2, so inspecting that installed copy would not establish build 162's installed behavior and its local crash reports cannot diagnose the MacBook exit.
+- Need MacBook-specific Synca .ips report (if macOS generated one), with incident time/build and termination reason, before claiming a native-crash cause. Do not change application behavior speculatively.

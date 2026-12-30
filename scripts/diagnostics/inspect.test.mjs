@@ -25,7 +25,8 @@ test('uses scoped requests, follows pagination, never prints token or issue titl
   for (const url of calls) {
     assert.equal(url.searchParams.get('project'), '100');
     assert.equal(url.searchParams.get('start'), config.start);
-    assert.equal(url.searchParams.get('environment'), 'production');
+    assert.equal(url.searchParams.get('query'), 'environment:production');
+    assert.equal(url.searchParams.has('environment'), false);
   }
   assert.equal(calls[1].searchParams.get('cursor'), 'next');
   assert.ok(!JSON.stringify(result).includes('private'));
@@ -113,4 +114,26 @@ test('exposes only validated build transitions, boot change and SDK classificati
  const tags=Object.entries({current_mode:'mas-testflight',build_change:'upgrade',boot_change:'same',current_build:'208',diagnostic_kind:'apple-sdk-frame'}).map(([key,value])=>({key,value}));
  assert.deepEqual(safeEvent({tags}).tags,Object.fromEntries(tags.map(({key,value})=>[key,value])));
  assert.deepEqual(safeEvent({tags:tags.map(tag=>({...tag,value:'private'}))}).tags,{});
+});
+
+test('production with no indexed environment returns a scoped empty result, not 404', async () => {
+  const report = await inspect(config, async url => {
+    if (url.searchParams.has('environment')) return new Response('{}', {status:404});
+    if (url.searchParams.get('query') !== 'environment:production') return new Response(JSON.stringify([{id:'preview-only',project:{slug:'web'}}]));
+    return new Response('[]');
+  });
+  assert.equal(report.status, 'ok');
+  assert.deepEqual(report.issues, []);
+  assert.equal(report.coverage, 'collection_not_verified_by_query');
+});
+test('a real 404 remains unavailable instead of being converted to no issues', async () => {
+  const report = await inspect(config, async () => new Response('{}', {status:404}));
+  assert.equal(report.status, 'unavailable');
+  assert.equal(report.reason, 'http_404');
+});
+test('environment cannot inject search operators', async () => {
+  let called = false;
+  const report = await inspect({...config,environment:'production OR environment:preview'}, async () => {called=true;return new Response('[]');});
+  assert.equal(report.status, 'unavailable');
+  assert.equal(called, false);
 });

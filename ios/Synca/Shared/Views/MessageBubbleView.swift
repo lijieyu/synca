@@ -309,10 +309,12 @@ struct MessageBubbleView: View {
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
-            .background(GeometryReader { geometry in
-                Color.clear.preference(key: MarkdownHeightPreference.self, value: geometry.size.height)
-            })
-            .onPreferenceChange(MarkdownHeightPreference.self) { recordBodyHeight = $0 }
+            // Short rows cannot fold at any width. Don't invalidate the whole
+            // bubble after layout for a height that cannot change its appearance.
+            .onGeometryChange(for: CGFloat.self) { [minimum = minimumReadingHeight + foldPadding] geometry in
+                let height = geometry.size.height
+                return height > minimum ? height : 0
+            } action: { recordBodyHeight = $0 }
             .onPreferenceChange(RecordRowBounds.self) { inlineRows = $0 }
             .frame(height: isCompactPreview ? compactPreviewHeight : nil, alignment: .top)
             .clipped().contentShape(Rectangle())
@@ -377,11 +379,12 @@ struct MessageBubbleView: View {
     private var composition: RecordComposition? { RecordComposition.split(messageText, ids: message.composedImageIds) }
     private var caption: String { composition?.caption ?? messageText }
     private var compactPreviewHeight: CGFloat { previewLineHeight * 6 }
+    private var foldPadding: CGFloat { previewLineHeight * 3 }
     private var foldingThreshold: CGFloat {
         let mixed = !(composition?.imageIDs.isEmpty ?? true) || !inlineRows.isEmpty
-        return readingHeight * (mixed ? 1.5 : 1) + previewLineHeight * 3
+        return readingHeight * (mixed ? 1.5 : 1) + foldPadding
     }
-    private var textOverflows: Bool { !pureImageRecord && recordBodyHeight > foldingThreshold }
+    private var textOverflows: Bool { recordBodyHeight > 0 && !pureImageRecord && recordBodyHeight > foldingThreshold }
     private var isCompactPreview: Bool { !isTextExpanded && textOverflows }
     private var pureImageRecord: Bool {
         if let composition { return composition.caption.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -1427,11 +1430,6 @@ struct CategoryColorDot: View {
         #endif
     }
     var body: some View { image.resizable().frame(width: 8, height: 8) }
-}
-
-private struct MarkdownHeightPreference: PreferenceKey {
-    static var defaultValue: CGFloat { 0 }
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
 struct DeadlineEditor: View {

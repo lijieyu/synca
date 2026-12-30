@@ -66,6 +66,16 @@ import XCTest
   XCTAssertFalse(newest.isHittable)
   Thread.sleep(forTimeInterval: 3)
   XCTAssertFalse(newest.isHittable, "Reading older content must not be interrupted")
+  let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.015, dy: 0.55))
+  let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: 0.55))
+  for _ in 0..<2 {
+   edge.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+   let close = app.buttons["drawer-close"]
+   XCTAssertTrue(close.waitForExistence(timeout: 4))
+   close.tap()
+   XCTAssertTrue(app.buttons["collection-category"].waitForExistence(timeout: 4))
+   XCTAssertFalse(newest.isHittable, "Reopening the drawer must preserve library reading position")
+  }
  }
 
  func testLateLayoutStillKeepsBottomVisible() {
