@@ -52,6 +52,24 @@ try {
  await page.getByRole('button',{name:'便笺',exact:true}).click();
  const photos=editor.locator('img.markdown-owned-image'),bold=editor.locator('strong').first(),link=editor.locator('a').first();
  await photos.nth(1).waitFor();
+ // An ordinary click opens exactly once. Selecting or editing the link must not navigate.
+ const opens=()=>page.evaluate(()=>window.actions.filter(([type])=>type==='open'));
+ await link.click();
+ assert.deepEqual(await opens(),[['open','https://example.org/design']]);
+ assert.deepEqual(await link.evaluate(el=>{
+  const style=getComputedStyle(el);
+  const row=document.createElement('div'),sample=document.createElement('a');
+  row.className='message-content';sample.className='message-link';row.append(sample);el.closest('.scratchpad').append(row);
+  const sameColor=style.color===getComputedStyle(sample).color;
+  row.remove();
+  return [sameColor,style.textDecorationLine,style.cursor];
+ }),[true,'none','pointer']);
+ const bounds=await link.boundingBox();
+ await page.mouse.move(bounds.x+2,bounds.y+bounds.height/2);await page.mouse.down();
+ await page.mouse.move(bounds.x+bounds.width-3,bounds.y+bounds.height/2,{steps:10});await page.mouse.up();
+ assert.ok(await page.evaluate(()=>getSelection().toString().length>0));
+ assert.equal((await opens()).length,1);
+ await page.keyboard.press('ArrowRight');
  await open(photos.nth(1));
  assert.deepEqual(await actions(),['copyImage','save','openAttachment','delete']);
  await act('save');
@@ -140,6 +158,7 @@ try {
  await address.press('Escape');await address.waitFor({state:'hidden'});
  await open(link);assert.deepEqual(await actions(),['openLink','copyLink','editLink','unlink']);
  await act('copyLink');assert.deepEqual(await last(),['text','https://example.org/design']);
+ assert.equal((await opens()).length,1,'The context menu must not also open the link');
  await open(link);await act('openLink');assert.deepEqual(await last(),['open','https://example.org/design']);
  await open(link);await act('editLink');assert.equal(await address.inputValue(),'https://example.org/design');
  await address.fill('https://example.org/update');await address.press('Enter');

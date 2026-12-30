@@ -86,9 +86,42 @@ try{
  const copied=await editor.evaluate(el=>{const data=new DataTransfer();el.dispatchEvent(new ClipboardEvent('copy',{bubbles:true,cancelable:true,clipboardData:data}));return data.getData('text/plain')});
  assert.equal(copied,spacing);
  await page.reload();
+ await page.evaluate(()=>window.startNote({
+  source:'[**Open plan**](https://example.org/notes?mode=read#plan)\n\nhttps://example.org/docs\n\n[Blocked](javascript:alert(1))',
+  session:'links',labels:{editor:'Note'},
+ }));
+ const links=editor.locator('a[href]');
+ assert.equal(await links.count(),2);
+ const opened=async()=>(await events()).filter(e=>e.type==='openLink');
+ await links.first().evaluate(a=>a.click());
+ assert.deepEqual(await opened(),[],'Scripted clicks must not open URLs');
+ // Some touch browsers also synthesize a click after a long press.
+ const touch=await page.context().newCDPSession(page);
+ const box=await links.last().boundingBox();
+ const point={x:box.x+box.width/2,y:box.y+box.height/2};
+ const dispatch=(type,touchPoints)=>touch.send('Input.dispatchTouchEvent',{type,touchPoints});
+ await dispatch('touchStart',[point]);
+ await page.waitForTimeout(650);
+ await dispatch('touchEnd',[]);
+ await page.waitForTimeout(100);
+ await dispatch('touchStart',[point]);
+ await dispatch('touchMove',[{...point,y:point.y+40}]);
+ await dispatch('touchEnd',[]);
+ await touch.detach();
+ assert.equal((await opened()).length,0,'Holding or swiping a link must not open it');
+ await links.first().locator('strong').tap();
+ await links.last().tap();
+ assert.deepEqual(await opened(),[
+  {type:'openLink',session:'links',url:'https://example.org/notes?mode=read#plan'},
+  {type:'openLink',session:'links',url:'https://example.org/docs'},
+ ]);
+ assert.equal(await links.first().evaluate(a=>getComputedStyle(a).textDecorationLine),'none');
+ assert.equal((await events()).filter(e=>e.type==='edit').length,0);
+ assert.equal(page.url(),'https://note.test/SyncaNote.html');
+ await page.reload();
  await page.evaluate(()=>window.startNote({source:'',session:'plus',labels:{editor:'Note'}}));
  await editor.focus();
  await editor.evaluate(el=>{const data=new DataTransfer();data.setData('text/plain','+ pasted');el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));});
  assert.equal(await editor.locator('ul').getAttribute('data-bullet'),'+');
- console.log('PASS production iOS editor bundle: untouched source, headings, tasks, table, code, search, current-selection images, delete/undo and inert unknown Markdown');
+ console.log('PASS production iOS editor bundle: untouched source, headings, tasks, table, code, search, link taps and gestures, current-selection images, delete/undo and inert unknown Markdown');
 }finally{await browser.close();}

@@ -5,6 +5,7 @@ import {Slice} from '@tiptap/pm/model';
 import {editorExtensions, OwnedImage, moveImage} from '../markdown/editorExtensions';
 import {editorToMarkdown, isOwnedImage, markdownToEditor, type EditorNode} from '../markdown/editorDocument';
 import {NoteSearch, noteSearchKey} from '../markdown/editorSearch';
+import {noteLinkEvents} from '../markdown/noteLinks';
 import {deleteOwnedImage} from '../utils/editorImageActions';
 import {imageInsertion} from '../utils/imageGeometry';
 import {imageRowDrop} from '../utils/imageDropTarget';
@@ -125,6 +126,7 @@ window.startNote=({source,labels,session})=>{
      return content?editorToMarkdown({type:'doc',content:slice.content.firstChild?.isInline?[{type:'paragraph',content}]:content},{clipboard:true}):'';
     },
     handleDOMEvents:{
+     ...noteLinkEvents(url=>send('openLink',{url})),
      compositionstart:()=>{composing=true;send('composition',{active:true});return false;},
      compositionend:()=>{setTimeout(()=>{composing=false;if(published!==current){published=current;send('edit',{source:current,generation});}send('composition',{active:false});},0);return false;}
     },
@@ -207,7 +209,12 @@ window.startNote=({source,labels,session})=>{
     }
     send('ack',{generation});break;
    }
-   case 'appearance':{const {scheme,size}=JSON.parse(value);document.documentElement.style.colorScheme=scheme;document.documentElement.style.fontSize=size+'px';break;}
+   case 'appearance':{
+    const {scheme,size,linkColor}=JSON.parse(value),style=document.documentElement.style;
+    style.colorScheme=scheme;style.fontSize=size+'px';
+    if(linkColor)style.setProperty('--link-color',linkColor);
+    break;
+   }
    case 'assets':for(const img of document.querySelectorAll<HTMLImageElement>('img'))if(img.complete&&!img.naturalWidth){const src=img.src;img.removeAttribute('src');img.src=src;}break;
    case 'search':search(value);break;
    case 'move':search(undefined,Number(value));break;

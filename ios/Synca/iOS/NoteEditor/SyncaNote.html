@@ -6,6 +6,8 @@
 :root[style*="color-scheme: light"]{--accent:#7354a2;--markdown-surface:#f2f2f2}:root[style*="color-scheme: dark"]{--accent:#c1a4f0;--markdown-surface:#303030}
 body{margin:0}.tiptap{min-height:100vh;outline:none;padding:8px 16px 32px;line-height:normal;overflow-wrap:anywhere;caret-color:var(--accent)}
 .tiptap:has(>p:only-child>br:only-child)::before{content:attr(data-placeholder);position:absolute;white-space:pre-line;color:GrayText;pointer-events:none;padding-top:.5em}.tiptap:focus::before{display:none}
+.tiptap a[href]{color:var(--link-color,LinkText);text-decoration:none;cursor:pointer}
+.tiptap a[href]:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 p,ul,ol,blockquote,pre,table{margin:.5em 0}
 /* Match MessageMarkdownRenderer's six heading scales and native font leading. */
 .tiptap :is(h1,h2,h3,h4,h5,h6){line-height:normal;font-weight:600;margin:13px 0 10px}
