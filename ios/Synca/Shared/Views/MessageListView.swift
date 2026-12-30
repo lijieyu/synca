@@ -4716,7 +4716,7 @@ private struct FeedViewportReader: UIViewRepresentable {
                         boundsObservation = scrollView.observe(\.bounds) { [weak self] _, _ in self?.scheduleBottomAlignment() }
                         insetObservation = scrollView.observe(\.adjustedContentInset) { [weak self] _, _ in self?.scheduleBottomAlignment() }
                         scrollView.panGestureRecognizer.addTarget(self, action: #selector(scrollPan(_:)))
-                        edgePan = SidebarEdgePan(scrollView: scrollView) { [weak self] state, translation, velocity in
+                        edgePan = SidebarEdgePan(scrollView: scrollView, tracksFromTouchDown: true) { [weak self] state, translation, velocity in
                             self?.onEdgePan?(state, translation, velocity)
                         }
                         edgePan?.isEnabled = edgePanEnabled

@@ -152,8 +152,11 @@ final class SyncManager: ObservableObject {
         guard let owner = api.currentUserId, !changingSchedule else { return }
         let request = UUID()
         scheduleRequest = request
-        changingSchedule = patch != nil
-        defer { if request == scheduleRequest { changingSchedule = false } }
+        // Even a false-to-false @Published write invalidates the feed during a background read.
+        if patch != nil { changingSchedule = true }
+        defer {
+            if patch != nil, request == scheduleRequest { changingSchedule = false }
+        }
         var confirmed = schedule
         var change = patch
         if let range = change?["range"] as? String, var preview = confirmed {
