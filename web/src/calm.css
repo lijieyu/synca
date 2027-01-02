@@ -286,6 +286,22 @@ body.sidebar-resizing,body.sidebar-resizing * { cursor:col-resize!important; use
   .calm-sidebar .category-switcher { max-width:100cqw; }
 }
 
+/* Keep the native gutter and drag target stable. Hovering a row should not pin the thumb. */
+@media (min-width:640px) and (forced-colors:none) and (prefers-contrast:no-preference) {
+  .calm-sidebar .category-toolbar {
+    scrollbar-color: transparent transparent;
+  }
+  .calm-sidebar .category-toolbar[data-scrolling],
+  .calm-sidebar .category-toolbar:hover:not(:has(> .category-switcher:hover)) {
+    scrollbar-color: inherit;
+  }
+  @media (prefers-reduced-motion:no-preference) {
+    .calm-sidebar .category-toolbar:not([data-scrolling]) {
+      transition: scrollbar-color 160ms ease-out;
+    }
+  }
+}
+
 /* Markdown stays inside the existing message typography and six-line fold. */
 .message-plain { white-space: pre-wrap; overflow-wrap: anywhere; }
 .message-markdown { white-space: normal; overflow-wrap: anywhere; }

@@ -19,7 +19,7 @@ import { categoryEditPatch } from '../utils/categoryEdit';
 import { AppLoading } from './AppLoading';
 import { CategoryContextMenu, type CategoryMenuAnchor } from './CategoryContextMenu';
 import { CategoryAssignmentMenu } from './CategoryAssignmentMenu';
-import { SidebarFrame } from './SidebarFrame';
+import { SidebarCategoryScroller, SidebarFrame } from './SidebarFrame';
 import { AIPage } from './AIPage';
 import { moveItem, usePointerSort } from '../hooks/usePointerSort';
 import { CategoryPalette, categoryStyle } from './CategoryPalette';
@@ -817,7 +817,7 @@ export const MessageListView: React.FC = () => {
       <SidebarFrame>
         <div className="sidebar-brand"><img src="/logo.png?v=a2" alt="" /><span>Synca</span><UpgradeLink/>{compact && <button type="button" className="close-categories" aria-label={t('navigation.close')} onClick={()=>setDrawerOpen(false)}><X size={18}/></button>}</div>
 
-        <div className="category-toolbar">
+        <SidebarCategoryScroller>
           <div className="category-switcher" ref={sidebarSort.containerRef}>
             <button className={`category-chip category-top-level has-badge ${selectedScopeIsAll ? 'active' : ''} category-all`} aria-pressed={selectedScopeIsAll} data-category-id={ALL_CATEGORY_ID} onKeyDown={navigateCategories} onClick={() => activateCategory(ALL_CATEGORY_ID)}>
               <LayoutGrid size={16} aria-hidden="true" />{t('common.all', 'All')}
@@ -874,8 +874,7 @@ export const MessageListView: React.FC = () => {
               <Plus size={18} aria-hidden="true" />
             </button>
           </div>
-
-        </div>
+        </SidebarCategoryScroller>
       <FunctionMenu planTier={accessStatus ? (accessStatus.isUnlimited ? 'pro' : 'free') : null} onUpgrade={() => openSettings('upgrade')} onAI={() => setShowAI(true)} email={email} planLabel={t(!accessStatus ? 'message_list.loading' : accessStatus.isUnlimited ? 'access.purchased_lifetime' : 'access.free_title')}
         usage={plan === 'free' && accessStatus ? { used: accessStatus.todayUsed, limit: accessStatus.todayLimit ?? 20 } : null}
         onAccount={() => openSettings('account')} onSettings={() => {setDrawerOpen(false);openSettings()}} onCategories={openCategoryManager}

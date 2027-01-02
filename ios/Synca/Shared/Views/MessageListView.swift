@@ -1504,6 +1504,7 @@ struct MessageListView: View {
                             }.accessibilityLabel(Text("message_category.add_action")).accessibilityIdentifier("drawer-add")
                         }
                     }
+                    .scrollIndicators(.hidden, axes: .vertical)
                     Divider()
                     Button { performDrawerAction { toggleDrawer(false); showIOSSettings = true } } label: {
                         HStack(spacing: 10) {

@@ -78,6 +78,33 @@ import XCTest
         XCTAssertEqual(anchor.frame.midY, y, accuracy: 2)
     }
 
+    func testLongCategoryListScrollsWithoutClosingOrSelecting() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-appLanguage", "zh-Hans", "-qa-many-categories"]
+        app.launch()
+        let menu = app.buttons["phone-categories"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 12))
+        menu.tap()
+        XCTAssertTrue(isOpen(app))
+        let last = app.buttons["drawer-category-29"]
+        XCTAssertFalse(last.isHittable)
+        let settings = app.buttons["drawer-settings"]
+        let settingsY = settings.frame.midY
+        for _ in 0..<5 {
+            if last.isHittable { break }
+            drag(app, from: CGVector(dx: 0.32, dy: 0.78), to: CGVector(dx: 0.32, dy: 0.22))
+            XCTAssertTrue(settings.isHittable)
+        }
+        XCTAssertTrue(last.isHittable)
+        XCTAssertEqual(settings.frame.midY, settingsY, accuracy: 2)
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = "Long category drawer"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        last.tap()
+        XCTAssertTrue(menu.label.contains("项目 29"))
+    }
+
     func testDraggingAcrossCategoryNeverSelectsIt() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-appLanguage", "zh-Hans", "-qa-long-feed"]
