@@ -11,6 +11,27 @@ export function sidebarLimit(viewport: number) {
 export function clampSidebar(value: number, viewport: number) {
   return Math.min(sidebarLimit(viewport), Math.max(SIDEBAR_MIN, Number.isFinite(value) ? value : SIDEBAR_DEFAULT));
 }
+const SCROLLBAR_IDLE_MS = 800;
+
+export function SidebarCategoryScroller({ children }: { children: ReactNode }) {
+  const [scrolling, setScrolling] = useState(false);
+  const idleTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(idleTimer.current), []);
+
+  const revealScrollbar = () => {
+    if (idleTimer.current === undefined) setScrolling(true);
+    window.clearTimeout(idleTimer.current);
+    idleTimer.current = window.setTimeout(() => {
+      idleTimer.current = undefined;
+      setScrolling(false);
+    }, SCROLLBAR_IDLE_MS);
+  };
+
+  return <div className="category-toolbar" data-scrolling={scrolling || undefined} onScroll={revealScrollbar}>
+    {children}
+  </div>;
+}
+
 export function SidebarFrame({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const [preferred, setPreferred] = useState(() => {

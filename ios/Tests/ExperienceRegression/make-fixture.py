@@ -24,7 +24,8 @@ msgs=[dict(id=str(i),userId='visual-fixture',type='text',textContent=t,categoryI
 if '--images' in sys.argv[2:]:
  msgs=[dict(id=str(i),userId='visual-fixture',type='image',imageUrl='http://127.0.0.1:54671/image/'+str(i)+'.png',categoryId='1',categoryName='工作',categoryColor='sky',categoryIsDefault=False,isCleared=False,isDeleted=False,sourceDevice='iPhone',createdAt=now,updatedAt=now) for i in range(6)]
 if '--drawer' in sys.argv[2:]:
- msgs=[dict(msgs[0], id=str(i), textContent=f'Gesture record {i:02d}\nA stable record for verifying horizontal and vertical movement.', categoryId='0') for i in range(50)]
+ # Same-timestamp records sort by string ID. Keep 49 last for the edge-drag check.
+ msgs=[dict(msgs[0], id=f'{i:02d}', textContent=f'Gesture record {i:02d}\nA stable record for verifying horizontal and vertical movement.', categoryId='0') for i in range(50)]
 if '--parity' in sys.argv[2:]:
  asset_ids=['11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222']
  assets=[dict(msgs[0],id=id,type='image',textContent=None,imageUrl=f'http://127.0.0.1:54671/image/{i}.png',isFixtureAsset=True) for i,id in enumerate(asset_ids)]
@@ -65,6 +66,9 @@ if '--feed-layout' in sys.argv[2:]:
 if '--feed-layout' in sys.argv[2:]:
  library_msgs=[dict(msgs[0], id=f'{i:02d}', textContent=f'Library record {i:02d}', categoryId='0', collectedAt=f'2026-11-24T05:{i:02d}:00.000Z') for i in range(50)]
  seed=seed[:-1]+'; if ProcessInfo.processInfo.arguments.contains("-qa-library-feed") { messages = try! JSONDecoder().decode([SyncaMessage].self, from: Data(#"'+json.dumps(library_msgs,ensure_ascii=False)+'"#.utf8)); unclearedCount = 0 } }'
+if '--drawer' in sys.argv[2:]:
+ extra_cats=[dict(cats[1],id=str(i),name=f'项目 {i}',sortOrder=i) for i in range(len(cats),30)]
+ seed=seed[:-1]+'; if ProcessInfo.processInfo.arguments.contains("-qa-many-categories") { categories += try! JSONDecoder().decode([SyncaMessageCategory].self, from: Data(#"'+json.dumps(extra_cats,ensure_ascii=False)+'"#.utf8)) } }'
 seed=seed[:-1]+'; if ProcessInfo.processInfo.arguments.contains("-qa-long-category") { categories[1].name = "A long category name for project planning" } }'
 edit('Shared/Core/SyncManager.swift','private init() {}',seed)
 edit('Shared/Core/SyncManager.swift','func fullSync(manual: Bool = false, showSuccessStatus: Bool = true) async -> Bool {','func fullSync(manual: Bool = false, showSuccessStatus: Bool = true) async -> Bool { return true;')
